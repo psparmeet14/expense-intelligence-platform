@@ -1,0 +1,44 @@
+# CI (Phase 6 Part 3): every push/PR runs the full suites. The backend's
+# Testcontainers integration tests work out of the box on GitHub runners — the
+# committed Surefire config (api.version pin + socket override) is already correct
+# there (see backend/README.md). The golden-set eval stays manual by design: it needs
+# a live OpenAI key and spends tokens (excluded via the pom's eip.excludedGroups=eval).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Backend tests (unit + contract + Testcontainers IT)
+        working-directory: backend
+        run: ./mvnw --batch-mode test
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install
+        working-directory: frontend
+        run: npm ci
+      - name: Tests
+        working-directory: frontend
+        run: npm test
+      - name: Production build
+        working-directory: frontend
+        run: npm run build

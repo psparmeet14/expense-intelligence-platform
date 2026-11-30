@@ -1,0 +1,23 @@
+# Profile: enrich — the AI enrichment backfill (Phase 2). One-shot job (no web server):
+# fills merchant + subcategory on rows, gating low-confidence/invalid output to
+# pending_review. Never runs on normal boot. Requires OPENAI_API_KEY and the
+# audit-sourced confidence threshold. Activate with:
+#   export OPENAI_API_KEY=... CATEGORIZATION_CONFIDENCE_HIGH=0.80
+#   ./mvnw spring-boot:run -Dspring-boot.run.profiles=enrich [-Dspring-boot.run.arguments="--limit=30"]
+spring:
+  main:
+    web-application-type: none      # one-shot CLI job, no HTTP server
+  ai:
+    model:
+      chat: openai                  # re-enable just chat (base turns all model types off)
+    openai:
+      api-key: ${OPENAI_API_KEY}    # required for this profile; env only, never committed
+      chat:
+        options:
+          model: ${EIP_CHAT_MODEL:gpt-5.4-nano}       # purpose-built for classification/extraction
+          temperature: 0            # extraction, not creativity — deterministic
+categorization:
+  confidence:
+    # Sourced from the Task 1 audit (reports/), not guessed. No hardcoded default —
+    # supply CATEGORIZATION_CONFIDENCE_HIGH in the environment (see header).
+    high: ${CATEGORIZATION_CONFIDENCE_HIGH}

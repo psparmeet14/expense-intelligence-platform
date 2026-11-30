@@ -1,0 +1,49 @@
+# --- Real financial data (NEVER commit) ------------------------------------
+# Everything under /data/ — raw sheet exports, tidy CSVs, the correction lists the
+# pipeline reads (data/*.txt) and private eval sets. data/ is its own private git
+# repo (Phase 9); this public repo never sees any of it. No exceptions.
+/data/
+
+# --- Audit reports (NEVER commit) -------------------------------------------
+# The blind-categorization audit dumps raw transaction descriptions (real
+# financial data) into audit-*.md/.csv. Match a reports/ dir at any depth
+# (repo root or backend/reports/ depending on where the job is launched).
+reports/
+
+# --- DB backups (NEVER commit) ----------------------------------------------
+# db/backup.sh writes full pg_dumps (all real financial data) here.
+backups/
+
+# --- Secrets ----------------------------------------------------------------
+.env
+# Deploy target for deploy/ship.sh (the droplet address)
+deploy/.host
+.env.*
+!.env.example
+
+# --- Virtualenvs ------------------------------------------------------------
+backfill/.venv/
+.venv/
+venv/
+env/
+
+# --- Node / frontend build --------------------------------------------------
+node_modules/
+frontend/dist/
+
+# --- Python caches ----------------------------------------------------------
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# --- OS cruft ---------------------------------------------------------------
+.DS_Store
+Thumbs.db
+
+# --- IDE / editor -----------------------------------------------------------
+.idea/
+.vscode/
+
+# --- Claude Code preview tooling (local dev-server launch config) ------------
+.claude/launch.json

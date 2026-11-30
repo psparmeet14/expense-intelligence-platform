@@ -1,0 +1,470 @@
+package com.xpsb.eip.advisor;
+
+import com.xpsb.eip.categorization.Categories;
+import com.xpsb.eip.domain.GoalType;
+import com.xpsb.eip.domain.UserProfile;
+import com.xpsb.eip.repository.TransactionRepository;
+import com.xpsb.eip.repository.UserProfileRepository;
+import com.xpsb.eip.repository.projection.CategoryMonthTotal;
+import com.xpsb.eip.repository.projection.CategorySubMonthTotal;
+import com.xpsb.eip.service.SummaryService;
+import com.xpsb.eip.service.model.BudgetVsActualItem;
+import com.xpsb.eip.service.model.CategoryAverages;
+import com.xpsb.eip.service.model.ProjectionMeta;
+import com.xpsb.eip.service.model.SubcategorySummary;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+/**
+ * Phase 7 — the grounded advice engine. Pure Java: it COMPOSES {@link SummaryService}'s
+ * tested aggregation plus the profile + nature classifier, and computes every verdict
+ * itself. The LLM (via AdvisorTools) only narrates what this returns. No LLM dependency,
+ * so it always boots and is fully unit-testable with an injected {@link Clock}.
+ *
+ * <p>Locked design: investments count as savings (so they're covered by the savings
+ * target, not by discretionary room); the essential baseline is a trailing 6-month
+ * average; POSTPONE is strict — any purchase that would dip into the savings target.
+ */
+@Service
+@Transactional(readOnly = true)
+public class AdvisorService {
+
+    private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
+    private static final String DISCLAIMER =
+            "Guidance from your own recorded data — rules of thumb, not professional financial advice.";
+
+    private final SummaryService summary;
+    private final TransactionRepository txns;
+    private final UserProfileRepository profiles;
+    private final NatureClassifier nature;
+    private final AdvisorProps props;
+    private final Clock clock;
+
+    @Autowired
+    public AdvisorService(SummaryService summary, TransactionRepository txns,
+                          UserProfileRepository profiles, NatureClassifier nature, AdvisorProps props) {
+        this(summary, txns, profiles, nature, props, Clock.systemDefaultZone());
+    }
+
+    /** Clock-injecting constructor for deterministic tests. */
+    public AdvisorService(SummaryService summary, TransactionRepository txns,
+                          UserProfileRepository profiles, NatureClassifier nature,
+                          AdvisorProps props, Clock clock) {
+        this.summary = summary;
+        this.txns = txns;
+        this.profiles = profiles;
+        this.nature = nature;
+        this.props = props;
+        this.clock = clock;
+    }
+
+    // ----------------------------------------------------------------- affordability
+
+    public AffordabilityVerdict affordability(BigDecimal amount, String category) {
+        if (amount == null || amount.signum() <= 0) {
+            throw new IllegalArgumentException("amount must be a positive number");
+        }
+        String cat = blankToNull(category);
+        if (cat != null && !Categories.isValid(cat)) {
+            throw new IllegalArgumentException("unknown category: '" + cat + "' — valid: " + Categories.ALL);
+        }
+
+        BigDecimal income = resolvedMonthlyIncome();
+        if (income == null) {
+            return new AffordabilityVerdict(Band.PROFILE_INCOMPLETE, scale2(amount), cat,
+                    null, null, null, null, null, null, null, null, null, null,
+                    0, scale2(BigDecimal.ZERO), false,
+                    "Add your monthly income in the profile and I can tell you whether this fits. " + DISCLAIMER);
+        }
+
+        BigDecimal targetPct = profile().getSavingsTargetPct();
+        BigDecimal savingsTarget = income.multiply(targetPct).divide(HUNDRED, 2, RoundingMode.HALF_UP);
+        BigDecimal essentialAvg = essentialAvgMonthly();
+        BigDecimal discBudget = income.subtract(essentialAvg).subtract(savingsTarget);
+        BigDecimal discSpent = discretionarySpentThisMonth();
+        BigDecimal roomBefore = discBudget.subtract(discSpent);
+        BigDecimal roomAfter = roomBefore.subtract(amount);
+
+        BigDecimal catBudget = null, catActual = null, catRoom = null;
+        if (cat != null) {
+            for (BudgetVsActualItem it : summary.budgetVsActual(YearMonth.now(clock))) {
+                if (it.category().equals(cat) && it.goalType() == GoalType.CAP) {
+                    catBudget = it.budget();
+                    catActual = it.actual();
+                    catRoom = catBudget.subtract(catActual);
+                }
+            }
+        }
+
+        int similarMonths = 0;
+        BigDecimal similarTotal = BigDecimal.ZERO;
+        if (cat != null) {
+            List<YearMonth> last3 = trailingCompleteMonths(3);
+            if (!last3.isEmpty()) {
+                for (CategoryMonthTotal r : txns.categoryMonthTotals("expense",
+                        fmt(last3.get(0)), fmt(last3.get(last3.size() - 1)))) {
+                    if (r.getCategory().equals(cat)) {
+                        similarMonths++;
+                        similarTotal = similarTotal.add(r.getTotal());
+                    }
+                }
+            }
+        }
+
+        boolean fitsRoom = amount.compareTo(roomBefore) <= 0;
+        boolean breachesCat = catRoom != null && amount.compareTo(catRoom) > 0;
+        boolean eatsMost = roomBefore.signum() > 0
+                && amount.compareTo(roomBefore.multiply(BigDecimal.valueOf(props.getStretchShare()))) > 0;
+        boolean affordableNextMonth = amount.compareTo(discBudget) <= 0;
+
+        Band band;
+        if (!fitsRoom) {
+            band = Band.POSTPONE;
+        } else if (breachesCat || eatsMost) {
+            band = Band.STRETCH;
+        } else {
+            band = Band.COMFORTABLE;
+        }
+
+        return new AffordabilityVerdict(band, scale2(amount), cat,
+                scale2(income), savingsTarget, essentialAvg, scale2(discBudget), scale2(discSpent),
+                scale2(roomBefore), scale2(roomAfter),
+                catBudget == null ? null : scale2(catBudget),
+                catActual == null ? null : scale2(catActual),
+                catRoom == null ? null : scale2(catRoom),
+                similarMonths, scale2(similarTotal), affordableNextMonth,
+                affordabilityNote(band, cat, affordableNextMonth));
+    }
+
+    private String affordabilityNote(Band band, String cat, boolean nextMonth) {
+        String head = switch (band) {
+            case COMFORTABLE -> "Comfortable — this fits within what you have left for non-essentials this month.";
+            case STRETCH -> "Affordable, but tight" + (cat == null ? "" : " and it pushes " + cat + " past its budget") + ".";
+            case POSTPONE -> "Hold off — this would eat into your savings target this month."
+                    + (nextMonth ? " A fresh month's room would cover it, so it's affordable from the 1st." : "");
+            case PROFILE_INCOMPLETE -> "";
+        };
+        return head + " " + DISCLAIMER;
+    }
+
+    // ----------------------------------------------------------------- savings health
+
+    public SavingsHealth savingsHealth() {
+        UserProfile p = profile();
+        BigDecimal targetPct = p.getSavingsTargetPct();
+        Integer age = p.getBirthYear() == null ? null : LocalDate.now(clock).getYear() - p.getBirthYear();
+        String bracket = ageBracket(age);
+        BigDecimal benchmark = age == null ? null : benchmarkRatePct(age);
+        BigDecimal essentialAvg = essentialAvgMonthly();
+
+        BigDecimal income = resolvedMonthlyIncome();
+        if (income == null) {
+            return new SavingsHealth(false, null, null, null, targetPct, age, bracket, benchmark,
+                    essentialAvg, null,
+                    "Add your monthly income in the profile to see your savings rate. " + DISCLAIMER);
+        }
+
+        BigDecimal avgExpense = avgMonthlyExpense();
+        BigDecimal savings = income.subtract(avgExpense);
+        BigDecimal ratePct = income.signum() == 0 ? BigDecimal.ZERO
+                : savings.multiply(HUNDRED).divide(income, 1, RoundingMode.HALF_UP);
+        BigDecimal emergencyMonths = (p.getLiquidSavings() != null && essentialAvg.signum() > 0)
+                ? p.getLiquidSavings().divide(essentialAvg, 1, RoundingMode.HALF_UP) : null;
+
+        String note = (bracket == null ? "" : "A common guideline for someone " + bracket
+                + " is saving around " + benchmark.stripTrailingZeros().toPlainString() + "% of income. ")
+                + "Investments count toward this rate. " + DISCLAIMER;
+
+        return new SavingsHealth(true, scale2(income), avgExpense, ratePct, targetPct, age, bracket, benchmark,
+                essentialAvg, emergencyMonths, note);
+    }
+
+    // ----------------------------------------------------------------- budget health
+
+    public BudgetHealth budgetHealth(YearMonth month) {
+        YearMonth ym = month == null ? YearMonth.now(clock) : month;
+        ProjectionMeta meta = summary.projectionMeta(ym);
+        Map<String, BigDecimal> typical = typicalByCategory();
+
+        List<BudgetHealth.CategoryStatus> categories = new ArrayList<>();
+        for (BudgetVsActualItem it : summary.budgetVsActual(ym)) {
+            String status = (meta.partialMonth() ? it.projectedStatus() : it.status()).name();
+            BigDecimal typicalAvg = typical.get(it.category());
+            BigDecimal driftPct = (typicalAvg != null && typicalAvg.signum() > 0)
+                    ? it.actual().subtract(typicalAvg).multiply(HUNDRED).divide(typicalAvg, 1, RoundingMode.HALF_UP)
+                    : null;
+            List<BudgetHealth.TopContributor> top = List.of();
+            if ("OVER".equals(status)) {
+                top = topContributors(ym, it.category());
+            }
+            categories.add(new BudgetHealth.CategoryStatus(it.category(), status,
+                    it.actual(), it.budget(), it.projectedActual(),
+                    typicalAvg == null ? null : scale2(typicalAvg), driftPct, top));
+        }
+        return new BudgetHealth(ym.toString(), categories, DISCLAIMER);
+    }
+
+    private List<BudgetHealth.TopContributor> topContributors(YearMonth ym, String category) {
+        SubcategorySummary sub = summary.bySubcategory(ym, category, "expense");
+        return sub.items().stream()
+                .filter(i -> i.subcategory() != null)
+                .limit(2)
+                .map(i -> new BudgetHealth.TopContributor(i.subcategory(), i.total()))
+                .toList();
+    }
+
+    // ----------------------------------------------------------------- spending recap
+
+    public SpendingRecap spendingRecap(int months, String natureFilter) {
+        int n = months > 0 ? months : 6;
+        List<YearMonth> ms = trailingCompleteMonths(n);
+        String filter = blankToNull(natureFilter);
+        if (ms.isEmpty()) {
+            return new SpendingRecap(n, null, null, scale2(BigDecimal.ZERO), scale2(BigDecimal.ZERO),
+                    List.of(), "No complete months of data yet. " + DISCLAIMER);
+        }
+
+        Map<String, BigDecimal> byCatNature = new LinkedHashMap<>();
+        BigDecimal essential = BigDecimal.ZERO, discretionary = BigDecimal.ZERO;
+        for (CategorySubMonthTotal r : txns.expenseByNatureInRange(fmt(ms.get(0)), fmt(ms.get(ms.size() - 1)))) {
+            String nat = nature.natureOf(r.getCategory(), r.getSubcategory());
+            if (NatureClassifier.ESSENTIAL.equals(nat)) {
+                essential = essential.add(r.getTotal());
+            } else {
+                discretionary = discretionary.add(r.getTotal());
+            }
+            byCatNature.merge(r.getCategory() + "|" + nat, r.getTotal(), BigDecimal::add);
+        }
+
+        List<SpendingRecap.CategoryNatureTotal> byCategory = byCatNature.entrySet().stream()
+                .map(e -> {
+                    String[] parts = e.getKey().split("\\|", 2);
+                    return new SpendingRecap.CategoryNatureTotal(parts[0], parts[1], scale2(e.getValue()));
+                })
+                .filter(c -> filter == null || filter.equals(c.nature()))
+                .sorted((a, b) -> b.total().compareTo(a.total()))
+                .toList();
+
+        return new SpendingRecap(n, ms.get(0).toString(), ms.get(ms.size() - 1).toString(),
+                scale2(essential), scale2(discretionary), byCategory,
+                "Essential vs discretionary over the last " + n + " complete months. " + DISCLAIMER);
+    }
+
+    // ----------------------------------------------------------------- monthly insights
+
+    public List<Insight> monthlyInsights(YearMonth month) {
+        YearMonth ym = month == null ? YearMonth.now(clock) : month;
+        ProjectionMeta meta = summary.projectionMeta(ym);
+        Map<String, BigDecimal> typical = typicalByCategory();
+        List<Insight> out = new ArrayList<>();
+
+        for (BudgetVsActualItem it : summary.budgetVsActual(ym)) {
+            if (it.goalType() != GoalType.CAP) {
+                continue;
+            }
+            String status = (meta.partialMonth() ? it.projectedStatus() : it.status()).name();
+            if ("OVER".equals(status)) {
+                out.add(new Insight("BUDGET_BREACH", "alert",
+                        it.category() + " is over its ₹" + plain(it.budget()) + " budget (₹"
+                                + plain(it.actual()) + " so far" + (meta.partialMonth()
+                                ? ", projected ₹" + plain(it.projectedActual()) : "") + ")",
+                        Map.of("category", it.category(), "budget", it.budget(),
+                                "actual", it.actual(), "projected", it.projectedActual())));
+            } else {
+                BigDecimal typicalAvg = typical.get(it.category());
+                if (typicalAvg != null && typicalAvg.signum() > 0) {
+                    BigDecimal ceiling = typicalAvg.multiply(BigDecimal.valueOf(1 + props.getDriftThreshold()));
+                    if (it.actual().compareTo(ceiling) > 0) {
+                        BigDecimal driftPct = it.actual().subtract(typicalAvg).multiply(HUNDRED)
+                                .divide(typicalAvg, 0, RoundingMode.HALF_UP);
+                        out.add(new Insight("DRIFT", "warn",
+                                it.category() + " is running " + plain(driftPct) + "% above your typical ₹"
+                                        + plain(scale2(typicalAvg)),
+                                Map.of("category", it.category(), "actual", it.actual(),
+                                        "typical", scale2(typicalAvg), "driftPct", driftPct)));
+                    }
+                }
+            }
+        }
+
+        detectSubscriptionCreep().ifPresent(out::add);
+
+        SavingsHealth sh = savingsHealth();
+        if (sh.profileComplete() && sh.actualSavingsRatePct().compareTo(sh.targetSavingsRatePct()) < 0) {
+            out.add(new Insight("SAVINGS_GAP", "warn",
+                    "You're saving " + plain(sh.actualSavingsRatePct()) + "% vs your "
+                            + plain(sh.targetSavingsRatePct()) + "% goal",
+                    Map.of("actualPct", sh.actualSavingsRatePct(), "targetPct", sh.targetSavingsRatePct())));
+        }
+        return out;
+    }
+
+    private java.util.Optional<Insight> detectSubscriptionCreep() {
+        List<YearMonth> ms = trailingCompleteMonths(4);
+        if (ms.size() < 3) {
+            return java.util.Optional.empty();
+        }
+        // merchant -> (ym -> total)
+        Map<String, Map<String, BigDecimal>> byMerchant = new java.util.HashMap<>();
+        for (CategoryMonthTotal r : txns.merchantMonthlyTotals(fmt(ms.get(0)), fmt(ms.get(ms.size() - 1)))) {
+            byMerchant.computeIfAbsent(r.getCategory(), k -> new java.util.HashMap<>()).put(r.getYm(), r.getTotal());
+        }
+        // recurring = present in >=3 of the window's months.
+        List<String> recurring = byMerchant.entrySet().stream()
+                .filter(e -> e.getValue().size() >= 3).map(Map.Entry::getKey).toList();
+        if (recurring.isEmpty()) {
+            return java.util.Optional.empty();
+        }
+        String latest = ms.get(ms.size() - 1).toString();
+        BigDecimal latestTotal = BigDecimal.ZERO;
+        BigDecimal priorSum = BigDecimal.ZERO;
+        int priorCount = ms.size() - 1;
+        for (String m : recurring) {
+            Map<String, BigDecimal> perMonth = byMerchant.get(m);
+            latestTotal = latestTotal.add(perMonth.getOrDefault(latest, BigDecimal.ZERO));
+            for (int i = 0; i < ms.size() - 1; i++) {
+                priorSum = priorSum.add(perMonth.getOrDefault(ms.get(i).toString(), BigDecimal.ZERO));
+            }
+        }
+        BigDecimal priorAvg = priorCount == 0 ? BigDecimal.ZERO
+                : priorSum.divide(BigDecimal.valueOf(priorCount), 2, RoundingMode.HALF_UP);
+        if (priorAvg.signum() > 0 && latestTotal.compareTo(priorAvg.multiply(BigDecimal.valueOf(1.15))) > 0) {
+            return java.util.Optional.of(new Insight("SUBSCRIPTION_CREEP", "warn",
+                    "Recurring merchant spend rose to ₹" + plain(scale2(latestTotal)) + " (was ~₹"
+                            + plain(priorAvg) + "/mo across " + recurring.size() + " recurring merchants)",
+                    Map.of("latest", scale2(latestTotal), "priorAvg", priorAvg, "merchants", recurring.size())));
+        }
+        return java.util.Optional.empty();
+    }
+
+    // ----------------------------------------------------------------- shared helpers
+
+    private UserProfile profile() {
+        return profiles.findById(UserProfileRepository.SINGLETON_ID)
+                .orElseThrow(() -> new IllegalStateException("user_profile singleton row missing (V5 seed)"));
+    }
+
+    /** Profile income if set; else the trailing income-row average; else null (incomplete). */
+    private BigDecimal resolvedMonthlyIncome() {
+        UserProfile p = profile();
+        if (p.getMonthlyIncome() != null) {
+            return p.getMonthlyIncome();
+        }
+        List<YearMonth> ms = trailingCompleteMonths(props.getSavingsWindowMonths());
+        if (ms.isEmpty()) {
+            return null;
+        }
+        var rows = txns.incomeByMonth(fmt(ms.get(0)), fmt(ms.get(ms.size() - 1)));
+        if (rows.isEmpty()) {
+            return null;
+        }
+        BigDecimal sum = rows.stream().map(r -> r.getTotal()).reduce(BigDecimal.ZERO, BigDecimal::add);
+        return sum.divide(BigDecimal.valueOf(rows.size()), 2, RoundingMode.HALF_UP);
+    }
+
+    private BigDecimal essentialAvgMonthly() {
+        List<YearMonth> ms = trailingCompleteMonths(props.getEssentialWindowMonths());
+        if (ms.isEmpty()) {
+            return scale2(BigDecimal.ZERO);
+        }
+        BigDecimal sum = txns.expenseByNatureInRange(fmt(ms.get(0)), fmt(ms.get(ms.size() - 1))).stream()
+                .filter(r -> nature.isEssential(r.getCategory(), r.getSubcategory()))
+                .map(CategorySubMonthTotal::getTotal).reduce(BigDecimal.ZERO, BigDecimal::add);
+        return sum.divide(BigDecimal.valueOf(ms.size()), 2, RoundingMode.HALF_UP);
+    }
+
+    private BigDecimal avgMonthlyExpense() {
+        List<YearMonth> ms = trailingCompleteMonths(props.getSavingsWindowMonths());
+        if (ms.isEmpty()) {
+            return scale2(BigDecimal.ZERO);
+        }
+        BigDecimal sum = txns.expenseByNatureInRange(fmt(ms.get(0)), fmt(ms.get(ms.size() - 1))).stream()
+                .map(CategorySubMonthTotal::getTotal).reduce(BigDecimal.ZERO, BigDecimal::add);
+        return sum.divide(BigDecimal.valueOf(ms.size()), 2, RoundingMode.HALF_UP);
+    }
+
+    private BigDecimal discretionarySpentThisMonth() {
+        YearMonth ym = YearMonth.now(clock);
+        BigDecimal sum = txns.expenseByNatureInRange(fmt(ym), fmt(ym)).stream()
+                .filter(r -> !nature.isEssential(r.getCategory(), r.getSubcategory()))
+                .map(CategorySubMonthTotal::getTotal).reduce(BigDecimal.ZERO, BigDecimal::add);
+        return scale2(sum);
+    }
+
+    /** category -> trailing-12 monthly average (from the tested category-averages view). */
+    private Map<String, BigDecimal> typicalByCategory() {
+        CategoryAverages avgs = summary.categoryAverages();
+        Map<String, BigDecimal> m = avgs.categories().stream()
+                .collect(Collectors.toMap(CategoryAverages.Item::category, CategoryAverages.Item::avg12));
+        if (avgs.investment() != null) {
+            m.put(avgs.investment().category(), avgs.investment().avg12());
+        }
+        return m;
+    }
+
+    /** Complete months (before the current calendar month) with data, latest {@code n}. */
+    private List<YearMonth> trailingCompleteMonths(int n) {
+        YearMonth current = YearMonth.now(clock);
+        List<YearMonth> complete = summary.months().stream()
+                .map(YearMonth::parse).filter(m -> m.isBefore(current)).sorted().toList();
+        return complete.size() <= n ? complete : complete.subList(complete.size() - n, complete.size());
+    }
+
+    private static String ageBracket(Integer age) {
+        if (age == null) {
+            return null;
+        }
+        if (age < 30) {
+            return "in your 20s or younger";
+        }
+        if (age < 40) {
+            return "in your 30s";
+        }
+        if (age < 50) {
+            return "in your 40s";
+        }
+        return "50 or older";
+    }
+
+    /** Ascending rule-of-thumb savings-rate guideline by age (stated as a guideline, never authority). */
+    private static BigDecimal benchmarkRatePct(int age) {
+        if (age < 30) {
+            return BigDecimal.valueOf(15);
+        }
+        if (age < 40) {
+            return BigDecimal.valueOf(20);
+        }
+        if (age < 50) {
+            return BigDecimal.valueOf(25);
+        }
+        return BigDecimal.valueOf(30);
+    }
+
+    private static String blankToNull(String s) {
+        return (s == null || s.isBlank()) ? null : s.trim();
+    }
+
+    private static String fmt(YearMonth m) {
+        return "%04d-%02d".formatted(m.getYear(), m.getMonthValue());
+    }
+
+    private static String plain(BigDecimal v) {
+        return v.stripTrailingZeros().toPlainString();
+    }
+
+    private static BigDecimal scale2(BigDecimal v) {
+        return v.setScale(2, RoundingMode.HALF_UP);
+    }
+}

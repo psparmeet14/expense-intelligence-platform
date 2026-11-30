@@ -1,0 +1,19 @@
+# Profile: split — the tier-2 line-item splitting batch (Phase 5). One-shot job (no web
+# server): extracts items from multi-item description cells, auto-confirming ONLY splits
+# that pass the exact-sum gate; everything else lands PENDING_REVIEW. The parent row is
+# never mutated. Never runs on normal boot. Activate with:
+#   export OPENAI_API_KEY=...
+#   ./mvnw spring-boot:run -Dspring-boot.run.profiles=split \
+#     [-Dspring-boot.run.arguments="--dry-run | --limit=N | --refresh"]
+spring:
+  main:
+    web-application-type: none      # one-shot CLI job, no HTTP server
+  ai:
+    model:
+      chat: openai                  # re-enable just chat (base turns all model types off)
+    openai:
+      api-key: ${OPENAI_API_KEY}    # required for this profile; env only, never committed
+      chat:
+        options:
+          model: ${EIP_CHAT_MODEL:gpt-5.4-nano}       # extraction with an external arithmetic oracle — nano is enough
+          temperature: 0            # parsing, not creativity

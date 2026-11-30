@@ -1,0 +1,28 @@
+# Local Postgres for the Phase 0 data foundation.
+# Data persists in the named volume `eip-pgdata` across restarts/recreations.
+#   docker compose up -d        # start (auto-runs db/ init scripts on first boot)
+#   docker compose down         # stop, KEEP data (volume survives)
+#   docker compose down -v      # stop and WIPE data (drops the volume)
+services:
+  db:
+    image: postgres:16
+    container_name: eip-pg
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: eip
+      POSTGRES_DB: eip
+    ports:
+      - "5433:5432"
+    volumes:
+      - eip-pgdata:/var/lib/postgresql/data
+      # Schema + reference seeds (taxonomy, budgets) are owned by Flyway now — it migrates
+      # on app boot; see backend/src/main/resources/db/migration. No init-mount here, so a
+      # fresh volume comes up empty and the app builds the schema on first start.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d eip"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  eip-pgdata:

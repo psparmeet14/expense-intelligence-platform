@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+	<modelVersion>4.0.0</modelVersion>
+	<parent>
+		<groupId>org.springframework.boot</groupId>
+		<artifactId>spring-boot-starter-parent</artifactId>
+		<version>3.5.3</version>
+		<relativePath/> <!-- lookup parent from repository -->
+	</parent>
+	<groupId>com.xpsb</groupId>
+	<artifactId>eip</artifactId>
+	<version>0.0.1-SNAPSHOT</version>
+	<name>eip</name>
+	<description/>
+	<url/>
+	<licenses>
+		<license/>
+	</licenses>
+	<developers>
+		<developer/>
+	</developers>
+	<scm>
+		<connection/>
+		<developerConnection/>
+		<tag/>
+		<url/>
+	</scm>
+	<properties>
+		<java.version>21</java.version>
+		<spring-ai.version>1.1.8</spring-ai.version>
+		<!-- Tags excluded from the normal `mvn test`. Override to empty to run the eval:
+		     ./mvnw test -Dgroups=eval -Deip.excludedGroups= -->
+		<eip.excludedGroups>eval</eip.excludedGroups>
+	</properties>
+
+	<dependencyManagement>
+		<dependencies>
+			<!-- Spring AI stable 1.1.x line (Phase 2 categorization). Managed via BOM. -->
+			<dependency>
+				<groupId>org.springframework.ai</groupId>
+				<artifactId>spring-ai-bom</artifactId>
+				<version>${spring-ai.version}</version>
+				<type>pom</type>
+				<scope>import</scope>
+			</dependency>
+		</dependencies>
+	</dependencyManagement>
+
+	<dependencies>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-data-jpa</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-web</artifactId>
+		</dependency>
+		<!-- Phase 6: session-based auth + demo role. The chain is property-gated
+		     (eip.security.enabled, default false) so local dev boots login-free. -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-security</artifactId>
+		</dependency>
+		<!-- Phase 2: OpenAI model access behind the Categorizer port (audit profile). -->
+		<dependency>
+			<groupId>org.springframework.ai</groupId>
+			<artifactId>spring-ai-starter-model-openai</artifactId>
+		</dependency>
+
+		<!-- Flyway owns the schema (Phase 2 Task 2). Versions managed by the Boot parent. -->
+		<dependency>
+			<groupId>org.flywaydb</groupId>
+			<artifactId>flyway-core</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.flywaydb</groupId>
+			<artifactId>flyway-database-postgresql</artifactId>
+		</dependency>
+
+		<dependency>
+			<groupId>org.postgresql</groupId>
+			<artifactId>postgresql</artifactId>
+			<scope>runtime</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.security</groupId>
+			<artifactId>spring-security-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-testcontainers</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.testcontainers</groupId>
+			<artifactId>junit-jupiter</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.testcontainers</groupId>
+			<artifactId>postgresql</artifactId>
+			<scope>test</scope>
+		</dependency>
+	</dependencies>
+
+	<build>
+		<plugins>
+			<plugin>
+				<groupId>org.springframework.boot</groupId>
+				<artifactId>spring-boot-maven-plugin</artifactId>
+			</plugin>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-surefire-plugin</artifactId>
+				<configuration>
+					<!-- The Phase 4 NL-query golden-set eval is tagged "eval": it needs a
+					     real OPENAI_API_KEY and the live reconciled DB, and it spends tokens.
+					     Excluded from the normal suite; run on demand with
+					     `./mvnw test -Dgroups=eval -Deip.excludedGroups=`. -->
+					<excludedGroups>${eip.excludedGroups}</excludedGroups>
+					<!-- Pin the Docker Engine API version for the Testcontainers
+					     integration tests. docker-java otherwise negotiates 1.32,
+					     which modern engines (Docker 20.10+, Rancher Desktop) reject.
+					     Set as a JVM arg so it is present before docker-java inits.
+					     Harmless on any host whose engine supports >= 1.41. -->
+					<argLine>-Dapi.version=1.41</argLine>
+					<environmentVariables>
+						<!-- Mount the in-VM Docker socket into the Ryuk reaper. On the
+						     default Docker/Colima/Docker-Desktop context this is already
+						     the socket path (no-op); on Rancher Desktop it avoids trying
+						     to bind-mount the un-mountable host path ~/.rd/docker.sock. -->
+						<TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE>/var/run/docker.sock</TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE>
+					</environmentVariables>
+				</configuration>
+			</plugin>
+		</plugins>
+	</build>
+
+</project>

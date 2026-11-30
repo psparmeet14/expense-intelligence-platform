@@ -1,0 +1,30 @@
+package com.xpsb.eip.web.dto;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+
+/**
+ * POST /api/transactions body (Phase 3 entry form). {@code suggestionSource} echoes the
+ * {@code source} of the accepted suggestion — {@code "RULE"} or {@code "LLM"} — or is
+ * omitted/null for a manual choice (→ HUMAN). The distinction is preserved on the row so
+ * the rule layer's share of accepted suggestions stays measurable. The server re-validates
+ * everything; the form's checks are only UX.
+ *
+ * <p>{@code items} (Phase 5 fast-follow): a confirmed line-item split accepted at entry.
+ * Omitted/empty for a plain row; when present the server re-runs the exact-sum gate.
+ */
+public record CreateTransactionRequest(
+        LocalDate date,
+        BigDecimal amount,
+        String txnType,
+        String category,
+        String subcategory,
+        String merchant,
+        String description,
+        String suggestionSource,
+        List<Item> items) {
+
+    public record Item(String label, BigDecimal amount, String subcategory) {
+    }
+}

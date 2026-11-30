@@ -1,0 +1,130 @@
+package com.xpsb.eip.migration;
+
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.containers.wait.strategy.Wait;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.Statement;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Flyway migration tests (spec Task 2 §Testing) — the part the spec flags as the primary
+ * risk. Drives Flyway directly against a Testcontainers Postgres, resetting the schema
+ * before each test:
+ *  - a fresh volume runs V1 → V2 → repeatable seeds and the schema is complete;
+ *  - an existing (pre-Flyway) schema baselines at V1 and applies V2 non-destructively.
+ */
+@Testcontainers
+class FlywayMigrationTest {
+
+    @Container
+    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16")
+            .waitingFor(Wait.forListeningPort());
+
+    private Connection conn;
+
+    @BeforeEach
+    void freshSchema() throws Exception {
+        conn = DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+        exec("DROP SCHEMA public CASCADE; CREATE SCHEMA public;");   // pristine per test
+    }
+
+    @AfterEach
+    void closeConn() throws Exception {
+        if (conn != null) {
+            conn.close();
+        }
+    }
+
+    private Flyway flyway() {
+        return Flyway.configure()
+                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .baselineOnMigrate(true)
+                .baselineVersion("1")
+                .load();
+    }
+
+    @Test
+    void freshVolume_runsAllVersionedMigrationsAndRepeatableSeeds() throws Exception {
+        flyway().migrate();
+
+        // V2 columns + V3 (version, merchant_map.merchant) present; seeds applied
+        assertThat(columnExists("transactions", "categorization_status")).isTrue();
+        assertThat(columnExists("transactions", "version")).isTrue();
+        assertThat(columnExists("merchant_map", "merchant")).isTrue();
+        assertThat(count("category_subcategory")).isEqualTo(53);
+        assertThat(count("category_budget")).isEqualTo(7);
+        // all versioned migrations recorded, none as a baseline (schema was empty)
+        assertThat(scalar("SELECT count(*) FROM flyway_schema_history WHERE version IN ('1','2','3')")).isEqualTo(3);
+        assertThat(scalar("SELECT count(*) FROM flyway_schema_history WHERE type='BASELINE'")).isZero();
+    }
+
+    @Test
+    void existingSchema_baselinesAtV1_thenAppliesLaterMigrations_nonDestructively() throws Exception {
+        // Simulate the pre-Flyway dev DB: V1 schema present + real data, NO flyway history.
+        exec(readClasspath("/db/migration/V1__baseline.sql"));
+        exec("INSERT INTO transactions (txn_date, amount, category, source) "
+                + "VALUES (DATE '2025-01-01', 100, 'Groceries', 'import')");
+        assertThat(columnExists("transactions", "categorization_status")).isFalse();   // not there yet
+
+        flyway().migrate();
+
+        // baselined at V1 (V1 not re-run), V2+V3 applied on top, and the data row survived
+        assertThat(scalar("SELECT count(*) FROM flyway_schema_history WHERE type='BASELINE'")).isEqualTo(1);
+        assertThat(columnExists("transactions", "categorization_status")).isTrue();
+        assertThat(columnExists("transactions", "version")).isTrue();
+        assertThat(count("transactions")).isEqualTo(1);
+        assertThat(count("category_subcategory")).isEqualTo(53);   // repeatable seed still runs
+    }
+
+    // --- helpers ---------------------------------------------------------------
+
+    private void exec(String sql) throws Exception {
+        try (Statement st = conn.createStatement()) {
+            st.execute(sql);
+        }
+    }
+
+    private int scalar(String sql) throws Exception {
+        try (Statement st = conn.createStatement(); ResultSet rs = st.executeQuery(sql)) {
+            rs.next();
+            return rs.getInt(1);
+        }
+    }
+
+    private int count(String table) throws Exception {
+        return scalar("SELECT count(*) FROM " + table);
+    }
+
+    private boolean columnExists(String table, String column) throws Exception {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT 1 FROM information_schema.columns WHERE table_name = ? AND column_name = ?")) {
+            ps.setString(1, table);
+            ps.setString(2, column);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
+        }
+    }
+
+    private static String readClasspath(String path) throws Exception {
+        try (InputStream in = FlywayMigrationTest.class.getResourceAsStream(path)) {
+            if (in == null) {
+                throw new IllegalStateException("classpath resource not found: " + path);
+            }
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+}

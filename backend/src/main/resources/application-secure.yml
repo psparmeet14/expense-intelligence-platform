@@ -1,0 +1,30 @@
+# Profile: secure — session form-login + owner/demo role split + CSRF + query rate
+# limit (Phase 6). Combine with `live` for the LLM legs: --spring.profiles.active=live,secure
+#
+# Credentials are env-only delegating-encoder hashes (never committed):
+#   export EIP_OWNER_PASSWORD_HASH='{bcrypt}$2y$10$...'   # single-quote: $ mangles in shells
+#   export EIP_DEMO_PASSWORD_HASH='{bcrypt}$2y$10$...'
+#   ./mvnw spring-boot:run -Dspring-boot.run.profiles=secure
+# Generate a hash:  htpasswd -bnBC 10 '' 'the-password' | tr -d ':\n'   (prefix with {bcrypt})
+eip:
+  security:
+    enabled: true
+    owner:
+      username: ${EIP_OWNER_USER:owner}
+      password: ${EIP_OWNER_PASSWORD_HASH}   # no default — unresolved placeholder fails boot
+    demo:
+      username: ${EIP_DEMO_USER:demo}
+      password: ${EIP_DEMO_PASSWORD_HASH}
+    demo-login: ${EIP_DEMO_LOGIN:false}   # Phase 9 "Try the demo" button — the public demo opts in
+    query-rate-limit:
+      limit: 10       # POST /api/query per session per window — the wallet-guard in front
+      window: 60s     # of the OpenAI spend cap
+
+server:
+  servlet:
+    session:
+      cookie:
+        # Explicit Lax: the Vite dev origin (localhost:5173 -> localhost:8080) is
+        # SAME-SITE (ports don't partition sites), so the session cookie still flows.
+        same-site: lax
+        # secure: true   # enable at HTTPS deployment (Phase 6 Part 2, behind Caddy)

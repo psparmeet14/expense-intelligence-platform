@@ -1,0 +1,24 @@
+# Profile: live — the dashboard/web app WITH live LLM categorization suggestions (Phase 3).
+# Normal boot serves the form with rule-only suggestions and needs no key; run this profile
+# to enable the LLM suggest fallback:
+#   export OPENAI_API_KEY=...
+#   ./mvnw spring-boot:run -Dspring-boot.run.profiles=live
+# The write path (POST /api/transactions) works on any profile — only the LLM *suggestion*
+# needs a key. Suggest is read-only and degrades to manual on any failure.
+spring:
+  ai:
+    model:
+      chat: openai                  # enables the ChatModel -> CategorySuggester + NlQueryService
+    openai:
+      api-key: ${OPENAI_API_KEY}    # required for this profile; env only, never committed
+      chat:
+        options:
+          model: ${EIP_CHAT_MODEL:gpt-5.4-nano}       # default model: categorization/suggest (classification — nano is fine)
+          temperature: 0
+
+# Phase 4 NL-query uses a SEPARATE, stronger model per call (nano is weak at multi-step tool
+# orchestration). Overridden at call time; tune here without touching categorization.
+eip:
+  query:
+    model: ${EIP_QUERY_MODEL:gpt-4.1-mini}   # tool-calling + narration; env-overridable (Phase 9)
+    temperature: 0.0

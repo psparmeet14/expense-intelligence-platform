@@ -1,0 +1,67 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { apiFetch } from './http.js';
+
+const ok = (json = {}, status = 200) =>
+  Promise.resolve({ ok: true, status, json: () => Promise.resolve(json) });
+
+function clearCookies() {
+  document.cookie.split(';').forEach((c) => {
+    const name = c.split('=')[0].trim();
+    if (name) document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 GMT`;
+  });
+}
+
+describe('apiFetch (Phase 6 session/CSRF plumbing)', () => {
+  beforeEach(() => {
+    clearCookies();
+    global.fetch = vi.fn(() => ok({}));
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('always sends credentials so the session cookie flows', async () => {
+    await apiFetch('/api/months');
+    const [, opts] = global.fetch.mock.calls[0];
+    expect(opts.credentials).toBe('include');
+  });
+
+  it('echoes the XSRF-TOKEN cookie as X-XSRF-TOKEN on writes only', async () => {
+    document.cookie = 'XSRF-TOKEN=tok123';
+    await apiFetch('/api/transactions', { method: 'POST', body: { a: 1 } });
+    await apiFetch('/api/months');
+    const [, postOpts] = global.fetch.mock.calls[0];
+    const [, getOpts] = global.fetch.mock.calls[1];
+    expect(postOpts.headers['X-XSRF-TOKEN']).toBe('tok123');
+    expect(getOpts.headers['X-XSRF-TOKEN']).toBeUndefined();
+  });
+
+  it('reads the cookie fresh per call (server rotates the token at login)', async () => {
+    document.cookie = 'XSRF-TOKEN=before';
+    await apiFetch('/x', { method: 'POST', body: {} });
+    document.cookie = 'XSRF-TOKEN=after';
+    await apiFetch('/x', { method: 'POST', body: {} });
+    expect(global.fetch.mock.calls[0][1].headers['X-XSRF-TOKEN']).toBe('before');
+    expect(global.fetch.mock.calls[1][1].headers['X-XSRF-TOKEN']).toBe('after');
+  });
+
+  it('serializes form bodies as urlencoded (the login endpoint)', async () => {
+    await apiFetch('/api/auth/login', { method: 'POST', form: { username: 'u', password: 'p' } });
+    const [, opts] = global.fetch.mock.calls[0];
+    expect(opts.body).toBeInstanceOf(URLSearchParams);
+    expect(opts.body.toString()).toBe('username=u&password=p');
+    expect(opts.headers['Content-Type']).toBeUndefined();   // browser sets urlencoded itself
+  });
+
+  it('parses ProblemDetail into Error with .status and detail message', async () => {
+    global.fetch = vi.fn(() => Promise.resolve({
+      ok: false, status: 403, statusText: 'Forbidden',
+      json: () => Promise.resolve({ detail: 'insufficient permissions' }),
+    }));
+    await expect(apiFetch('/api/transactions', { method: 'POST', body: {} }))
+      .rejects.toMatchObject({ status: 403, message: 'insufficient permissions' });
+  });
+
+  it('resolves null on 204 (logout)', async () => {
+    global.fetch = vi.fn(() => Promise.resolve({ ok: true, status: 204, json: () => Promise.reject(new Error('no body')) }));
+    await expect(apiFetch('/api/auth/logout', { method: 'POST' })).resolves.toBeNull();
+  });
+});

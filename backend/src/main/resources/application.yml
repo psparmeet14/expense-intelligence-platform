@@ -1,0 +1,43 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://${EIP_DB_HOST:localhost}:${EIP_DB_PORT:5433}/${EIP_DB_NAME:eip}
+    username: ${EIP_DB_USER:postgres}
+    password: ${EIP_DB_PASSWORD:eip}
+  jpa:
+    hibernate:
+      ddl-auto: none        # schema is owned by Flyway, never by Hibernate
+    open-in-view: false
+  flyway:
+    # Flyway is the single source of schema truth (Phase 2 Task 2). On an existing volume
+    # (dev DB created by the old compose init-mount) it baselines at V1 without running it,
+    # then applies V2+; on a fresh volume it runs V1 -> V2 -> repeatable seeds.
+    enabled: true
+    baseline-on-migrate: true
+    baseline-version: 1
+  ai:
+    # The OpenAI starter is on the classpath for the audit job only. On a normal boot we
+    # switch every model type off, so Spring AI creates no OpenAI bean and needs no key
+    # (the starter otherwise eagerly builds chat/embedding/image/audio/moderation models,
+    # each of which validates the key at startup). The audit profile re-enables `chat`.
+    model:
+      chat: none
+      embedding: none
+      image: none
+      moderation: none
+      audio:
+        speech: none
+        transcription: none
+    openai:
+      # Env-only, never committed. Unused on normal boot (all model types off); required
+      # and supplied via OPENAI_API_KEY under the audit profile.
+      api-key: ${OPENAI_API_KEY:}
+
+server:
+  port: 8080
+
+eip:
+  security:
+    # Master auth toggle (Phase 6). false = the permit-all dev chain: localhost keeps
+    # its zero-login workflow. The `secure` profile flips this on (session form login,
+    # owner/demo roles, CSRF, query rate limit) — see application-secure.yml.
+    enabled: false

@@ -1,0 +1,76 @@
+# Phase 6 Part 2 — the public demo instance (VPS). Three containers, one box:
+#   caddy (the ONLY thing on the internet: TLS + static frontend + /api proxy)
+#     -> app  (Spring Boot, profiles live,secure — session auth + demo role + rate limit)
+#     -> db   (Postgres 16, SYNTHETIC demo data only; never the real dataset)
+# db and app publish no host ports — reachable only on the compose network.
+#
+# Secrets live in /opt/eip/.env on the server (copy .env.example), never in the repo.
+#   cd /opt/eip && docker compose -f docker-compose.prod.yml up -d
+name: eip
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: eip
+    volumes:
+      - eip-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d eip"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    image: eip-backend:latest
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: live,secure
+      EIP_DB_HOST: db
+      EIP_DB_PORT: "5432"
+      EIP_DB_PASSWORD: ${POSTGRES_PASSWORD}
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      EIP_OWNER_USER: ${EIP_OWNER_USER:-owner}
+      EIP_OWNER_PASSWORD_HASH: ${EIP_OWNER_PASSWORD_HASH}
+      EIP_DEMO_USER: ${EIP_DEMO_USER:-demo}
+      EIP_DEMO_PASSWORD_HASH: ${EIP_DEMO_PASSWORD_HASH}
+      # Phase 9: one-click "Try the demo" (this compose IS the public demo). Models are
+      # overridable from .env so the next model retirement is an edit + restart, not a rebuild.
+      EIP_DEMO_LOGIN: ${EIP_DEMO_LOGIN:-true}
+      EIP_CHAT_MODEL: ${EIP_CHAT_MODEL:-gpt-5.4-nano}
+      EIP_QUERY_MODEL: ${EIP_QUERY_MODEL:-gpt-4.1-mini}
+      # Caddy terminates TLS; the session cookie must still be HTTPS-only in the browser.
+      SERVER_SERVLET_SESSION_COOKIE_SECURE: "true"
+      # Honor Caddy's X-Forwarded-Proto so Spring sees requests as https. Without this,
+      # the browser's Origin (https://...) mismatches the proxied scheme (http) and the
+      # CORS filter 403s every same-origin POST. Safe: the app has no published port —
+      # only Caddy can reach it, so forwarded headers can't be spoofed from outside.
+      SERVER_FORWARD_HEADERS_STRATEGY: framework
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"   # HTTP/3
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS}
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./frontend:/srv/frontend:ro
+      - caddy-data:/data      # Let's Encrypt certs — must persist across restarts
+      - caddy-config:/config
+
+volumes:
+  eip-pgdata:
+  caddy-data:
+  caddy-config:

@@ -1,0 +1,67 @@
+# Manual-trigger deploy to the demo droplet (Phase 6 Part 3) — the CI twin of
+# deploy/ship.sh. Ships CODE only (image + frontend + compose/caddy/scripts); the
+# synthetic dataset and demo baseline live on the server and are managed by the
+# server scripts (bin/load_demo.sh etc.), so a deploy never touches data.
+#
+# Required repo secrets (Settings -> Secrets and variables -> Actions):
+#   DEPLOY_SSH_KEY  — private key whose public half is in the droplet's authorized_keys
+#   DEPLOY_HOST     — e.g. root@203.0.113.10
+name: Deploy demo
+
+on:
+  workflow_dispatch:
+
+concurrency: deploy-demo
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build backend jar
+        working-directory: backend
+        run: ./mvnw --batch-mode -DskipTests package
+
+      - name: Build backend image (runner is amd64)
+        run: docker build -t eip-backend:latest backend/
+
+      - name: Build frontend (same-origin API + synthetic-data badge)
+        working-directory: frontend
+        run: |
+          npm ci
+          VITE_API_BASE='' VITE_DEMO_BADGE=1 npm run build
+
+      - name: SSH setup
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          HOST_ONLY="${{ secrets.DEPLOY_HOST }}"; HOST_ONLY="${HOST_ONLY#*@}"
+          ssh-keyscan -H "$HOST_ONLY" >> ~/.ssh/known_hosts 2>/dev/null
+          echo -e "Host deploy\n  HostName $HOST_ONLY\n  User ${DEPLOY_USER:-root}\n  IdentityFile ~/.ssh/deploy_key" >> ~/.ssh/config
+        env:
+          DEPLOY_USER: root
+
+      - name: Ship image + files
+        run: |
+          docker save eip-backend:latest | gzip | ssh deploy 'gunzip | docker load'
+          rsync -az --delete frontend/dist/ deploy:/opt/eip/frontend/
+          rsync -az deploy/docker-compose.prod.yml deploy:/opt/eip/docker-compose.prod.yml
+          rsync -az deploy/caddy/Caddyfile deploy:/opt/eip/caddy/Caddyfile
+          rsync -az deploy/server/ deploy:/opt/eip/bin/
+          ssh deploy 'chmod +x /opt/eip/bin/*.sh'
+
+      - name: Restart stack
+        run: |
+          ssh deploy 'cd /opt/eip && docker compose -f docker-compose.prod.yml up -d && docker compose -f docker-compose.prod.yml ps'

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Personal Finance — Overview</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <!-- The app is styled with inline style objects; these are the two mobile rules
+         inline styles cannot express. Media-gated so desktop is untouched; !important
+         because they must beat inline styles. 16px inputs kill iOS's focus auto-zoom;
+         42px buttons approach the ~44px tap-target guidance. -->
+    <style>
+      @media (max-width: 640px) {
+        input, select, textarea { font-size: 16px !important; }
+        button { min-height: 42px; }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
