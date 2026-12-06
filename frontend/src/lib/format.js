@@ -21,6 +21,14 @@ export function fmtDayMonth(iso) {
   return `${d} ${MONTH_NAMES[m]}`;
 }
 
+const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/** '2026-12-06' → 'Sun, 6 Dec 2026'. Built by hand: locale formats differ by runtime (Node's en-IN adds a comma before the year). */
+export function fmtDayLong(iso) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return `${DAY_NAMES[new Date(y, m - 1, d).getDay()]}, ${d} ${MONTH_NAMES[m]} ${y}`;
+}
+
 /** True when the given YYYY-MM is the current calendar month (partial data). */
 export function isCurrentMonth(ym) {
   const now = new Date();

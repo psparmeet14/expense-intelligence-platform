@@ -14,6 +14,7 @@ import AddTransaction from './components/AddTransaction.jsx';
 import AskQuery from './components/AskQuery.jsx';
 import Advisor from './components/Advisor.jsx';
 import Budgets from './components/Budgets.jsx';
+import Transactions from './components/Transactions.jsx';
 import CategoryAverages from './components/CategoryAverages.jsx';
 import SplitReview from './components/SplitReview.jsx';
 
@@ -83,7 +84,7 @@ function Dashboard({ auth, onLogout }) {
   const { data: months } = useApi('/api/months', dataVersion);
   const [month, setMonth] = useState(null);
   // 'overview' (dashboard) | 'add' (Phase 3 entry form) | 'ask' (Phase 4 NL query) | 'advisor' |
-  // 'review' (queue) | 'budgets' (Phase 10 settings).
+  // 'review' (queue) | 'budgets' (Phase 10 settings) | 'transactions' (Phase 11 ledger).
   const [view, setView] = useState('overview');
   // Drill-down target: { category, txnType } or null. txnType selects which flow
   // the drawer shows — 'expense' for spend rows, 'investment' for the Investment row.
@@ -114,7 +115,7 @@ function Dashboard({ auth, onLogout }) {
           <div>
             <div style={{ fontSize: 12, fontWeight: 600, letterSpacing: '.14em', textTransform: 'uppercase', color: 'oklch(0.6 0.012 260)', marginBottom: 6 }}>Personal Finance</div>
             <h1 style={{ margin: 0, fontSize: 26, fontWeight: 700, letterSpacing: '-0.01em' }}>
-              {view === 'review' ? 'Review' : view === 'add' ? 'Add Transaction' : view === 'ask' ? 'Ask' : view === 'advisor' ? 'Advisor' : view === 'budgets' ? 'Budgets' : 'Overview'}
+              {view === 'review' ? 'Review' : view === 'add' ? 'Add Transaction' : view === 'ask' ? 'Ask' : view === 'advisor' ? 'Advisor' : view === 'budgets' ? 'Budgets' : view === 'transactions' ? 'Transactions' : 'Overview'}
             </h1>
             <div style={{ marginTop: 5, fontSize: 13, color: 'oklch(0.52 0.012 260)' }}>
               {view === 'review'
@@ -127,12 +128,15 @@ function Dashboard({ auth, onLogout }) {
                 ? 'Should-I-buy checks, savings health, and what to improve · guidance, not financial advice'
                 : view === 'budgets'
                 ? 'Set a monthly limit per category · drives the bars, projections and the Advisor'
+                : view === 'transactions'
+                ? 'Every entry, newest first · multi-item entries listed item by item'
                 : 'All figures in ₹ (INR) · read-only'}
             </div>
           </div>
           <div style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               <button type="button" style={navBtn(view === 'overview')} onClick={() => setView('overview')}>Overview</button>
+              <button type="button" style={navBtn(view === 'transactions')} onClick={() => setView('transactions')}>Transactions</button>
               <button type="button" style={navBtn(view === 'add')} onClick={() => setView('add')}>Add</button>
               <button type="button" style={navBtn(view === 'ask')} onClick={() => setView('ask')}>Ask</button>
               <button type="button" style={navBtn(view === 'advisor')} onClick={() => setView('advisor')}>Advisor</button>
@@ -170,6 +174,7 @@ function Dashboard({ auth, onLogout }) {
         {view === 'advisor' && <Advisor readOnly={readOnly} onSaved={() => setDataVersion((v) => v + 1)} />}
         {view === 'review' && <><ReviewQueue readOnly={readOnly} /><SplitReview readOnly={readOnly} /></>}
         {view === 'budgets' && <Budgets readOnly={readOnly} onSaved={() => setDataVersion((v) => v + 1)} />}
+        {view === 'transactions' && <Transactions refreshKey={dataVersion} />}
 
         {view === 'overview' && month && (
           <>

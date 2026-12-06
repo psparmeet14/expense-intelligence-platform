@@ -44,7 +44,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @WebMvcTest(controllers = {TransactionController.class, SummaryController.class, ReviewController.class,
         SuggestController.class, SplitReviewController.class, NlQueryController.class, AuthController.class,
-        AdvisorController.class, ProfileController.class, BudgetController.class})
+        AdvisorController.class, ProfileController.class, BudgetController.class, LedgerController.class})
 @Import(SecurityConfig.class)
 @TestPropertySource(properties = {
         "eip.security.enabled=true",
@@ -80,6 +80,8 @@ class ApiSecurityEnabledTest {
     private com.xpsb.eip.profile.ProfileService profileService;
     @MockitoBean
     private com.xpsb.eip.budget.BudgetService budgetService;
+    @MockitoBean
+    private com.xpsb.eip.ledger.LedgerService ledgerService;
 
     // --- authentication ---------------------------------------------------------
 
@@ -251,6 +253,18 @@ class ApiSecurityEnabledTest {
         mvc.perform(put("/api/budgets").with(user("owner").roles("OWNER")).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content(BUDGET_BODY))
                 .andExpect(status().isOk());
+    }
+
+    // --- Phase 11 ledger: read-only, so the demo can use it ------------------------
+
+    @Test
+    void demoCanReadLedger_anonymousCannot() throws Exception {
+        when(ledgerService.page(any())).thenReturn(new com.xpsb.eip.ledger.LedgerService.Page(0, 50, false, 0,
+                java.math.BigDecimal.ZERO, java.math.BigDecimal.ZERO, java.util.Map.of(), java.util.List.of()));
+        mvc.perform(get("/api/ledger").with(user("demo").roles("DEMO")))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/ledger"))
+                .andExpect(status().isUnauthorized());
     }
 
     // --- login / logout / me -------------------------------------------------------
