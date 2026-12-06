@@ -102,6 +102,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PATCH, "/api/profile").hasRole("OWNER")
                         // Phase 10: changing budgets is a write; GET /api/budgets stays demo-readable.
                         .requestMatchers(HttpMethod.PUT, "/api/budgets").hasRole("OWNER")
+                        // Phase 12: setting the salary is a write; its GETs stay demo-readable.
+                        .requestMatchers(HttpMethod.PUT, "/api/salary").hasRole("OWNER")
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().denyAll())
                 .formLogin(form -> form

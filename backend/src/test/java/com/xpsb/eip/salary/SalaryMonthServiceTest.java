@@ -1,0 +1,176 @@
+package com.xpsb.eip.salary;
+
+import com.xpsb.eip.domain.UserProfile;
+import com.xpsb.eip.repository.TransactionRepository;
+import com.xpsb.eip.repository.UserProfileRepository;
+import com.xpsb.eip.repository.projection.CategoryMonthTotal;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+/**
+ * Phase 12 month card, arithmetic pinned with a fixed clock (2026-12-06 → 26 days left of 31,
+ * today included). Base scenario, salary ₹1,00,000 (all figures invented):
+ * <pre>
+ *  Dec so far   Home 30,000 · Rent 12,000 · Eat Out 1,500 · Transport 1,000 → spent 44,500
+ *               invested 20,000                                  → left 35,500 (35.5%)
+ *  Nov          Home 30,000 · Rent 12,000 · invested 20,000       → nothing still committed
+ *  Jun–Nov      Shopping 20,000/2,000/1,500/75,000/35,000/1,600 → median 11,000
+ *               Eat Out 8,000 every month                          → median  8,000
+ *               (Rent/Home rows present but excluded)              → typical month 19,000
+ *  perDay    = 35,500 / 26                        = 1,365.38
+ *  projected = 35,500 − 19,000 × 26 / 31          = 19,564.52
+ * </pre>
+ */
+class SalaryMonthServiceTest {
+
+    private static final ZoneId IST = ZoneId.of("Asia/Kolkata");
+    private static final Clock DEC_6 = Clock.fixed(LocalDate.of(2026, 12, 6).atStartOfDay(IST).toInstant(), IST);
+    private static final YearMonth DEC = YearMonth.of(2026, 12);
+    private static final YearMonth NOV = YearMonth.of(2026, 11);
+    private static final List<String> MONTHS = List.of("2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12");
+
+    private SalaryService salary;
+    private TransactionRepository txns;
+    private SalaryMonthService service;
+    private List<CategoryMonthTotal> decExpense;
+
+    @BeforeEach
+    void setUp() {
+        salary = mock(SalaryService.class);
+        txns = mock(TransactionRepository.class);
+        UserProfileRepository profiles = mock(UserProfileRepository.class);
+        UserProfile profile = mock(UserProfile.class);
+        lenient().when(profile.getSavingsTargetPct()).thenReturn(new BigDecimal("20.00"));
+        lenient().when(profiles.findById(UserProfileRepository.SINGLETON_ID)).thenReturn(Optional.of(profile));
+        service = new SalaryMonthService(salary, txns, profiles, DEC_6);
+
+        lenient().when(salary.salaryFor(DEC)).thenReturn(new BigDecimal("100000.00"));
+        lenient().when(salary.salaryFor(NOV)).thenReturn(new BigDecimal("100000.00"));
+        lenient().when(txns.months()).thenReturn(MONTHS);
+
+        decExpense = new ArrayList<>(List.of(row("2026-12", "Home", 30000), row("2026-12", "Rent", 12000),
+                row("2026-12", "Eat Out/Order", 1500), row("2026-12", "Transport", 1000)));
+        lenient().when(txns.categoryMonthTotals("expense", "2026-12", "2026-12")).thenAnswer(i -> decExpense);
+        lenient().when(txns.categoryMonthTotals("investment", "2026-12", "2026-12"))
+                .thenReturn(List.of(row("2026-12", "Investment", 20000)));
+        lenient().when(txns.categoryMonthTotals("expense", "2026-11", "2026-11")).thenReturn(List.of(
+                row("2026-11", "Home", 30000), row("2026-11", "Rent", 12000), row("2026-11", "Eat Out/Order", 8000)));
+        lenient().when(txns.categoryMonthTotals("investment", "2026-11", "2026-11"))
+                .thenReturn(List.of(row("2026-11", "Investment", 20000)));
+
+        List<CategoryMonthTotal> window = new ArrayList<>();
+        int[] shopping = {20000, 2000, 1500, 75000, 35000, 1600};
+        for (int i = 0; i < 6; i++) {
+            String ym = MONTHS.get(i);
+            window.add(row(ym, "Shopping & Salon", shopping[i]));
+            window.add(row(ym, "Eat Out/Order", 8000));
+            window.add(row(ym, "Rent", 12000));
+            window.add(row(ym, "Home", 30000));
+        }
+        lenient().when(txns.categoryMonthTotals("expense", "2026-06", "2026-11")).thenReturn(window);
+    }
+
+    @Test
+    void currentMonth_leftPerDayTypicalMonthAndForecast() {
+        SalaryMonthService.MonthView v = service.month(DEC);
+
+        assertThat(v.current()).isTrue();
+        assertThat(v.spent()).isEqualByComparingTo("44500");
+        assertThat(v.invested()).isEqualByComparingTo("20000");
+        assertThat(v.left()).isEqualByComparingTo("35500");
+        assertThat(v.leftPct()).isEqualByComparingTo("35.5");
+        assertThat(v.daysLeft()).isEqualTo(26);
+        assertThat(v.daysInMonth()).isEqualTo(31);
+        assertThat(v.committed()).isEqualByComparingTo("0");
+        assertThat(v.committedItems()).isEmpty();
+        assertThat(v.perDay()).isEqualByComparingTo("1365.38");
+        assertThat(v.typicalMonth()).isEqualByComparingTo("19000");   // medians; Rent/Home excluded
+        assertThat(v.projectedLeft()).isEqualByComparingTo("19564.52");
+        assertThat(v.savingsTargetPct()).isEqualByComparingTo("20");
+    }
+
+    @Test
+    void lumpsNotYetPaid_areHeldBack_andAPartlyPaidOneHoldsTheRest() {
+        decExpense.removeIf(r -> r.getCategory().equals("Rent"));
+        decExpense.removeIf(r -> r.getCategory().equals("Home"));
+        decExpense.add(row("2026-12", "Home", 20000));   // 20k of last month's 30k so far
+        when(txns.categoryMonthTotals("investment", "2026-12", "2026-12")).thenReturn(List.of());
+
+        SalaryMonthService.MonthView v = service.month(DEC);
+
+        assertThat(v.committedItems()).extracting(SalaryMonthService.Committed::category, c -> c.amount().intValue())
+                .containsExactly(tuple("Home", 10000), tuple("Rent", 12000), tuple("Investment", 20000));
+        assertThat(v.committed()).isEqualByComparingTo("42000");
+        // left = 100,000 − 22,500 spent; spendable = left − committed = 35,500 → same per-day as before
+        assertThat(v.left()).isEqualByComparingTo("77500");
+        assertThat(v.perDay()).isEqualByComparingTo("1365.38");
+    }
+
+    @Test
+    void pastMonth_reportsWhatWasSaved_withoutCurrentMonthFields() {
+        SalaryMonthService.MonthView v = service.month(NOV);
+
+        assertThat(v.current()).isFalse();
+        assertThat(v.left()).isEqualByComparingTo("30000");   // 100,000 − 50,000 − 20,000
+        assertThat(v.leftPct()).isEqualByComparingTo("30.0");
+        assertThat(v.daysLeft()).isNull();
+        assertThat(v.perDay()).isNull();
+        assertThat(v.projectedLeft()).isNull();
+    }
+
+    @Test
+    void noSalary_stillReportsSpending_butNoSalaryFigures() {
+        when(salary.salaryFor(DEC)).thenReturn(null);
+
+        SalaryMonthService.MonthView v = service.month(DEC);
+
+        assertThat(v.salary()).isNull();
+        assertThat(v.left()).isNull();
+        assertThat(v.perDay()).isNull();
+        assertThat(v.spent()).isEqualByComparingTo("44500");
+    }
+
+    @Test
+    void noHistory_meansNoForecast_butPerDayStillWorks() {
+        when(txns.months()).thenReturn(List.of("2026-12"));
+
+        SalaryMonthService.MonthView v = service.month(DEC);
+
+        assertThat(v.typicalMonth()).isNull();
+        assertThat(v.projectedLeft()).isNull();
+        assertThat(v.perDay()).isEqualByComparingTo("1365.38");
+    }
+
+    @Test
+    void median_ofEvenAndOddCounts() {
+        assertThat(SalaryMonthService.median(List.of(bd(1), bd(2), bd(10)))).isEqualByComparingTo("2");
+        assertThat(SalaryMonthService.median(List.of(bd(1), bd(2), bd(4), bd(10)))).isEqualByComparingTo("3");
+    }
+
+    private static BigDecimal bd(long v) {
+        return BigDecimal.valueOf(v);
+    }
+
+    /** Plain data, not a mock: rows are built inside other stubbings, where a nested mock would break Mockito. */
+    private record Row(String getYm, String getCategory, BigDecimal getTotal) implements CategoryMonthTotal {}
+
+    private static CategoryMonthTotal row(String ym, String category, long total) {
+        return new Row(ym, category, BigDecimal.valueOf(total).setScale(2));
+    }
+}

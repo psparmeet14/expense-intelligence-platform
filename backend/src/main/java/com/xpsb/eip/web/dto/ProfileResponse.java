@@ -5,9 +5,11 @@ import com.xpsb.eip.domain.UserProfile;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
-/** The profile as returned by GET /api/profile. {@code version} feeds the optimistic-lock PATCH. */
+/**
+ * The profile as returned by GET /api/profile. {@code version} feeds the optimistic-lock PATCH.
+ * Salary lives at {@code /api/salary} (Phase 12).
+ */
 public record ProfileResponse(
-        BigDecimal monthlyIncome,
         Integer birthYear,
         BigDecimal savingsTargetPct,
         BigDecimal liquidSavings,
@@ -16,7 +18,7 @@ public record ProfileResponse(
         long version) {
 
     public static ProfileResponse of(UserProfile p) {
-        return new ProfileResponse(p.getMonthlyIncome(), p.getBirthYear(), p.getSavingsTargetPct(),
+        return new ProfileResponse(p.getBirthYear(), p.getSavingsTargetPct(),
                 p.getLiquidSavings(), p.getLiquidSavingsAsOf(), p.getCurrency(), p.getVersion());
     }
 }

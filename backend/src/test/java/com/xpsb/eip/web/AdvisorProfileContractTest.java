@@ -65,14 +65,15 @@ class AdvisorProfileContractTest {
     @Test
     void getProfile_returnsFields() throws Exception {
         UserProfile p = mock(UserProfile.class);
-        when(p.getMonthlyIncome()).thenReturn(BigDecimal.valueOf(100000));
+        when(p.getBirthYear()).thenReturn(1994);
         when(p.getSavingsTargetPct()).thenReturn(BigDecimal.valueOf(20));
         when(p.getCurrency()).thenReturn("INR");
         when(p.getVersion()).thenReturn(3L);
         when(profiles.get()).thenReturn(p);
         mvc.perform(get("/api/profile"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.monthlyIncome").value(100000))
+                .andExpect(jsonPath("$.birthYear").value(1994))
+                .andExpect(jsonPath("$.monthlyIncome").doesNotExist())   // Phase 12: salary has its own endpoint
                 .andExpect(jsonPath("$.version").value(3));
     }
 
@@ -86,9 +87,9 @@ class AdvisorProfileContractTest {
 
     @Test
     void patchProfile_badValue_is422() throws Exception {
-        when(profiles.update(any())).thenThrow(new UnprocessableException("monthly income cannot be negative"));
+        when(profiles.update(any())).thenThrow(new UnprocessableException("liquid savings cannot be negative"));
         mvc.perform(patch("/api/profile").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"monthlyIncome\":-5,\"version\":0}"))
+                        .content("{\"liquidSavings\":-5,\"version\":0}"))
                 .andExpect(status().isUnprocessableEntity());
     }
 

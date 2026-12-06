@@ -1,0 +1,104 @@
+package com.xpsb.eip.web;
+
+import com.xpsb.eip.salary.SalaryMonthService;
+import com.xpsb.eip.salary.SalaryService;
+import com.xpsb.eip.service.UnprocessableException;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.List;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * Contract (Phase 12): /api/salary and /api/salary/month JSON shapes and the PUT mapping.
+ * Services mocked; the rules live in SalaryServiceIntegrationTest and SalaryMonthServiceTest.
+ */
+@AutoConfigureMockMvc(addFilters = false)
+@WebMvcTest(SalaryController.class)
+class SalaryControllerContractTest {
+
+    private static final YearMonth DEC = YearMonth.of(2026, 12);
+
+    @Autowired
+    private MockMvc mvc;
+
+    @MockitoBean
+    private SalaryService salary;
+    @MockitoBean
+    private SalaryMonthService months;
+
+    @Test
+    void get_returnsSalaryAndSinceMonth() throws Exception {
+        when(salary.current()).thenReturn(new SalaryService.Setting(DEC, new BigDecimal("100000.00"), LocalDate.of(2025, 3, 1)));
+
+        mvc.perform(get("/api/salary"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.month").value("2026-12"))
+                .andExpect(jsonPath("$.salary").value(100000.00))
+                .andExpect(jsonPath("$.since").value("2025-03"));
+    }
+
+    @Test
+    void put_passesAmountAndScope() throws Exception {
+        when(salary.set(any(), anyBoolean())).thenReturn(new SalaryService.Setting(DEC, new BigDecimal("125000.00"), DEC.atDay(1)));
+
+        mvc.perform(put("/api/salary").contentType(MediaType.APPLICATION_JSON).content("{\"salary\":125000,\"allMonths\":true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.since").value("2026-12"));
+        verify(salary).set(new BigDecimal("125000"), true);
+
+        mvc.perform(put("/api/salary").contentType(MediaType.APPLICATION_JSON).content("{\"salary\":125000}"))
+                .andExpect(status().isOk());
+        verify(salary).set(new BigDecimal("125000"), false);   // allMonths omitted → this month on
+    }
+
+    @Test
+    void put_invalidSalary_is422() throws Exception {
+        when(salary.set(any(), anyBoolean())).thenThrow(new UnprocessableException("salary must be more than zero"));
+
+        mvc.perform(put("/api/salary").contentType(MediaType.APPLICATION_JSON).content("{\"salary\":0}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.detail").value("salary must be more than zero"));
+    }
+
+    @Test
+    void month_returnsTheCardFigures() throws Exception {
+        when(months.month(DEC)).thenReturn(new SalaryMonthService.MonthView(DEC, true, new BigDecimal("100000.00"),
+                new BigDecimal("44500.00"), new BigDecimal("20000.00"), new BigDecimal("35500.00"), new BigDecimal("35.5"),
+                new BigDecimal("20.00"), 26, 31, new BigDecimal("12000.00"),
+                List.of(new SalaryMonthService.Committed("Rent", new BigDecimal("12000.00"))),
+                new BigDecimal("903.85"), new BigDecimal("19000.00"), new BigDecimal("7564.52")));
+
+        mvc.perform(get("/api/salary/month").param("month", "2026-12"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.month").value("2026-12"))
+                .andExpect(jsonPath("$.current").value(true))
+                .andExpect(jsonPath("$.left").value(35500.00))
+                .andExpect(jsonPath("$.daysLeft").value(26))
+                .andExpect(jsonPath("$.committedItems[0].category").value("Rent"))
+                .andExpect(jsonPath("$.perDay").value(903.85))
+                .andExpect(jsonPath("$.projectedLeft").value(7564.52));
+    }
+
+    @Test
+    void month_isRequiredAndValidated() throws Exception {
+        mvc.perform(get("/api/salary/month")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/salary/month").param("month", "2026-13")).andExpect(status().isBadRequest());
+    }
+}

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import Advisor from './Advisor.jsx';
+import { PrivacyProvider } from '../lib/privacy.jsx';
 
 // Route each endpoint the component calls to a canned response.
 function routeFetch(map) {
@@ -62,5 +63,35 @@ describe('Advisor', () => {
     await screen.findByText('Your profile');
     expect(screen.getByText(/demo is read-only/i)).toBeTruthy();
     expect(screen.getByRole('button', { name: /save profile/i }).disabled).toBe(true);
+  });
+
+  it('masks salary-derived figures when salary is hidden, keeps spending figures', async () => {
+    window.localStorage.setItem('eip.salaryHidden', '1');
+    global.fetch = routeFetch({
+      '/api/advisor/health': HEALTH,
+      '/api/advisor/insights': [{ type: 'SAVINGS_GAP', severity: 'warn', title: "You're saving 12% vs your 20% goal" }],
+      '/api/taxonomy': TAXONOMY,
+      '/api/profile': PROFILE,
+      '/api/salary': { month: '2026-12', salary: 100000, since: '2025-03' },
+      'POST /api/advisor/check': { band: 'COMFORTABLE', amount: 500, category: null, incomeUsed: 100000,
+        savingsTargetMonthly: 20000, essentialAvgMonthly: 30000, discretionaryBudgetMonthly: 50000,
+        discretionarySpentThisMonth: 5000, roomBefore: 45000, roomAfter: 44500, categoryBudget: null,
+        categoryActual: null, categoryRoom: null, similarMonths: 0, similarTotal: 0, affordableNextMonth: false,
+        note: 'Comfortable.' },
+    });
+    render(<PrivacyProvider><Advisor readOnly={false} /></PrivacyProvider>);
+
+    await screen.findByText('Financial health');
+    expect(screen.getByText('•••')).toBeTruthy();                      // savings rate
+    expect(screen.getByText('Hidden with your salary')).toBeTruthy();   // savings-gap insight
+    expect(screen.queryByText(/12% vs your 20%/)).toBeNull();
+    await waitFor(() => expect(screen.getByText(/Salary:/).textContent).toMatch(/₹ ••••••/));
+
+    fireEvent.change(screen.getByLabelText(/amount/i), { target: { value: '500' } });
+    fireEvent.click(screen.getByRole('button', { name: /check/i }));
+    await screen.findByLabelText('verdict');
+    expect(screen.queryByText('₹1,00,000')).toBeNull();                 // income line masked
+    expect(screen.getByText('₹30,000')).toBeTruthy();                   // essentials aren't salary
+    window.localStorage.clear();
   });
 });

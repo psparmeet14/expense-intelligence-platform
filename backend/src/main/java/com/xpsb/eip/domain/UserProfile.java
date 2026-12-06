@@ -12,11 +12,11 @@ import java.time.OffsetDateTime;
 
 /**
  * The single user-asserted profile row (V5, Phase 7) — the facts the advisor needs
- * that no transaction carries: income, age, savings target, liquid savings. Singleton
+ * that no transaction carries: age, savings target, liquid savings. Singleton
  * ({@code id} is always 1, enforced by a DB CHECK). Optimistic-locked like the review
  * flow: the profile PATCH sends the {@code version} it read, so a stale edit gets 409.
- * {@code monthlyIncome} may be null — the advisor then reports PROFILE_INCOMPLETE rather
- * than inventing an income.
+ * Income moved to the date-versioned {@code salary} table in V6 (Phase 12) — see
+ * {@link com.xpsb.eip.salary.SalaryService}.
  */
 @Entity
 @Table(name = "user_profile")
@@ -24,9 +24,6 @@ public class UserProfile {
 
     @Id
     private Integer id;
-
-    @Column(name = "monthly_income")
-    private BigDecimal monthlyIncome;
 
     @Column(name = "birth_year")
     private Integer birthYear;
@@ -53,7 +50,6 @@ public class UserProfile {
     protected UserProfile() { /* JPA */ }
 
     public Integer getId() { return id; }
-    public BigDecimal getMonthlyIncome() { return monthlyIncome; }
     public Integer getBirthYear() { return birthYear; }
     public BigDecimal getSavingsTargetPct() { return savingsTargetPct; }
     public BigDecimal getLiquidSavings() { return liquidSavings; }
@@ -63,7 +59,6 @@ public class UserProfile {
     public Long getVersion() { return version; }
 
     // Mutable through the profile PATCH only.
-    public void setMonthlyIncome(BigDecimal monthlyIncome) { this.monthlyIncome = monthlyIncome; }
     public void setBirthYear(Integer birthYear) { this.birthYear = birthYear; }
     public void setSavingsTargetPct(BigDecimal savingsTargetPct) { this.savingsTargetPct = savingsTargetPct; }
     public void setLiquidSavings(BigDecimal liquidSavings) { this.liquidSavings = liquidSavings; }

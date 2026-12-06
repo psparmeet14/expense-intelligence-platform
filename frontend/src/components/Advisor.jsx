@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react';
 import { useApi } from '../api/useApi.js';
 import { checkAffordability, getHealth, getInsights } from '../api/advisor.js';
 import { getProfile, updateProfile } from '../api/profile.js';
+import { getSalary } from '../api/salary.js';
 import { askQuery } from '../api/query.js';
-import { fmtINR } from '../lib/format.js';
+import { fmtINR, monthLabel } from '../lib/format.js';
+import { MASK, usePrivacy } from '../lib/privacy.jsx';
 
 const MUTED = 'oklch(0.52 0.012 260)';
 const card = { background: '#fff', border: '1px solid oklch(0.92 0.004 260)', borderRadius: 12, padding: '16px 18px' };
@@ -16,7 +18,7 @@ const BAND = {
   COMFORTABLE: { bg: 'oklch(0.95 0.04 150)', fg: 'oklch(0.42 0.1 150)', text: 'Comfortable' },
   STRETCH: { bg: 'oklch(0.95 0.05 75)', fg: 'oklch(0.45 0.12 75)', text: 'Stretch' },
   POSTPONE: { bg: 'oklch(0.95 0.05 25)', fg: 'oklch(0.5 0.14 25)', text: 'Postpone' },
-  PROFILE_INCOMPLETE: { bg: 'oklch(0.95 0.01 260)', fg: 'oklch(0.45 0.012 260)', text: 'Add your income' },
+  PROFILE_INCOMPLETE: { bg: 'oklch(0.95 0.01 260)', fg: 'oklch(0.45 0.012 260)', text: 'Set your salary' },
 };
 
 function pct(v) { return v == null ? '—' : `${Number(v).toFixed(0)}%`; }
@@ -42,6 +44,7 @@ export default function Advisor({ readOnly = false, onSaved }) {
 }
 
 function HealthHeader({ data, loading }) {
+  const { salaryHidden } = usePrivacy();
   if (loading) return <div style={{ ...card, color: MUTED }}>Loading your financial health…</div>;
   const s = data?.savings;
   const recap = data?.spending;
@@ -62,9 +65,10 @@ function HealthHeader({ data, loading }) {
       <h2 style={{ margin: '0 0 12px', fontSize: 18, fontWeight: 700 }}>Financial health</h2>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14 }}>
         {s?.profileComplete
-          ? stat('Savings rate', pct(s.actualSavingsRatePct),
-              `target ${pct(s.targetSavingsRatePct)}${s.benchmarkRatePct != null ? ` · guideline ~${pct(s.benchmarkRatePct)}` : ''}`)
-          : stat('Savings rate', '—', 'add your income in the profile below')}
+          ? stat('Savings rate', salaryHidden ? '•••' : pct(s.actualSavingsRatePct),
+              salaryHidden ? 'hidden with your salary'
+                : `target ${pct(s.targetSavingsRatePct)}${s.benchmarkRatePct != null ? ` · guideline ~${pct(s.benchmarkRatePct)}` : ''}`)
+          : stat('Savings rate', '—', 'set your salary on Salary & budgets')}
         {stat('Emergency fund', s?.emergencyFundMonths != null ? `${Number(s.emergencyFundMonths).toFixed(1)} mo` : '—',
           s?.emergencyFundMonths != null ? 'of essential spending covered' : 'add liquid savings to see this')}
         {stat('Essential vs discretionary', total > 0 ? `${essPct}% / ${100 - essPct}%` : '—',
@@ -75,6 +79,9 @@ function HealthHeader({ data, loading }) {
 }
 
 function AffordabilityWidget({ categories }) {
+  const { salaryHidden } = usePrivacy();
+  // Income-derived lines of the breakdown; essentials, spending and budgets aren't salary.
+  const money = (v) => (salaryHidden ? MASK : fmtINR(v));
   const [amount, setAmount] = useState('');
   const [category, setCategory] = useState('');
   const [verdict, setVerdict] = useState(null);
@@ -149,15 +156,15 @@ function AffordabilityWidget({ categories }) {
           </span>
           {verdict.band !== 'PROFILE_INCOMPLETE' && (
             <div style={{ marginTop: 12, fontSize: 13, color: 'oklch(0.34 0.01 260)', lineHeight: 1.7 }}>
-              <Row k="Income" v={fmtINR(verdict.incomeUsed)} />
+              <Row k="Income" v={money(verdict.incomeUsed)} />
               <Row k="− Typical essentials" v={fmtINR(verdict.essentialAvgMonthly)} />
-              <Row k="− Savings target" v={fmtINR(verdict.savingsTargetMonthly)} />
+              <Row k="− Savings target" v={money(verdict.savingsTargetMonthly)} />
               <Row k="− Already spent (non-essential, this month)" v={fmtINR(verdict.discretionarySpentThisMonth)} />
-              <Row k="= Room left this month" v={fmtINR(verdict.roomBefore)} strong />
+              <Row k="= Room left this month" v={money(verdict.roomBefore)} strong />
               {verdict.categoryRoom != null && (
                 <Row k={`Category budget left`} v={fmtINR(verdict.categoryRoom)} />
               )}
-              <Row k="After this purchase" v={fmtINR(verdict.roomAfter)} />
+              <Row k="After this purchase" v={money(verdict.roomAfter)} />
               {verdict.similarMonths > 0 && (
                 <div style={{ marginTop: 6, fontSize: 12.5, color: MUTED }}>
                   You've spent {fmtINR(verdict.similarTotal)} in {verdict.category} over the last {verdict.similarMonths} month(s).
@@ -171,7 +178,11 @@ function AffordabilityWidget({ categories }) {
                            cursor: 'pointer', border: '1px solid oklch(0.88 0.006 260)', background: '#fff', color: 'oklch(0.4 0.012 260)' }}>
             {narrating ? 'Thinking…' : 'Explain in words'}
           </button>
-          {narration && <div style={{ marginTop: 10, fontSize: 13.5, lineHeight: 1.6, color: 'oklch(0.3 0.01 260)' }}>{narration}</div>}
+          {narration && (
+            <div style={{ marginTop: 10, fontSize: 13.5, lineHeight: 1.6, color: salaryHidden ? MUTED : 'oklch(0.3 0.01 260)' }}>
+              {salaryHidden ? 'Explanation hidden — it quotes your salary. Show salary to read it.' : narration}
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -194,6 +205,7 @@ const SEV = {
 };
 
 function Insights({ data }) {
+  const { salaryHidden } = usePrivacy();
   if (!data) return null;
   return (
     <div>
@@ -209,7 +221,9 @@ function Insights({ data }) {
                 <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '.05em', textTransform: 'uppercase', color: MUTED }}>
                   {it.type.replace(/_/g, ' ')}
                 </div>
-                <div style={{ fontSize: 14, marginTop: 3 }}>{it.title}</div>
+                <div style={{ fontSize: 14, marginTop: 3 }}>
+                  {salaryHidden && it.type === 'SAVINGS_GAP' ? 'Hidden with your salary' : it.title}
+                </div>
               </div>
             );
           })}
@@ -220,14 +234,16 @@ function Insights({ data }) {
 }
 
 function ProfileCard({ readOnly, onSaved }) {
+  const { salaryHidden } = usePrivacy();
+  const [salary, setSalary] = useState(null);
   const [form, setForm] = useState(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
   const [error, setError] = useState(null);
 
   useEffect(() => {
+    getSalary().then(setSalary).catch(() => setSalary(null));
     getProfile().then((p) => setForm({
-      monthlyIncome: p.monthlyIncome ?? '',
       birthYear: p.birthYear ?? '',
       savingsTargetPct: p.savingsTargetPct ?? 20,
       liquidSavings: p.liquidSavings ?? '',
@@ -245,7 +261,6 @@ function ProfileCard({ readOnly, onSaved }) {
     setBusy(true); setError(null); setMsg(null);
     try {
       const updated = await updateProfile({
-        monthlyIncome: form.monthlyIncome === '' ? null : Number(form.monthlyIncome),
         birthYear: form.birthYear === '' ? null : Number(form.birthYear),
         savingsTargetPct: Number(form.savingsTargetPct),
         liquidSavings: form.liquidSavings === '' ? null : Number(form.liquidSavings),
@@ -267,13 +282,12 @@ function ProfileCard({ readOnly, onSaved }) {
     <form onSubmit={save} style={card}>
       <h2 style={{ margin: '0 0 4px', fontSize: 18, fontWeight: 700 }}>Your profile</h2>
       <div style={{ fontSize: 13, color: MUTED, marginBottom: 12 }}>
-        The advisor uses these to judge affordability and savings. Income is required for advice.
+        The advisor uses these with your salary to judge affordability and savings.{' '}
+        {salary?.salary != null
+          ? <>Salary: <strong>{salaryHidden ? MASK : fmtINR(Number(salary.salary))}</strong>{salary.since && !salaryHidden ? ` since ${monthLabel(salary.since)}` : ''} — change it on Salary &amp; budgets.</>
+          : <>Set your salary on Salary &amp; budgets — it's required for advice.</>}
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14 }}>
-        <div>
-          <label style={label}>Monthly income (₹)</label>
-          <input type="number" min="0" value={form.monthlyIncome} onChange={set('monthlyIncome')} style={field} disabled={readOnly} />
-        </div>
         <div>
           <label style={label}>Birth year</label>
           <input type="number" min="1900" value={form.birthYear} onChange={set('birthYear')} style={field} disabled={readOnly} />

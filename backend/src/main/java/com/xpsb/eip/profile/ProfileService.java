@@ -46,9 +46,6 @@ public class ProfileService {
             throw new ConflictException("stale edit: profile is at version " + p.getVersion()
                     + ", you sent " + req.version());
         }
-        if (req.monthlyIncome() != null && req.monthlyIncome().signum() < 0) {
-            throw new UnprocessableException("monthly income cannot be negative");
-        }
         if (req.savingsTargetPct() != null
                 && (req.savingsTargetPct().signum() < 0 || req.savingsTargetPct().compareTo(BigDecimal.valueOf(100)) > 0)) {
             throw new UnprocessableException("savings target must be between 0 and 100 percent");
@@ -60,7 +57,6 @@ public class ProfileService {
             throw new UnprocessableException("liquid savings cannot be negative");
         }
 
-        p.setMonthlyIncome(req.monthlyIncome());
         p.setBirthYear(req.birthYear());
         if (req.savingsTargetPct() != null) {          // NOT NULL column — leave as-is if omitted
             p.setSavingsTargetPct(req.savingsTargetPct());

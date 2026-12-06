@@ -8,6 +8,7 @@ import com.xpsb.eip.repository.UserProfileRepository;
 import com.xpsb.eip.repository.projection.CategoryMonthTotal;
 import com.xpsb.eip.repository.projection.CategorySubMonthTotal;
 import com.xpsb.eip.repository.projection.MonthTotal;
+import com.xpsb.eip.salary.SalaryService;
 import com.xpsb.eip.service.SummaryService;
 import com.xpsb.eip.service.model.BudgetVsActualItem;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,6 +42,7 @@ class AdvisorServiceTest {
     private SummaryService summary;
     private TransactionRepository txns;
     private UserProfileRepository profiles;
+    private SalaryService salary;
     private NatureClassifier nature;
     private UserProfile profile;
     private AdvisorService advisor;
@@ -50,13 +52,14 @@ class AdvisorServiceTest {
         summary = mock(SummaryService.class);
         txns = mock(TransactionRepository.class);
         profiles = mock(UserProfileRepository.class);
+        salary = mock(SalaryService.class);
         nature = mock(NatureClassifier.class);
         profile = mock(UserProfile.class);
-        advisor = new AdvisorService(summary, txns, profiles, nature, new AdvisorProps(), clock);
+        advisor = new AdvisorService(summary, txns, profiles, salary, nature, new AdvisorProps(), clock);
 
         lenient().when(profiles.findById(UserProfileRepository.SINGLETON_ID)).thenReturn(Optional.of(profile));
         lenient().when(profile.getSavingsTargetPct()).thenReturn(bd(20));
-        lenient().when(profile.getMonthlyIncome()).thenReturn(bd(100_000));
+        lenient().when(salary.salaryFor(YearMonth.of(2026, 7))).thenReturn(bd(100_000));   // Phase 12: salary table
         lenient().when(profile.getBirthYear()).thenReturn(1994);   // age 32
         lenient().when(profile.getLiquidSavings()).thenReturn(null);
 
@@ -141,7 +144,7 @@ class AdvisorServiceTest {
 
     @Test
     void profileIncomplete_whenNoIncomeAnywhere() {
-        when(profile.getMonthlyIncome()).thenReturn(null);
+        when(salary.salaryFor(YearMonth.of(2026, 7))).thenReturn(null);
         when(txns.incomeByMonth(any(), any())).thenReturn(List.of());
         AffordabilityVerdict v = advisor.affordability(bd(10_000), null);
         assertThat(v.band()).isEqualTo(Band.PROFILE_INCOMPLETE);
@@ -149,8 +152,8 @@ class AdvisorServiceTest {
     }
 
     @Test
-    void incomeFallsBackToTrailingIncomeRowsWhenProfileIncomeMissing() {
-        when(profile.getMonthlyIncome()).thenReturn(null);
+    void incomeFallsBackToTrailingIncomeRowsWhenNoSalarySet() {
+        when(salary.salaryFor(YearMonth.of(2026, 7))).thenReturn(null);
         when(txns.incomeByMonth("2026-01", "2026-06")).thenReturn(List.of(
                 month("2026-05", 100_000), month("2026-06", 100_000)));   // avg 100k
         AffordabilityVerdict v = advisor.affordability(bd(10_000), null);
@@ -176,7 +179,7 @@ class AdvisorServiceTest {
 
     @Test
     void savingsHealth_incompleteWithoutIncome() {
-        when(profile.getMonthlyIncome()).thenReturn(null);
+        when(salary.salaryFor(YearMonth.of(2026, 7))).thenReturn(null);
         when(txns.incomeByMonth(any(), any())).thenReturn(List.of());
         SavingsHealth h = advisor.savingsHealth();
         assertThat(h.profileComplete()).isFalse();

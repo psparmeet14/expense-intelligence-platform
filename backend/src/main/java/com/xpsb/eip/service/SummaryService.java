@@ -49,7 +49,9 @@ public class SummaryService {
      * at their full recorded amount, never extrapolated. Everything else is VARIABLE
      * → the to-date pace is extrapolated to month-end. One line to tune.
      */
-    private static final Set<String> FIXED_CATEGORIES = Set.of("Rent", "Investment", "Utilities", "Bills");
+    // Home (Phase 12): household support lands as one monthly payment like Rent — extrapolating
+    // a day-1 lump from the to-date pace would project it at ~5× its size by day 6.
+    private static final Set<String> FIXED_CATEGORIES = Set.of("Rent", "Home", "Investment", "Utilities", "Bills");
 
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 

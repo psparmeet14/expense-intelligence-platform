@@ -89,6 +89,35 @@ class FlywayMigrationTest {
         assertThat(count("category_subcategory")).isEqualTo(53);   // repeatable seed still runs
     }
 
+    // Phase 12: V6 moves the profile income into the date-versioned salary table — applied from
+    // the first recorded month — then drops the column, so there's one home for the number.
+    @Test
+    void v6_carriesTheProfileIncomeIntoSalary_fromTheFirstRecordedMonth_andDropsTheColumn() throws Exception {
+        Flyway.configure()
+                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .target("5")
+                .load()
+                .migrate();
+        exec("INSERT INTO transactions (txn_date, amount, category, source) VALUES "
+                + "('2025-03-14', 100, 'Groceries', 'import'), ('2026-11-02', 50, 'Groceries', 'import')");
+        exec("UPDATE user_profile SET monthly_income = 100000 WHERE id = 1");
+
+        flyway().migrate();
+
+        assertThat(count("salary")).isEqualTo(1);
+        assertThat(scalar("SELECT count(*) FROM salary WHERE effective_from = DATE '2025-03-01' "
+                + "AND monthly_salary = 100000 AND effective_to IS NULL")).isEqualTo(1);
+        assertThat(columnExists("user_profile", "monthly_income")).isFalse();
+    }
+
+    @Test
+    void v6_withNoProfileIncome_leavesSalaryEmpty() throws Exception {
+        flyway().migrate();
+
+        assertThat(count("salary")).isZero();
+        assertThat(columnExists("user_profile", "monthly_income")).isFalse();
+    }
+
     // --- helpers ---------------------------------------------------------------
 
     private void exec(String sql) throws Exception {

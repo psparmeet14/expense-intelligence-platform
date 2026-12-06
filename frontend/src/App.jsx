@@ -15,6 +15,9 @@ import AskQuery from './components/AskQuery.jsx';
 import Advisor from './components/Advisor.jsx';
 import Budgets from './components/Budgets.jsx';
 import Transactions from './components/Transactions.jsx';
+import SalaryCard from './components/SalaryCard.jsx';
+import SalarySettings from './components/SalarySettings.jsx';
+import { PrivacyProvider, usePrivacy } from './lib/privacy.jsx';
 import CategoryAverages from './components/CategoryAverages.jsx';
 import SplitReview from './components/SplitReview.jsx';
 
@@ -72,19 +75,24 @@ export default function App() {
     return <Login demoLogin={auth.demoLogin}
                   onLogin={(me) => { setAuth({ loading: false, ...me }); setAuthVersion((v) => v + 1); }} />;
   }
-  return <Dashboard key={authVersion} auth={auth}
-                    onLogout={() => logout().finally(() => setAuthVersion((v) => v + 1))} />;
+  return (
+    <PrivacyProvider>
+      <Dashboard key={authVersion} auth={auth}
+                 onLogout={() => logout().finally(() => setAuthVersion((v) => v + 1))} />
+    </PrivacyProvider>
+  );
 }
 
 function Dashboard({ auth, onLogout }) {
   const readOnly = auth.role === 'DEMO';
   const isMobile = useIsMobile();
+  const { salaryHidden, toggleSalary } = usePrivacy();
   // Bumped after an in-app create so every read-only view re-fetches (no page reload).
   const [dataVersion, setDataVersion] = useState(0);
   const { data: months } = useApi('/api/months', dataVersion);
   const [month, setMonth] = useState(null);
   // 'overview' (dashboard) | 'add' (Phase 3 entry form) | 'ask' (Phase 4 NL query) | 'advisor' |
-  // 'review' (queue) | 'budgets' (Phase 10 settings) | 'transactions' (Phase 11 ledger).
+  // 'review' (queue) | 'budgets' (salary + budgets, Phases 10/12) | 'transactions' (Phase 11 ledger).
   const [view, setView] = useState('overview');
   // Drill-down target: { category, txnType } or null. txnType selects which flow
   // the drawer shows — 'expense' for spend rows, 'investment' for the Investment row.
@@ -115,7 +123,7 @@ function Dashboard({ auth, onLogout }) {
           <div>
             <div style={{ fontSize: 12, fontWeight: 600, letterSpacing: '.14em', textTransform: 'uppercase', color: 'oklch(0.6 0.012 260)', marginBottom: 6 }}>Personal Finance</div>
             <h1 style={{ margin: 0, fontSize: 26, fontWeight: 700, letterSpacing: '-0.01em' }}>
-              {view === 'review' ? 'Review' : view === 'add' ? 'Add Transaction' : view === 'ask' ? 'Ask' : view === 'advisor' ? 'Advisor' : view === 'budgets' ? 'Budgets' : view === 'transactions' ? 'Transactions' : 'Overview'}
+              {view === 'review' ? 'Review' : view === 'add' ? 'Add Transaction' : view === 'ask' ? 'Ask' : view === 'advisor' ? 'Advisor' : view === 'budgets' ? 'Salary & budgets' : view === 'transactions' ? 'Transactions' : 'Overview'}
             </h1>
             <div style={{ marginTop: 5, fontSize: 13, color: 'oklch(0.52 0.012 260)' }}>
               {view === 'review'
@@ -127,7 +135,7 @@ function Dashboard({ auth, onLogout }) {
                 : view === 'advisor'
                 ? 'Should-I-buy checks, savings health, and what to improve · guidance, not financial advice'
                 : view === 'budgets'
-                ? 'Set a monthly limit per category · drives the bars, projections and the Advisor'
+                ? 'Your monthly salary and a limit per category · they drive the bars, the salary card and the Advisor'
                 : view === 'transactions'
                 ? 'Every entry, newest first · multi-item entries listed item by item'
                 : 'All figures in ₹ (INR) · read-only'}
@@ -141,8 +149,14 @@ function Dashboard({ auth, onLogout }) {
               <button type="button" style={navBtn(view === 'ask')} onClick={() => setView('ask')}>Ask</button>
               <button type="button" style={navBtn(view === 'advisor')} onClick={() => setView('advisor')}>Advisor</button>
               <button type="button" style={navBtn(view === 'review')} onClick={() => setView('review')}>Review</button>
-              <button type="button" style={navBtn(view === 'budgets')} onClick={() => setView('budgets')}>Budgets</button>
+              <button type="button" style={navBtn(view === 'budgets')} onClick={() => setView('budgets')}>Salary &amp; budgets</button>
             </div>
+            {/* Phase 12: masks every salary-derived figure on every tab — a screen-privacy switch. */}
+            <button type="button" aria-pressed={salaryHidden} onClick={toggleSalary}
+                    title={salaryHidden ? 'Show salary figures' : 'Hide salary figures (for when someone can see your screen)'}
+                    style={{ ...navBtn(false), padding: '7px 11px', color: salaryHidden ? 'oklch(0.45 0.1 85)' : undefined }}>
+              {salaryHidden ? 'Show salary' : 'Hide salary'}
+            </button>
             {view === 'overview' && months && month && (
               <MonthPicker months={months} value={month} onChange={setMonth} />
             )}
@@ -173,11 +187,17 @@ function Dashboard({ auth, onLogout }) {
         {view === 'ask' && <AskQuery />}
         {view === 'advisor' && <Advisor readOnly={readOnly} onSaved={() => setDataVersion((v) => v + 1)} />}
         {view === 'review' && <><ReviewQueue readOnly={readOnly} /><SplitReview readOnly={readOnly} /></>}
-        {view === 'budgets' && <Budgets readOnly={readOnly} onSaved={() => setDataVersion((v) => v + 1)} />}
+        {view === 'budgets' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+            <SalarySettings readOnly={readOnly} onSaved={() => setDataVersion((v) => v + 1)} />
+            <Budgets readOnly={readOnly} onSaved={() => setDataVersion((v) => v + 1)} />
+          </div>
+        )}
         {view === 'transactions' && <Transactions refreshKey={dataVersion} />}
 
         {view === 'overview' && month && (
           <>
+            <SalaryCard month={month} refreshKey={dataVersion} onSetSalary={() => setView('budgets')} />
             <SummaryStrip byCategory={byCat.data} budgetVsActual={bva.data} mobile={isMobile} />
             <BudgetVsActual month={month} data={bva.data} loading={bva.loading} error={bva.error}
                             onSelectRow={(category, goalType) => setDrilldown({

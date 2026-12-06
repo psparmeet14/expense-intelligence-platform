@@ -7,6 +7,7 @@ import com.xpsb.eip.repository.TransactionRepository;
 import com.xpsb.eip.repository.UserProfileRepository;
 import com.xpsb.eip.repository.projection.CategoryMonthTotal;
 import com.xpsb.eip.repository.projection.CategorySubMonthTotal;
+import com.xpsb.eip.salary.SalaryService;
 import com.xpsb.eip.service.SummaryService;
 import com.xpsb.eip.service.model.BudgetVsActualItem;
 import com.xpsb.eip.service.model.CategoryAverages;
@@ -48,23 +49,24 @@ public class AdvisorService {
     private final SummaryService summary;
     private final TransactionRepository txns;
     private final UserProfileRepository profiles;
+    private final SalaryService salary;
     private final NatureClassifier nature;
     private final AdvisorProps props;
     private final Clock clock;
 
     @Autowired
-    public AdvisorService(SummaryService summary, TransactionRepository txns,
-                          UserProfileRepository profiles, NatureClassifier nature, AdvisorProps props) {
-        this(summary, txns, profiles, nature, props, Clock.systemDefaultZone());
+    public AdvisorService(SummaryService summary, TransactionRepository txns, UserProfileRepository profiles,
+                          SalaryService salary, NatureClassifier nature, AdvisorProps props) {
+        this(summary, txns, profiles, salary, nature, props, Clock.systemDefaultZone());
     }
 
     /** Clock-injecting constructor for deterministic tests. */
-    public AdvisorService(SummaryService summary, TransactionRepository txns,
-                          UserProfileRepository profiles, NatureClassifier nature,
-                          AdvisorProps props, Clock clock) {
+    public AdvisorService(SummaryService summary, TransactionRepository txns, UserProfileRepository profiles,
+                          SalaryService salary, NatureClassifier nature, AdvisorProps props, Clock clock) {
         this.summary = summary;
         this.txns = txns;
         this.profiles = profiles;
+        this.salary = salary;
         this.nature = nature;
         this.props = props;
         this.clock = clock;
@@ -356,11 +358,11 @@ public class AdvisorService {
                 .orElseThrow(() -> new IllegalStateException("user_profile singleton row missing (V5 seed)"));
     }
 
-    /** Profile income if set; else the trailing income-row average; else null (incomplete). */
+    /** This month's salary (Phase 12) if set; else the trailing income-row average; else null (incomplete). */
     private BigDecimal resolvedMonthlyIncome() {
-        UserProfile p = profile();
-        if (p.getMonthlyIncome() != null) {
-            return p.getMonthlyIncome();
+        BigDecimal pay = salary.salaryFor(YearMonth.now(clock));
+        if (pay != null) {
+            return pay;
         }
         List<YearMonth> ms = trailingCompleteMonths(props.getSavingsWindowMonths());
         if (ms.isEmpty()) {

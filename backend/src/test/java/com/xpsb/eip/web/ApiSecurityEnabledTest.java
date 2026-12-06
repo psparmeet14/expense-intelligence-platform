@@ -44,7 +44,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @WebMvcTest(controllers = {TransactionController.class, SummaryController.class, ReviewController.class,
         SuggestController.class, SplitReviewController.class, NlQueryController.class, AuthController.class,
-        AdvisorController.class, ProfileController.class, BudgetController.class, LedgerController.class})
+        AdvisorController.class, ProfileController.class, BudgetController.class, LedgerController.class,
+        SalaryController.class})
 @Import(SecurityConfig.class)
 @TestPropertySource(properties = {
         "eip.security.enabled=true",
@@ -82,6 +83,10 @@ class ApiSecurityEnabledTest {
     private com.xpsb.eip.budget.BudgetService budgetService;
     @MockitoBean
     private com.xpsb.eip.ledger.LedgerService ledgerService;
+    @MockitoBean
+    private com.xpsb.eip.salary.SalaryService salaryService;
+    @MockitoBean
+    private com.xpsb.eip.salary.SalaryMonthService salaryMonthService;
 
     // --- authentication ---------------------------------------------------------
 
@@ -196,7 +201,7 @@ class ApiSecurityEnabledTest {
         when(profileService.update(any())).thenReturn(p);
         mvc.perform(patch("/api/profile").with(user("owner").roles("OWNER")).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"monthlyIncome\":100000,\"savingsTargetPct\":20,\"version\":0}"))
+                        .content("{\"savingsTargetPct\":20,\"version\":0}"))
                 .andExpect(status().isOk());
     }
 
@@ -265,6 +270,31 @@ class ApiSecurityEnabledTest {
                 .andExpect(status().isOk());
         mvc.perform(get("/api/ledger"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    // --- Phase 12 salary: demo reads the (synthetic) figures, only the owner sets it --
+
+    @Test
+    void demoCanReadSalary_butCannotSetIt() throws Exception {
+        when(salaryService.current()).thenReturn(new com.xpsb.eip.salary.SalaryService.Setting(
+                java.time.YearMonth.of(2026, 12), null, null));
+        mvc.perform(get("/api/salary").with(user("demo").roles("DEMO")))
+                .andExpect(status().isOk());
+        mvc.perform(put("/api/salary").with(user("demo").roles("DEMO")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"salary\":100000}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void ownerSetsSalary_onlyWithCsrf() throws Exception {
+        when(salaryService.set(any(), org.mockito.ArgumentMatchers.anyBoolean())).thenReturn(
+                new com.xpsb.eip.salary.SalaryService.Setting(java.time.YearMonth.of(2026, 12), java.math.BigDecimal.TEN, null));
+        mvc.perform(put("/api/salary").with(user("owner").roles("OWNER"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"salary\":100000}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(put("/api/salary").with(user("owner").roles("OWNER")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"salary\":100000}"))
+                .andExpect(status().isOk());
     }
 
     // --- login / logout / me -------------------------------------------------------
