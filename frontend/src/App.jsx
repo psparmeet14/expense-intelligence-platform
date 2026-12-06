@@ -13,6 +13,7 @@ import ReviewQueue from './components/ReviewQueue.jsx';
 import AddTransaction from './components/AddTransaction.jsx';
 import AskQuery from './components/AskQuery.jsx';
 import Advisor from './components/Advisor.jsx';
+import Budgets from './components/Budgets.jsx';
 import CategoryAverages from './components/CategoryAverages.jsx';
 import SplitReview from './components/SplitReview.jsx';
 
@@ -81,7 +82,8 @@ function Dashboard({ auth, onLogout }) {
   const [dataVersion, setDataVersion] = useState(0);
   const { data: months } = useApi('/api/months', dataVersion);
   const [month, setMonth] = useState(null);
-  // 'overview' (dashboard) | 'add' (Phase 3 entry form) | 'ask' (Phase 4 NL query) | 'review' (queue).
+  // 'overview' (dashboard) | 'add' (Phase 3 entry form) | 'ask' (Phase 4 NL query) | 'advisor' |
+  // 'review' (queue) | 'budgets' (Phase 10 settings).
   const [view, setView] = useState('overview');
   // Drill-down target: { category, txnType } or null. txnType selects which flow
   // the drawer shows — 'expense' for spend rows, 'investment' for the Investment row.
@@ -112,7 +114,7 @@ function Dashboard({ auth, onLogout }) {
           <div>
             <div style={{ fontSize: 12, fontWeight: 600, letterSpacing: '.14em', textTransform: 'uppercase', color: 'oklch(0.6 0.012 260)', marginBottom: 6 }}>Personal Finance</div>
             <h1 style={{ margin: 0, fontSize: 26, fontWeight: 700, letterSpacing: '-0.01em' }}>
-              {view === 'review' ? 'Review' : view === 'add' ? 'Add Transaction' : view === 'ask' ? 'Ask' : view === 'advisor' ? 'Advisor' : 'Overview'}
+              {view === 'review' ? 'Review' : view === 'add' ? 'Add Transaction' : view === 'ask' ? 'Ask' : view === 'advisor' ? 'Advisor' : view === 'budgets' ? 'Budgets' : 'Overview'}
             </h1>
             <div style={{ marginTop: 5, fontSize: 13, color: 'oklch(0.52 0.012 260)' }}>
               {view === 'review'
@@ -123,16 +125,19 @@ function Dashboard({ auth, onLogout }) {
                 ? 'Ask about your spending · answers come only from your recorded data, never invented'
                 : view === 'advisor'
                 ? 'Should-I-buy checks, savings health, and what to improve · guidance, not financial advice'
+                : view === 'budgets'
+                ? 'Set a monthly limit per category · drives the bars, projections and the Advisor'
                 : 'All figures in ₹ (INR) · read-only'}
             </div>
           </div>
           <div style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
-            <div style={{ display: 'flex', gap: 6 }}>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               <button type="button" style={navBtn(view === 'overview')} onClick={() => setView('overview')}>Overview</button>
               <button type="button" style={navBtn(view === 'add')} onClick={() => setView('add')}>Add</button>
               <button type="button" style={navBtn(view === 'ask')} onClick={() => setView('ask')}>Ask</button>
               <button type="button" style={navBtn(view === 'advisor')} onClick={() => setView('advisor')}>Advisor</button>
               <button type="button" style={navBtn(view === 'review')} onClick={() => setView('review')}>Review</button>
+              <button type="button" style={navBtn(view === 'budgets')} onClick={() => setView('budgets')}>Budgets</button>
             </div>
             {view === 'overview' && months && month && (
               <MonthPicker months={months} value={month} onChange={setMonth} />
@@ -164,6 +169,7 @@ function Dashboard({ auth, onLogout }) {
         {view === 'ask' && <AskQuery />}
         {view === 'advisor' && <Advisor readOnly={readOnly} onSaved={() => setDataVersion((v) => v + 1)} />}
         {view === 'review' && <><ReviewQueue readOnly={readOnly} /><SplitReview readOnly={readOnly} /></>}
+        {view === 'budgets' && <Budgets readOnly={readOnly} onSaved={() => setDataVersion((v) => v + 1)} />}
 
         {view === 'overview' && month && (
           <>

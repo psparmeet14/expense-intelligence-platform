@@ -11,7 +11,11 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Objects;
 
-/** Read-only mapping of {@code category_budget} (PK = category + effective_from). */
+/**
+ * Mapping of {@code category_budget} (PK = category + effective_from). Versioned by date: a row
+ * applies from {@code effective_from} through {@code effective_to} (NULL = still active). Only
+ * {@link com.xpsb.eip.budget.BudgetService} writes it (Phase 10); everything else reads.
+ */
 @Entity
 @Table(name = "category_budget")
 public class CategoryBudget {
@@ -70,4 +74,10 @@ public class CategoryBudget {
     public BigDecimal getMonthlyBudget() { return monthlyBudget; }
     public String getCurrency() { return currency; }
     public LocalDate getEffectiveTo() { return effectiveTo; }
+
+    /** Same-month re-edit: the row already starts at the month being set. */
+    public void setMonthlyBudget(BigDecimal monthlyBudget) { this.monthlyBudget = monthlyBudget; }
+
+    /** Close the row so it stops applying after {@code lastDay}. */
+    public void endOn(LocalDate lastDay) { this.effectiveTo = lastDay; }
 }

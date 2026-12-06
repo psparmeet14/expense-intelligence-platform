@@ -17,4 +17,11 @@ public interface CategoryBudgetRepository extends JpaRepository<CategoryBudget, 
               AND (b.effectiveTo IS NULL OR b.effectiveTo >= :onDate)
             """)
     List<CategoryBudget> activeOn(@Param("onDate") LocalDate onDate);
+
+    /** A category's rows that only start after {@code date} (Phase 10 replaces them). */
+    @Query("""
+            SELECT b FROM CategoryBudget b
+            WHERE b.id.category = :category AND b.id.effectiveFrom > :date
+            """)
+    List<CategoryBudget> startingAfter(@Param("category") String category, @Param("date") LocalDate date);
 }

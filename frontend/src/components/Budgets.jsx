@@ -1,0 +1,133 @@
+import { useEffect, useState } from 'react';
+import { useApi } from '../api/useApi.js';
+import { getBudgets, saveBudgets } from '../api/budgets.js';
+import { fmtINR, monthLabel } from '../lib/format.js';
+import { useIsMobile } from '../lib/useIsMobile.js';
+
+const MUTED = 'oklch(0.52 0.012 260)';
+const card = { background: '#fff', border: '1px solid oklch(0.92 0.004 260)', borderRadius: 12, padding: '16px 18px' };
+const field = { width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid oklch(0.88 0.006 260)', fontSize: 14, boxSizing: 'border-box', background: '#fff' };
+
+/** '' (blank input) = no budget; anything else must be a positive number. */
+const parse = (v) => (v === '' ? null : Number(v));
+const invalid = (v) => v !== '' && !(Number(v) > 0);
+const asInput = (budget) => (budget == null ? '' : String(Number(budget)));
+
+/**
+ * Budget settings (Phase 10). One row per category with this month's budget; a change applies
+ * from the current month onward (the server keeps past months' budgets). Only changed rows are
+ * sent. `onSaved` lets the app refetch every budget-driven view.
+ */
+export default function Budgets({ readOnly = false, onSaved }) {
+  const isMobile = useIsMobile();
+  const averages = useApi('/api/summary/category-averages');
+  const [data, setData] = useState(null);
+  const [draft, setDraft] = useState({});
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const [error, setError] = useState(null);
+
+  function load(settings) {
+    setData(settings);
+    setDraft(Object.fromEntries(settings.items.map((i) => [i.category, asInput(i.budget)])));
+  }
+
+  useEffect(() => {
+    getBudgets().then(load).catch((e) => setError(e.message));
+  }, []);
+
+  if (!data) {
+    return <div style={{ ...card, color: error ? 'oklch(0.5 0.15 25)' : MUTED }}>{error || 'Loading budgets…'}</div>;
+  }
+
+  const avgByCategory = Object.fromEntries((averages.data?.categories ?? []).map((c) => [c.category, c.avg12]));
+  const changed = data.items.filter((i) => draft[i.category] !== asInput(i.budget));
+  const anyInvalid = data.items.some((i) => invalid(draft[i.category]));
+
+  async function save(e) {
+    e.preventDefault();
+    if (readOnly || busy || !changed.length || anyInvalid) return;
+    setBusy(true); setError(null); setMsg(null);
+    try {
+      load(await saveBudgets(changed.map((i) => ({ category: i.category, budget: parse(draft[i.category]) }))));
+      setMsg(`Saved — applies from ${monthLabel(data.month)}.`);
+      onSaved?.();
+      setTimeout(() => setMsg(null), 3000);
+    } catch (err) {
+      setError(err.status === 403 ? 'Read-only demo — sign in as owner to change budgets.' : err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={save} style={card}>
+      <h2 style={{ margin: '0 0 4px', fontSize: 18, fontWeight: 700 }}>Monthly budgets</h2>
+      <div style={{ fontSize: 13, color: MUTED, marginBottom: 14 }}>
+        Changes apply from <strong>{monthLabel(data.month)}</strong> onward — earlier months keep the
+        budgets they had. Leave a box empty for no budget.
+      </div>
+
+      <div style={{ display: 'flex', flexDirection: 'column' }}>
+        {data.items.map((item) => {
+          const value = draft[item.category];
+          const isChanged = value !== asInput(item.budget);
+          const bad = invalid(value);
+          const avg = avgByCategory[item.category];
+          return (
+            <div key={item.category}
+                 style={{ display: 'grid', alignItems: 'center', gap: isMobile ? 6 : 16, padding: '10px 0',
+                          gridTemplateColumns: isMobile ? '1fr' : 'minmax(160px, 1.1fr) minmax(140px, 1fr) 1.4fr',
+                          borderTop: '1px solid oklch(0.95 0.004 260)' }}>
+              <label htmlFor={`budget-${item.category}`} style={{ fontSize: 14, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 8 }}>
+                {item.category}
+                {item.goalType === 'target' && (
+                  <span style={{ fontSize: 11, fontWeight: 600, padding: '2px 7px', borderRadius: 999,
+                                 background: 'oklch(0.95 0.03 255)', color: 'oklch(0.45 0.08 255)' }}>target</span>
+                )}
+                {isChanged && <span title="changed" style={{ width: 7, height: 7, borderRadius: 99, background: 'oklch(0.6 0.13 75)' }} />}
+              </label>
+              <div style={{ position: 'relative' }}>
+                <span style={{ position: 'absolute', left: 10, top: 8, fontSize: 14, color: MUTED }}>₹</span>
+                <input id={`budget-${item.category}`} type="number" min="1" step="any" inputMode="decimal"
+                       placeholder="no budget" value={value} disabled={readOnly}
+                       onChange={(e) => setDraft({ ...draft, [item.category]: e.target.value })}
+                       style={{ ...field, paddingLeft: 24, border: bad ? '1px solid oklch(0.6 0.15 25)' : field.border }} />
+              </div>
+              <div style={{ fontSize: 12.5, color: bad ? 'oklch(0.5 0.15 25)' : MUTED }}>
+                {bad ? 'Must be more than ₹0 — or leave empty for no budget.' : (
+                  <>
+                    {avg != null && <>avg {fmtINR(avg)}/mo (last 12 months)</>}
+                    {avg != null && item.since && ' · '}
+                    {item.since && <>since {monthLabel(item.since)}</>}
+                    {item.goalType === 'target' && <> · invest at least this much</>}
+                  </>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <div style={{ marginTop: 14, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+        <button type="submit" disabled={readOnly || busy || !changed.length || anyInvalid}
+                style={{ padding: '9px 18px', borderRadius: 9, border: 'none', fontSize: 14, fontWeight: 600,
+                         cursor: readOnly || busy || !changed.length || anyInvalid ? 'default' : 'pointer',
+                         background: readOnly || !changed.length || anyInvalid ? 'oklch(0.9 0.01 150)' : 'oklch(0.55 0.12 150)',
+                         color: readOnly || !changed.length || anyInvalid ? 'oklch(0.6 0.02 150)' : '#fff' }}>
+          {busy ? 'Saving…' : changed.length > 1 ? `Save ${changed.length} changes` : 'Save'}
+        </button>
+        {changed.length > 0 && !busy && (
+          <button type="button" onClick={() => load(data)}
+                  style={{ padding: '9px 14px', borderRadius: 9, fontSize: 14, fontWeight: 600, cursor: 'pointer',
+                           border: '1px solid oklch(0.88 0.006 260)', background: '#fff', color: 'oklch(0.35 0.015 260)' }}>
+            Reset
+          </button>
+        )}
+        {readOnly && <span style={{ fontSize: 13, color: MUTED }}>Demo is read-only.</span>}
+        {msg && <span style={{ fontSize: 13, fontWeight: 600, color: 'oklch(0.5 0.12 150)' }}>{msg}</span>}
+        {error && <span role="alert" style={{ fontSize: 13, color: 'oklch(0.5 0.15 25)' }}>{error}</span>}
+      </div>
+    </form>
+  );
+}

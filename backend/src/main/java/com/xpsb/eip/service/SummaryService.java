@@ -43,16 +43,8 @@ import java.util.stream.Collectors;
 public class SummaryService {
 
     /**
-     * v1 goal-type configuration (spec §3): a deliberate in-code set, NOT a
-     * schema column. Investment is a target (meet it = good); every other
-     * budgeted category is a cap (stay under = good). Promote to
-     * category_budget.goal_type when Flyway arrives.
-     */
-    private static final Set<String> TARGET_CATEGORIES = Set.of("Investment");
-
-    /**
      * Run-rate fixed/variable classification (spec §1.1 §3): a service config set
-     * like {@link #TARGET_CATEGORIES}, no schema column. FIXED categories land as a
+     * like the goal types in {@link GoalType#forCategory}, no schema column. FIXED categories land as a
      * lump on known dates (rent, investment, monthly bills, utilities) → projected
      * at their full recorded amount, never extrapolated. Everything else is VARIABLE
      * → the to-date pace is extrapolated to month-end. One line to tune.
@@ -179,7 +171,7 @@ public class SummaryService {
     }
 
     GoalType goalTypeOf(String category) {
-        return TARGET_CATEGORIES.contains(category) ? GoalType.TARGET : GoalType.CAP;
+        return GoalType.forCategory(category);
     }
 
     boolean isFixed(String category) {

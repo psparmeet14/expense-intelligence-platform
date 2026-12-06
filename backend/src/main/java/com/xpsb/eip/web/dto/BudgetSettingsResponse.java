@@ -1,0 +1,25 @@
+package com.xpsb.eip.web.dto;
+
+import com.xpsb.eip.budget.BudgetService;
+import com.xpsb.eip.domain.GoalType;
+
+import java.math.BigDecimal;
+import java.time.YearMonth;
+import java.util.List;
+
+/**
+ * {@code GET/PUT /api/budgets} (Phase 10): every category's budget in effect in {@code month}
+ * (the current month, which is also where a change takes effect). {@code budget} and
+ * {@code since} (YYYY-MM the value applies from) are null when the category has no budget.
+ */
+public record BudgetSettingsResponse(String month, String currency, List<Item> items) {
+
+    public record Item(String category, GoalType goalType, BigDecimal budget, String since) {}
+
+    public static BudgetSettingsResponse of(BudgetService.Settings settings) {
+        return new BudgetSettingsResponse(settings.month().toString(), "INR", settings.items().stream()
+                .map(s -> new Item(s.category(), s.goalType(), s.budget(),
+                        s.since() == null ? null : YearMonth.from(s.since()).toString()))
+                .toList());
+    }
+}

@@ -26,6 +26,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -43,7 +44,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @WebMvcTest(controllers = {TransactionController.class, SummaryController.class, ReviewController.class,
         SuggestController.class, SplitReviewController.class, NlQueryController.class, AuthController.class,
-        AdvisorController.class, ProfileController.class})
+        AdvisorController.class, ProfileController.class, BudgetController.class})
 @Import(SecurityConfig.class)
 @TestPropertySource(properties = {
         "eip.security.enabled=true",
@@ -77,6 +78,8 @@ class ApiSecurityEnabledTest {
     private com.xpsb.eip.advisor.AdvisorService advisorService;
     @MockitoBean
     private com.xpsb.eip.profile.ProfileService profileService;
+    @MockitoBean
+    private com.xpsb.eip.budget.BudgetService budgetService;
 
     // --- authentication ---------------------------------------------------------
 
@@ -208,6 +211,46 @@ class ApiSecurityEnabledTest {
         when(p.getCurrency()).thenReturn("INR");
         when(p.getVersion()).thenReturn(0L);
         return p;
+    }
+
+    // --- Phase 10 budget settings: demo reads, only the owner writes ---------------
+
+    private static final String BUDGET_BODY = "{\"budgets\":[{\"category\":\"Bills\",\"budget\":5000}]}";
+
+    private void stubBudgets() {
+        com.xpsb.eip.budget.BudgetService.Settings settings = new com.xpsb.eip.budget.BudgetService.Settings(
+                java.time.YearMonth.of(2026, 12), java.util.List.of());
+        when(budgetService.current()).thenReturn(settings);
+        when(budgetService.update(any())).thenReturn(settings);
+    }
+
+    @Test
+    void demoCanReadBudgets() throws Exception {
+        stubBudgets();
+        mvc.perform(get("/api/budgets").with(user("demo").roles("DEMO")))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void demoBudgetEdit_is403() throws Exception {
+        mvc.perform(put("/api/budgets").with(user("demo").roles("DEMO")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(BUDGET_BODY))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void ownerBudgetEdit_withoutCsrf_is403() throws Exception {
+        mvc.perform(put("/api/budgets").with(user("owner").roles("OWNER"))
+                        .contentType(MediaType.APPLICATION_JSON).content(BUDGET_BODY))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void ownerBudgetEdit_withCsrf_is200() throws Exception {
+        stubBudgets();
+        mvc.perform(put("/api/budgets").with(user("owner").roles("OWNER")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(BUDGET_BODY))
+                .andExpect(status().isOk());
     }
 
     // --- login / logout / me -------------------------------------------------------

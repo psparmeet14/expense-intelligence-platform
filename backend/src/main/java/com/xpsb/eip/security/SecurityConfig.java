@@ -100,6 +100,8 @@ public class SecurityConfig {
                         // Editing the profile is a write — owner only. GET /api/profile and the
                         // read-only advisor endpoints fall through to authenticated() (demo can read).
                         .requestMatchers(HttpMethod.PATCH, "/api/profile").hasRole("OWNER")
+                        // Phase 10: changing budgets is a write; GET /api/budgets stays demo-readable.
+                        .requestMatchers(HttpMethod.PUT, "/api/budgets").hasRole("OWNER")
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().denyAll())
                 .formLogin(form -> form

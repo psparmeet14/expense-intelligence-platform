@@ -26,7 +26,9 @@ public class CorsConfig {
         CorsConfiguration config = new CorsConfiguration();
         // Explicit origin — "*" is illegal with credentials.
         config.setAllowedOrigins(List.of("http://localhost:5173"));
-        config.setAllowedMethods(List.of("GET", "POST", "PATCH"));
+        // PUT: Phase 10 budget settings. A method missing here fails only in a real browser
+        // (the preflight), never in MockMvc calls that skip it — ApiSecurityDisabledTest pins it.
+        config.setAllowedMethods(List.of("GET", "POST", "PATCH", "PUT"));
         // The CSRF header must be preflight-approved or browsers strip it.
         config.setAllowedHeaders(List.of("Content-Type", "X-XSRF-TOKEN"));
         config.setAllowCredentials(true);
