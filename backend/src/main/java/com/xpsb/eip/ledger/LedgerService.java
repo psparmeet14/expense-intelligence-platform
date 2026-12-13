@@ -38,8 +38,9 @@ public class LedgerService {
             WITH lines AS (
                 SELECT t.txn_id, NULL::bigint AS item_id, t.txn_date, t.description AS label,
                        t.amount, t.txn_type, t.category, t.subcategory, t.merchant,
-                       FALSE AS split_item, NULL::text AS entry
+                       FALSE AS split_item, NULL::text AS entry, t.set_aside_id, sa.name AS set_aside_name
                 FROM transactions t
+                LEFT JOIN set_aside sa ON sa.id = t.set_aside_id
                 WHERE NOT (COALESCE(t.split_status, '') IN ('AUTO_CONFIRMED', 'HUMAN_CONFIRMED')
                            AND EXISTS (SELECT 1 FROM transaction_items i
                                        WHERE i.txn_id = t.txn_id
@@ -47,9 +48,10 @@ public class LedgerService {
                 UNION ALL
                 SELECT t.txn_id, i.item_id, t.txn_date, i.label,
                        i.amount, t.txn_type, t.category, COALESCE(i.subcategory, t.subcategory), t.merchant,
-                       TRUE, t.description
+                       TRUE, t.description, t.set_aside_id, sa.name
                 FROM transaction_items i
                 JOIN transactions t ON t.txn_id = i.txn_id
+                LEFT JOIN set_aside sa ON sa.id = t.set_aside_id
                 WHERE t.split_status IN ('AUTO_CONFIRMED', 'HUMAN_CONFIRMED')
                   AND i.status IN ('AUTO_CONFIRMED', 'HUMAN_CONFIRMED')
             )
@@ -66,8 +68,10 @@ public class LedgerService {
 
     public record Query(Integer page, Integer size, YearMonth month, String category, String q) {}
 
+    /** {@code setAsideId}/{@code setAsideName} (Phase 13.3): the set-aside the whole entry was paid from, or null. */
     public record Line(String id, UUID txnId, LocalDate date, String label, BigDecimal amount, String txnType,
-                       String category, String subcategory, String merchant, boolean splitItem, String entry) {}
+                       String category, String subcategory, String merchant, boolean splitItem, String entry,
+                       Long setAsideId, String setAsideName) {}
 
     /** Totals cover every line matching the filters; {@code dayTotals} the days on this page. */
     public record Page(int page, int size, boolean hasMore, long count, BigDecimal totalSpent,
@@ -107,7 +111,8 @@ public class LedgerService {
                             rs.getObject("txn_date", LocalDate.class),
                             displayLabel(rs.getString("label"), amount, lineCategory), amount,
                             rs.getString("txn_type"), lineCategory, rs.getString("subcategory"),
-                            rs.getString("merchant"), item, rs.getString("entry"));
+                            rs.getString("merchant"), item, rs.getString("entry"),
+                            rs.getObject("set_aside_id", Long.class), rs.getString("set_aside_name"));
                 });
         boolean hasMore = rows.size() > size;
         List<Line> lines = hasMore ? rows.subList(0, size) : rows;

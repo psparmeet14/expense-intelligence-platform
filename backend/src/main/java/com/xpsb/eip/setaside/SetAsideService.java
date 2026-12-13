@@ -3,6 +3,7 @@ package com.xpsb.eip.setaside;
 import com.xpsb.eip.categorization.Categories;
 import com.xpsb.eip.domain.SetAside;
 import com.xpsb.eip.domain.SetAsideAmount;
+import com.xpsb.eip.domain.Transaction;
 import com.xpsb.eip.repository.SetAsideAmountRepository;
 import com.xpsb.eip.repository.SetAsideRepository;
 import com.xpsb.eip.repository.TransactionRepository;
@@ -26,6 +27,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * Set-asides (Phase 13.3): money put aside each month for a big purchase or a yearly bill.
@@ -94,8 +96,11 @@ public class SetAsideService {
     /** A set-aside's amount in a month, or what payments in that month drew from it. */
     public record Line(Long id, String name, BigDecimal amount) {}
 
-    /** A month's set-aside amounts and what that month's payments drew from them (covered parts). */
-    public record MonthView(YearMonth month, List<Line> amounts, List<Line> draws) {
+    /**
+     * A month's set-aside amounts and what that month's payments drew from them (covered parts),
+     * also by the payments' category.
+     */
+    public record MonthView(YearMonth month, List<Line> amounts, List<Line> draws, Map<String, BigDecimal> drawsByCategory) {
         public BigDecimal amountTotal() { return total(amounts); }
         public BigDecimal drawTotal() { return total(draws); }
 
@@ -132,7 +137,9 @@ public class SetAsideService {
     public MonthView month(YearMonth month) {
         List<Line> monthAmounts = new ArrayList<>();
         List<Line> draws = new ArrayList<>();
+        Map<String, BigDecimal> byCategory = new HashMap<>();
         for (Replay r : replayAll()) {
+            r.coveredByCategory.getOrDefault(month, Map.of()).forEach((c, v) -> byCategory.merge(c, v, BigDecimal::add));
             BigDecimal amount = r.amountIn(month);
             if (amount.signum() > 0) {
                 monthAmounts.add(new Line(r.setAside.getId(), r.setAside.getName(), amount));
@@ -142,7 +149,7 @@ public class SetAsideService {
                 draws.add(new Line(r.setAside.getId(), r.setAside.getName(), drawn));
             }
         }
-        return new MonthView(month, monthAmounts, draws);
+        return new MonthView(month, monthAmounts, draws, byCategory);
     }
 
     /** True when {@code id} names a set-aside that can still be paid from (it's listed). */
@@ -152,6 +159,37 @@ public class SetAsideService {
     }
 
     // ----------------------------------------------------------------- writes
+
+    /** Where an entry's money came from after {@link #assign}: a set-aside, or the month (nulls). */
+    public record Assignment(UUID txnId, Long setAsideId, String setAsideName) {}
+
+    /**
+     * Pay an expense from a set-aside, or from the month again ({@code setAsideId} null). Any
+     * set-aside still listed can be paid from, closed ones included.
+     */
+    @Transactional
+    public Assignment assign(UUID txnId, Long setAsideId) {
+        Transaction t = transactions.findById(txnId)
+                .orElseThrow(() -> new NotFoundException("no transaction " + txnId));
+        String name = null;
+        if (setAsideId != null) {
+            requirePayable(t.getTxnType(), setAsideId);
+            name = setAsides.findById(setAsideId).map(SetAside::getName).orElseThrow();
+        }
+        transactions.assignSetAside(txnId.toString(), setAsideId);
+        return new Assignment(txnId, setAsideId, name);
+    }
+
+    /** The checks for paying an entry of {@code txnType} from {@code setAsideId} (422 when not). */
+    @Transactional(readOnly = true)
+    public void requirePayable(String txnType, Long setAsideId) {
+        if (!"expense".equals(txnType)) {
+            throw new UnprocessableException("only an expense can be paid from a set-aside");
+        }
+        if (!payable(setAsideId)) {
+            throw new UnprocessableException("no set-aside " + setAsideId + " to pay from");
+        }
+    }
 
     @Transactional
     public Overview create(Draft draft) {
@@ -212,6 +250,7 @@ public class SetAsideService {
         final SetAside setAside;
         final List<SetAsideAmount> rows;
         final Map<YearMonth, BigDecimal> coveredIn = new HashMap<>();
+        final Map<YearMonth, Map<String, BigDecimal>> coveredByCategory = new HashMap<>();
         BigDecimal saved = ZERO;
         BigDecimal paid = ZERO;
         BigDecimal balance = ZERO;
@@ -263,6 +302,7 @@ public class SetAsideService {
                     r.balance = r.balance.subtract(covered);
                     r.paid = r.paid.add(covered);
                     r.coveredIn.merge(m, covered, BigDecimal::add);
+                    r.coveredByCategory.computeIfAbsent(m, k -> new HashMap<>()).merge(p.getCategory(), covered, BigDecimal::add);
                 }
             }
             // Payments dated before the set-aside started draw nothing: nothing was put aside yet.

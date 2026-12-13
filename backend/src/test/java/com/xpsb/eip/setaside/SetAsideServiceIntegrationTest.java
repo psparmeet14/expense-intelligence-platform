@@ -243,4 +243,40 @@ class SetAsideServiceIntegrationTest {
         assertThat(service.overview().suggestion().months()).isEqualTo(6);
         assertThat(service.overview().suggestion().monthly()).isEqualByComparingTo("0");
     }
+
+    private java.util.UUID entry(String date, String type, String amount) {
+        java.util.UUID id = java.util.UUID.randomUUID();
+        jdbc.update("INSERT INTO transactions (txn_id, txn_date, amount, txn_type, category, source, raw_ref) "
+                        + "VALUES (?, ?::date, ?::numeric, ?, 'Shopping & Salon', 'import', ?)",
+                id, date, amount, type, "test:" + REF.incrementAndGet());
+        return id;
+    }
+
+    @Test
+    void assign_movesAnExpenseOntoASetAside_andBack() {
+        Long id = phone();
+        java.util.UUID txn = entry("2026-12-02", "expense", "6000");
+
+        SetAsideService.Assignment a = service.assign(txn, id);
+        assertThat(a.setAsideName()).isEqualTo("Phone");
+        assertThat(item("Phone").paid()).isEqualByComparingTo("6000");
+
+        SetAsideService.Assignment back = service.assign(txn, null);
+        assertThat(back.setAsideId()).isNull();
+        assertThat(item("Phone").paid()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void assign_onlyAnExpense_onlyAListedSetAside_onlyAKnownEntry() {
+        Long id = phone();
+        java.util.UUID sip = entry("2026-12-02", "investment", "6000");
+        java.util.UUID expense = entry("2026-12-02", "expense", "6000");
+
+        assertThatThrownBy(() -> service.assign(sip, id))
+                .isInstanceOf(UnprocessableException.class).hasMessageContaining("expense");
+        assertThatThrownBy(() -> service.assign(expense, 999_999L))
+                .isInstanceOf(UnprocessableException.class).hasMessageContaining("999999");
+        assertThatThrownBy(() -> service.assign(java.util.UUID.randomUUID(), id))
+                .isInstanceOf(NotFoundException.class);
+    }
 }

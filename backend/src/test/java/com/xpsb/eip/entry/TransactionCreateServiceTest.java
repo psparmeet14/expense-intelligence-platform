@@ -41,11 +41,12 @@ class TransactionCreateServiceTest {
 
     private final TransactionRepository repo = mock(TransactionRepository.class);
     private final TransactionItemRepository items = mock(TransactionItemRepository.class);
-    private final TransactionCreateService service = new TransactionCreateService(repo, items, catalog, clock);
+    private final com.xpsb.eip.setaside.SetAsideService setAsides = mock(com.xpsb.eip.setaside.SetAsideService.class);
+    private final TransactionCreateService service = new TransactionCreateService(repo, items, catalog, setAsides, clock);
 
     private static CreateTransactionCommand cmd(BigDecimal amount, LocalDate date, String txnType,
                                                 String category, String subcategory, String suggestionSource) {
-        return new CreateTransactionCommand(date, amount, txnType, category, subcategory, "Uber", "note", suggestionSource, null);
+        return new CreateTransactionCommand(date, amount, txnType, category, subcategory, "Uber", "note", suggestionSource, null, null);
     }
 
     @Test
@@ -106,7 +107,7 @@ class TransactionCreateServiceTest {
     @Test
     void categoryWithNoChildren_acceptsNullSubcategory() {
         CreatedTransaction created = service.create(
-                new CreateTransactionCommand(TODAY, new BigDecimal("15000"), "expense", "Rent", null, "Landlord", "rent", null, null));
+                new CreateTransactionCommand(TODAY, new BigDecimal("15000"), "expense", "Rent", null, "Landlord", "rent", null, null, null));
 
         assertThat(created.subcategory()).isNull();
         assertThat(created.categorizationStatus()).isEqualTo("HUMAN_CONFIRMED");
@@ -114,7 +115,7 @@ class TransactionCreateServiceTest {
 
     @Test
     void blankOptionalFields_becomeNull() {
-        service.create(new CreateTransactionCommand(TODAY, new BigDecimal("10"), "expense", "Bills", "  ", "  ", "  ", null, null));
+        service.create(new CreateTransactionCommand(TODAY, new BigDecimal("10"), "expense", "Bills", "  ", "  ", "  ", null, null, null));
 
         verify(repo).insertAppTransaction(any(), eq(TODAY), any(), eq("expense"), eq("Bills"),
                 eq(null), eq(null), eq(null), any(), any(), any());
@@ -169,7 +170,7 @@ class TransactionCreateServiceTest {
 
     private static CreateTransactionCommand cmdWithItems(String amount, List<ExtractedItem> items) {
         return new CreateTransactionCommand(TODAY, new BigDecimal(amount), "expense", "Transport",
-                null, "Uber", "note", null, items);
+                null, "Uber", "note", null, items, null);
     }
 
     @Test
@@ -203,5 +204,35 @@ class TransactionCreateServiceTest {
                 .isInstanceOf(UnprocessableException.class);
         verify(repo, never()).insertAppTransaction(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
         verify(items, never()).saveAll(anyList());
+    }
+
+    // --- Phase 13.3: paid from a set-aside ---
+
+    @Test
+    void paidFromASetAside_isCheckedFirst_thenMarked() {
+        CreatedTransaction created = service.create(new CreateTransactionCommand(TODAY, new BigDecimal("6000"), "expense",
+                "Shopping & Salon", null, null, "phone case", null, null, 3L));
+
+        verify(setAsides).requirePayable("expense", 3L);
+        verify(repo).assignSetAside(created.id().toString(), 3L);
+    }
+
+    @Test
+    void aSetAsideThatCantBePaidFrom_writesNothing() {
+        org.mockito.Mockito.doThrow(new UnprocessableException("only an expense can be paid from a set-aside"))
+                .when(setAsides).requirePayable("investment", 3L);
+
+        assertThatThrownBy(() -> service.create(new CreateTransactionCommand(TODAY, new BigDecimal("6000"), "investment",
+                "Investment", null, null, "sip", null, null, 3L)))
+                .isInstanceOf(UnprocessableException.class);
+        verify(repo, never()).insertAppTransaction(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(repo, never()).assignSetAside(any(), any());
+    }
+
+    @Test
+    void withoutASetAside_nothingIsMarked() {
+        service.create(cmd(new BigDecimal("240"), TODAY, "expense", "Transport", "Ride-hailing", null));
+
+        verify(repo, never()).assignSetAside(any(), any());
     }
 }

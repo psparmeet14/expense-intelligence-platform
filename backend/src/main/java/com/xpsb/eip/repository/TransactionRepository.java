@@ -571,6 +571,7 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
             SELECT txn_id       AS txnId,
                    set_aside_id AS setAsideId,
                    txn_date     AS txnDate,
+                   category     AS category,
                    amount       AS amount
             FROM transactions
             WHERE set_aside_id IS NOT NULL
@@ -579,4 +580,10 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
             ORDER BY txn_date, created_at, txn_id
             """, nativeQuery = true)
     List<SetAsidePayment> setAsidePayments(@Param("today") LocalDate today);
+
+    /** Mark an entry as paid from a set-aside, or from the month again (null) — Phase 13.3. */
+    @Modifying
+    @Query(value = "UPDATE transactions SET set_aside_id = :setAsideId, updated_at = now() WHERE txn_id = CAST(:txnId AS uuid)",
+            nativeQuery = true)
+    int assignSetAside(@Param("txnId") String txnId, @Param("setAsideId") Long setAsideId);
 }

@@ -47,7 +47,7 @@ class LedgerControllerContractTest {
         when(ledger.page(any())).thenReturn(new LedgerService.Page(0, 50, true, 120,
                 new BigDecimal("1312.40"), new BigDecimal("15000.00"), days, List.of(
                 new LedgerService.Line("i7", TXN, LocalDate.of(2026, 12, 6), "juice", new BigDecimal("35.00"),
-                        "expense", "Eat Out/Order", "Beverages", null, true, "sandwich (140) + juice (35)"))));
+                        "expense", "Eat Out/Order", "Beverages", null, true, "sandwich (140) + juice (35)", 4L, "Festivals"))));
 
         mvc.perform(get("/api/ledger"))
                 .andExpect(status().isOk())

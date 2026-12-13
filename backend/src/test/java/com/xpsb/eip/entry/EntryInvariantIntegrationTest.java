@@ -41,7 +41,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         "spring.jpa.hibernate.ddl-auto=none",
         "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.PostgreSQLDialect"
 })
-@Import({TransactionCreateService.class, JpaSubcategoryCatalog.class})
+@Import({TransactionCreateService.class, JpaSubcategoryCatalog.class, com.xpsb.eip.setaside.SetAsideService.class})
 @Testcontainers
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class EntryInvariantIntegrationTest {
@@ -68,7 +68,7 @@ class EntryInvariantIntegrationTest {
         // an app-created row for the SAME month, through the real service (manual choice → HUMAN)
         CreatedTransaction app = createService.create(new CreateTransactionCommand(
                 LocalDate.of(2025, 6, 15), new BigDecimal("240"), "expense",
-                "Transport", "Ride-hailing", "Uber", "cab to office", null, null));
+                "Transport", "Ride-hailing", "Uber", "cab to office", null, null, null));
 
         Map<String, String> before = rowById(app.id());
         assertThat(before)

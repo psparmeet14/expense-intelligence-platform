@@ -45,7 +45,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(controllers = {TransactionController.class, SummaryController.class, ReviewController.class,
         SuggestController.class, SplitReviewController.class, NlQueryController.class, AuthController.class,
         AdvisorController.class, ProfileController.class, BudgetController.class, LedgerController.class,
-        SalaryController.class, SetAsideController.class})
+        SalaryController.class, SetAsideController.class, PlanController.class})
 @Import(SecurityConfig.class)
 @TestPropertySource(properties = {
         "eip.security.enabled=true",
@@ -89,6 +89,8 @@ class ApiSecurityEnabledTest {
     private com.xpsb.eip.salary.SalaryMonthService salaryMonthService;
     @MockitoBean
     private com.xpsb.eip.setaside.SetAsideService setAsideService;
+    @MockitoBean
+    private com.xpsb.eip.plan.FlexibleMoneyService flexibleMoneyService;
 
     // --- authentication ---------------------------------------------------------
 
@@ -228,9 +230,9 @@ class ApiSecurityEnabledTest {
 
     private void stubBudgets() {
         com.xpsb.eip.budget.BudgetService.Settings settings = new com.xpsb.eip.budget.BudgetService.Settings(
-                java.time.YearMonth.of(2026, 12), java.util.List.of());
+                java.time.YearMonth.of(2026, 12), java.util.List.of(), true);
         when(budgetService.current()).thenReturn(settings);
-        when(budgetService.update(any())).thenReturn(settings);
+        when(budgetService.update(any(), org.mockito.ArgumentMatchers.anyBoolean())).thenReturn(settings);
     }
 
     @Test
@@ -317,6 +319,24 @@ class ApiSecurityEnabledTest {
                 .andExpect(status().isForbidden());
         mvc.perform(post("/api/set-asides/1/close").with(user("demo").roles("DEMO")).with(csrf()))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void demoCannotMoveAnEntryOntoASetAside() throws Exception {
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .patch("/api/transactions/aaaaaaaa-0000-0000-0000-000000000001/set-aside")
+                        .with(user("demo").roles("DEMO")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"setAsideId\":1}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void demoCanReadThePlan() throws Exception {
+        when(flexibleMoneyService.plan()).thenReturn(new com.xpsb.eip.plan.FlexibleMoneyService.PlanSummary(
+                java.time.YearMonth.of(2026, 12), null, false, java.math.BigDecimal.ZERO, java.math.BigDecimal.ZERO,
+                null, null, java.math.BigDecimal.ZERO, null, null, java.math.BigDecimal.ZERO, null));
+        mvc.perform(get("/api/plan").with(user("demo").roles("DEMO")))
+                .andExpect(status().isOk());
     }
 
     @Test

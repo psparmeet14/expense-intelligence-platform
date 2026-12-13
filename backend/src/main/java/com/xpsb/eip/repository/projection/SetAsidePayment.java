@@ -8,5 +8,6 @@ public interface SetAsidePayment {
     String getTxnId();
     Long getSetAsideId();
     LocalDate getTxnDate();
+    String getCategory();
     BigDecimal getAmount();
 }
