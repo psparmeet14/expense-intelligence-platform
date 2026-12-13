@@ -8,6 +8,8 @@ import Home from './Home.jsx';
 import Activity from './Activity.jsx';
 import Plan from './Plan.jsx';
 import Insights from './Insights.jsx';
+import AffordCheck from './AffordCheck.jsx';
+import AddTransaction from './AddTransaction.jsx';
 import { PrivacyProvider } from '../lib/privacy.jsx';
 import { routeFetch } from '../testing/routeFetch.js';
 
@@ -16,8 +18,16 @@ import { routeFetch } from '../testing/routeFetch.js';
  * (view numbers, "projected", "partial", "trailing", "caps", "extrapolated", "median", and the
  * insight type codes) must not reach the screen. Renders each component or tab with invented
  * data and scans its visible text and hover text (title attributes).
+ *
+ * Phase 13.3 adds the new screens (this month's plan, commitments, set-asides, Pay from, the
+ * afford check's Why? rows) and the server's field names and band codes, plus NaN and
+ * "undefined", which would mean a figure the client failed to format.
  */
-const RETIRED = /\bview [123]\b|\bproj\b|projected|partial|trailing|\bcaps\b|extrapolat|median|budget[ _]breach|\bdrift\b|savings[ _]gap|subscription[ _]creep/i;
+const RETIRED = new RegExp([
+  /\bview [123]\b|\bproj\b|projected|partial|trailing|\bcaps\b|extrapolat|median/.source,
+  /budget[ _]breach|\bdrift\b|savings[ _]gap|subscription[ _]creep/.source,
+  /setAside|set_aside|flexibleLeft|everydaySpent|commitmentsSet|profile[ _]incomplete|\bNaN\b|undefined/.source,
+].join('|'), 'i');
 
 const now = new Date();
 const CUR = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
@@ -36,7 +46,8 @@ const BVA = {
   month: CUR, currency: 'INR', partialMonth: true, daysElapsed: 5, daysInMonth: 31,
   lastEntry: `${CUR}-05`, behindDays: 8, behind: true,
   items: [item(), item({ category: 'Groceries', projectedStatus: 'UNDER', projectedActual: 3500 }),
-    item({ category: 'Investment', goalType: 'target', status: 'SHORT', projectedStatus: 'MET', delta: -5000 })],
+    item({ category: 'Investment', goalType: 'target', status: 'SHORT', projectedStatus: 'MET', delta: -5000, commitment: true }),
+    item({ category: 'Utilities', budget: 2500, actual: 1200, delta: 1300, projectedActual: 2300, projectedStatus: 'UNDER', commitment: true })],
 };
 
 describe('plain language on the Overview', () => {
@@ -118,7 +129,7 @@ describe('plain language on every tab (13.2)', () => {
     { type: 'SUBSCRIPTION_CREEP', severity: 'warn', title: 'Recurring merchant spend rose to ₹1,400 (was ~₹900/mo across 3 recurring merchants)', figures: {} },
     { type: 'SAVINGS_GAP', severity: 'warn', title: 'Over the last 6 months you kept 14.5% of your salary (investments included); your target is 20%.', figures: {} },
   ];
-  const api = () => routeFetch({
+  const apiRoutes = () => ({
     '/api/salary/month': SALARY,
     '/api/advisor/insights': INSIGHTS,
     '/api/advisor/health': { savings: { profileComplete: true, actualSavingsRatePct: 14.5, windowMonths: 6, targetSavingsRatePct: 20,
@@ -145,6 +156,7 @@ describe('plain language on every tab (13.2)', () => {
       { id: 4, name: 'Trip', monthlyAmount: 3000, target: null, since: '2026-01', closedFrom: '2026-11', saved: 29000, paid: 25000, balance: 4000 }] },
     '/api/profile': { birthYear: 1994, savingsTargetPct: 20, liquidSavings: null, version: 0 },
   });
+  const api = () => routeFetch(apiRoutes());
 
   it('Home', async () => {
     global.fetch = api();
@@ -180,6 +192,40 @@ describe('plain language on every tab (13.2)', () => {
     await screen.findByText('What to watch');
     await screen.findByText('Recurring spending');
     await screen.findByText(/Savings rate/);
+    expect(onScreen(container)).not.toMatch(RETIRED);
+  });
+
+  it('the afford check, paid partly from a set-aside, with Why? open', async () => {
+    global.fetch = routeFetch({ ...apiRoutes(), 'POST /api/advisor/check': {
+      band: 'STRETCH', amount: 20000, category: 'Shopping & Salon', salary: 100000, commitments: 52000, setAsides: 7000,
+      flexible: 41000, everydaySpent: 12400, roomBefore: 28600, roomAfter: 12600, daysLeft: 26, perDayAfter: 484.62,
+      setAside: { id: 4, name: 'Trip', balance: 4000 }, fromSetAside: 4000, couldCover: null, categoryBudget: 12500,
+      categoryActual: 3100, categoryRoom: 9400, similarMonths: 3, similarTotal: 21500, affordableNextMonth: true,
+      note: 'Affordable, but tight and it pushes Shopping & Salon past its budget.' } });
+    const { container } = render(<PrivacyProvider><AffordCheck /></PrivacyProvider>);
+    fireEvent.change(await screen.findByLabelText('Pay from'), { target: { value: '4' } });
+    fireEvent.change(screen.getByLabelText(/amount/i), { target: { value: '20000' } });
+    fireEvent.click(screen.getByRole('button', { name: /^check$/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Why?' }));
+    await screen.findByText('From your Trip set-aside');
+    expect(onScreen(container)).not.toMatch(RETIRED);
+  });
+
+  it('the add form with Pay from', async () => {
+    global.fetch = api();
+    const { container } = render(<AddTransaction />);
+    await screen.findByLabelText('Pay from');
+    expect(onScreen(container)).not.toMatch(RETIRED);
+  });
+
+  it('Activity, with a line paid from a set-aside and its move open', async () => {
+    global.fetch = routeFetch({ ...apiRoutes(), '/api/ledger': { page: 0, size: 50, hasMore: false, count: 1, totalSpent: 900,
+      totalInvested: 0, dayTotals: { [`${CUR}-05`]: 900 }, lines: [{ id: 't9', txnId: 't9', date: `${CUR}-05`, label: 'phone case',
+      amount: 900, txnType: 'expense', category: 'Shopping & Salon', subcategory: null, merchant: null, splitItem: false,
+      entry: null, setAsideId: 3, setAsideName: 'Phone' }] } });
+    const { container } = render(<Activity />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Pay phone case from…' }));
+    await screen.findByText('from Phone');
     expect(onScreen(container)).not.toMatch(RETIRED);
   });
 });
