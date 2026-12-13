@@ -37,7 +37,8 @@ frontend + `/api` proxy) → Spring Boot (`live,secure` profiles) → Postgres 1
 4. **Data: build the pool** (on the server, in order; see *The demo pool* below):
    `bin/load_demo.sh --fresh` → `bin/enrich_demo.sh` (one-off LLM pass so
    subcategories, review queues and splits demo well) → `bin/seed_profile.sh`
-   (synthetic age, savings target and salary, and the default budgets) →
+   (synthetic age, savings target and salary, the default budgets, monthly
+   commitments, and the Phone and Festivals & gifts set-asides) →
    `bin/snapshot_baseline.sh` → `bin/roll_demo.sh` (cuts today's window).
    No `trim_review.sh` before the snapshot: the roll trims each day, keeping
    the latest pending rows.
@@ -67,6 +68,18 @@ keeps the 10 latest rows to review. No LLM calls; the demo is down for about a
 minute while the app restarts.
 
 - **Never snapshot after a roll** — the baseline must stay the whole pool.
+- **A ship that adds a migration** (13.3 adds V7) needs the pool migrated before the
+  next roll: the roll restores the snapshot, and `seed_profile.sh` needs the new schema
+  (if it fails, the roll starts the app anyway, unseeded). Right after `ship.sh`:
+  ```
+  cd /opt/eip && C="docker compose -f docker-compose.prod.yml"
+  $C stop app
+  $C exec -T db psql -q -U postgres -d postgres -c "DROP DATABASE IF EXISTS eip WITH (FORCE);" -c "CREATE DATABASE eip;"
+  $C exec -T db psql -q -U postgres -d eip < demo-baseline.sql
+  $C start app   # Flyway migrates the whole pool; wait for "Started" in `$C logs app`
+  bin/seed_profile.sh && bin/snapshot_baseline.sh && bin/roll_demo.sh
+  ```
+  This is the one snapshot not taken in a pool build, and it's safe: nothing was cut yet.
 - **Before Dec 2027** bump `POOL_END`/`POOL_MONTHS` in `ship.sh`, ship, and
   rebuild the pool (step 4). The first 12 pool months are byte-identical to the
   tracked `examples/demo`.

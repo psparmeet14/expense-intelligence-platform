@@ -10,6 +10,8 @@ test -f demo-baseline.sql || { echo "no /opt/eip/demo-baseline.sql — build the
 
 COMPOSE="docker compose -f docker-compose.prod.yml"
 $COMPOSE stop app >/dev/null
+# Whatever fails below, don't leave the demo down: start the app on the database as it is.
+trap 'echo "roll failed — starting the app anyway (runbook: The demo pool)"; $COMPOSE start app >/dev/null' ERR
 $COMPOSE exec -T db psql -q -U postgres -d postgres \
   -c "DROP DATABASE IF EXISTS eip WITH (FORCE);" -c "CREATE DATABASE eip;"
 $COMPOSE exec -T db psql -q -U postgres -d eip < demo-baseline.sql
