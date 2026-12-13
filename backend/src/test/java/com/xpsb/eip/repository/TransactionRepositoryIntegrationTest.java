@@ -139,6 +139,14 @@ class TransactionRepositoryIntegrationTest {
     }
 
     @Test
+    void lastEntryOnOrBefore_ignoresRowsDatedAfterToday() {
+        // "Today" the 10th of Feb: the 15 Feb row is a pre-filled future entry and doesn't count.
+        assertThat(transactions.lastEntryOnOrBefore(LocalDate.of(2025, 2, 10))).isEqualTo(LocalDate.of(2025, 2, 8));
+        assertThat(transactions.lastEntryOnOrBefore(LocalDate.of(2025, 2, 15))).isEqualTo(LocalDate.of(2025, 2, 15));
+        assertThat(transactions.lastEntryOnOrBefore(LocalDate.of(2024, 12, 31))).isNull();   // nothing yet
+    }
+
+    @Test
     void drillDownReturnsOnlyThatCategoryAndMonthChronologically() {
         List<TransactionDetailProjection> jan = transactions.findByCategoryInRange(
                 "Groceries", LocalDate.of(2025, 1, 1), LocalDate.of(2025, 2, 1));

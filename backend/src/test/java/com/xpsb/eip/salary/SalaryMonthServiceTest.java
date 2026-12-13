@@ -157,6 +157,59 @@ class SalaryMonthServiceTest {
         assertThat(v.perDay()).isEqualByComparingTo("1365.38");
     }
 
+    // ---- Phase 13.1 freshness ----------------------------------------------
+
+    private static final LocalDate DEC_6_DATE = LocalDate.of(2026, 12, 6);
+
+    @Test
+    void lastEntryYesterday_isCurrent_daysLeftCountToday() {
+        when(txns.lastEntryOnOrBefore(DEC_6_DATE)).thenReturn(LocalDate.of(2026, 12, 5));
+
+        SalaryMonthService.MonthView v = service.month(DEC);
+
+        assertThat(v.behind()).isFalse();
+        assertThat(v.behindDays()).isEqualTo(1);
+        assertThat(v.lastEntry()).isEqualTo(LocalDate.of(2026, 12, 5));
+        assertThat(v.daysLeft()).isEqualTo(26);
+        assertThat(v.perDay()).isEqualByComparingTo("1365.38");
+    }
+
+    @Test
+    void behind_perDayAndForecastSpreadOverTheDaysAfterTheLastEntry() {
+        // Last entry the 3rd, today the 6th: the 4th–31st are still to be accounted for.
+        when(txns.lastEntryOnOrBefore(DEC_6_DATE)).thenReturn(LocalDate.of(2026, 12, 3));
+
+        SalaryMonthService.MonthView v = service.month(DEC);
+
+        assertThat(v.behind()).isTrue();
+        assertThat(v.behindDays()).isEqualTo(3);
+        assertThat(v.lastEntry()).isEqualTo(LocalDate.of(2026, 12, 3));
+        assertThat(v.daysLeft()).isEqualTo(28);                          // 31 − 3
+        assertThat(v.perDay()).isEqualByComparingTo("1267.86");          // 35,500 / 28
+        assertThat(v.projectedLeft()).isEqualByComparingTo("18338.71");  // 35,500 − 19,000 × 28 / 31
+    }
+
+    @Test
+    void behind_withNoEntryYetThisMonth_theWholeMonthIsLeft() {
+        when(txns.lastEntryOnOrBefore(DEC_6_DATE)).thenReturn(LocalDate.of(2026, 11, 28));
+
+        SalaryMonthService.MonthView v = service.month(DEC);
+
+        assertThat(v.behind()).isTrue();
+        assertThat(v.daysLeft()).isEqualTo(31);
+        assertThat(v.perDay()).isEqualByComparingTo("1145.16");          // 35,500 / 31
+    }
+
+    @Test
+    void pastMonth_carriesNoFreshnessSignal() {
+        when(txns.lastEntryOnOrBefore(DEC_6_DATE)).thenReturn(LocalDate.of(2026, 12, 3));
+
+        SalaryMonthService.MonthView v = service.month(NOV);
+
+        assertThat(v.behind()).isFalse();
+        assertThat(v.lastEntry()).isNull();
+    }
+
     @Test
     void median_ofEvenAndOddCounts() {
         assertThat(SalaryMonthService.median(List.of(bd(1), bd(2), bd(10)))).isEqualByComparingTo("2");

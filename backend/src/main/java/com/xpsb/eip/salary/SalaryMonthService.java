@@ -79,7 +79,8 @@ public class SalaryMonthService {
                             BigDecimal invested, BigDecimal left, BigDecimal leftPct,
                             BigDecimal savingsTargetPct, Integer daysLeft, Integer daysInMonth,
                             BigDecimal committed, List<Committed> committedItems, BigDecimal perDay,
-                            BigDecimal typicalMonth, BigDecimal projectedLeft) {}
+                            BigDecimal typicalMonth, BigDecimal projectedLeft,
+                            LocalDate lastEntry, Integer behindDays, boolean behind) {}
 
     public MonthView month(YearMonth month) {
         boolean current = month.equals(YearMonth.now(clock));
@@ -92,13 +93,13 @@ public class SalaryMonthService {
         BigDecimal pay = salary.salaryFor(month);
         if (pay == null) {
             return new MonthView(month, current, null, spent, invested, null, null, target,
-                    null, null, null, null, null, null, null);
+                    null, null, null, null, null, null, null, null, null, false);
         }
         BigDecimal left = pay.subtract(spent).subtract(invested).setScale(2, RoundingMode.HALF_UP);
         BigDecimal leftPct = left.multiply(HUNDRED).divide(pay, 1, RoundingMode.HALF_UP);
         if (!current) {
             return new MonthView(month, false, pay, spent, invested, left, leftPct, target,
-                    null, null, null, null, null, null, null);
+                    null, null, null, null, null, null, null, null, null, false);
         }
 
         int daysInMonth = month.lengthOfMonth();
@@ -114,7 +115,7 @@ public class SalaryMonthService {
                         .divide(BigDecimal.valueOf(daysInMonth), 2, RoundingMode.HALF_UP));
 
         return new MonthView(month, true, pay, spent, invested, left, leftPct, target, daysLeft, daysInMonth,
-                committed, committedItems, perDay, typical, projected);
+                committed, committedItems, perDay, typical, projected, null, null, false);
     }
 
     /** Last month's lumps not yet recorded this month (a partly-paid lump holds back the rest). */

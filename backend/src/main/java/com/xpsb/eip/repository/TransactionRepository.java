@@ -37,6 +37,13 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
     List<String> months();
 
     /**
+     * The latest entry dated on or before {@code today}, any flow — pre-filled future rows
+     * don't count (Phase 13.1 freshness). Null when nothing is recorded.
+     */
+    @Query("SELECT MAX(t.txnDate) FROM Transaction t WHERE t.txnDate <= :today")
+    LocalDate lastEntryOnOrBefore(@Param("today") LocalDate today);
+
+    /**
      * Per-category totals for one month across expense + investment flows.
      * Investment arrives as its own category row; the service decides where
      * each row is allowed to appear (spec: excluded from spend views).
