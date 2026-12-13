@@ -11,6 +11,14 @@ export const SEVERITY = {
   info: { border: 'oklch(0.9 0.006 260)', bg: '#fff' },
 };
 
+/** Plain labels for the insight types; the codes themselves are internal. */
+const LABEL = {
+  BUDGET_BREACH: 'Budget',
+  DRIFT: 'Above your average',
+  SAVINGS_GAP: 'Savings',
+  SUBSCRIPTION_CREEP: 'Recurring spending',
+};
+
 /** The savings item quotes a rate of the salary, so it hides with it; spending items don't. */
 export function insightText(it, salaryHidden) {
   return salaryHidden && it.type === 'SAVINGS_GAP' ? 'Hidden with your salary' : it.title;
@@ -37,7 +45,7 @@ export default function WhatToWatch({ month, refreshKey = 0 }) {
             return (
               <div key={i} style={{ border: `1px solid ${s.border}`, background: s.bg, borderRadius: 10, padding: '12px 14px' }}>
                 <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '.05em', textTransform: 'uppercase', color: MUTED }}>
-                  {it.type.replace(/_/g, ' ')}
+                  {LABEL[it.type] ?? 'Worth a look'}
                 </div>
                 <div style={{ fontSize: 14, marginTop: 3 }}>{insightText(it, salaryHidden)}</div>
               </div>

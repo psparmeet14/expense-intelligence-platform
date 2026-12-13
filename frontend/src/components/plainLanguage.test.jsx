@@ -1,18 +1,23 @@
-import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
 import BudgetVsActual from './BudgetVsActual.jsx';
 import MonthPicker from './MonthPicker.jsx';
 import CategoryAverages from './CategoryAverages.jsx';
 import SalaryCard from './SalaryCard.jsx';
+import Home from './Home.jsx';
+import Activity from './Activity.jsx';
+import Plan from './Plan.jsx';
+import Insights from './Insights.jsx';
 import { PrivacyProvider } from '../lib/privacy.jsx';
+import { routeFetch } from '../testing/routeFetch.js';
 
 /**
- * Phase 13.1 guard: the Overview speaks plain language. Internal terms (view numbers,
- * "projected", "partial", "trailing", "caps", "extrapolated", "median") must not reach the
- * screen. Renders each Overview component with invented data and scans its visible text and
- * hover text (title attributes).
+ * Phase 13.1 guard, extended to every tab in 13.2: the app speaks plain language. Internal terms
+ * (view numbers, "projected", "partial", "trailing", "caps", "extrapolated", "median", and the
+ * insight type codes) must not reach the screen. Renders each component or tab with invented
+ * data and scans its visible text and hover text (title attributes).
  */
-const RETIRED = /\bview [123]\b|\bproj\b|projected|partial|trailing|\bcaps\b|extrapolat|median/i;
+const RETIRED = /\bview [123]\b|\bproj\b|projected|partial|trailing|\bcaps\b|extrapolat|median|budget[ _]breach|\bdrift\b|savings[ _]gap|subscription[ _]creep/i;
 
 const now = new Date();
 const CUR = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
@@ -90,6 +95,81 @@ describe('plain language on the Overview', () => {
     }) }));
     const { container } = render(<PrivacyProvider><SalaryCard month={CUR} /></PrivacyProvider>);
     await screen.findByText(/As of 5/);
+    expect(onScreen(container)).not.toMatch(RETIRED);
+  });
+});
+
+describe('plain language on every tab (13.2)', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    // The trend chart sizes itself with ResizeObserver, which jsdom lacks.
+    globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  const SALARY = {
+    month: CUR, current: true, currency: 'INR', salary: 100000, spent: 44500, invested: 20000, left: 35500,
+    kept: 55500, keptPct: 55.5, savingsTargetPct: 20, daysLeft: 26, daysInMonth: 31, committed: 0, committedItems: [],
+    spendable: 35500, perDay: 1365.38, typicalMonth: 19000, projectedLeft: 19564.52, lastEntry: `${CUR}-05`, behindDays: 8, behind: true,
+  };
+  const INSIGHTS = [
+    { type: 'BUDGET_BREACH', severity: 'alert', title: 'Eat Out/Order is heading over its ₹9,500 budget (₹2,100 so far, on pace for ₹11,200)', figures: { category: 'Eat Out/Order' } },
+    { type: 'DRIFT', severity: 'warn', title: 'Shopping & Salon is running 30% above your 12-month average ₹4,100', figures: { category: 'Shopping & Salon' } },
+    { type: 'SUBSCRIPTION_CREEP', severity: 'warn', title: 'Recurring merchant spend rose to ₹1,400 (was ~₹900/mo across 3 recurring merchants)', figures: {} },
+    { type: 'SAVINGS_GAP', severity: 'warn', title: 'Over the last 6 months you kept 14.5% of your salary (investments included); your target is 20%.', figures: {} },
+  ];
+  const api = () => routeFetch({
+    '/api/salary/month': SALARY,
+    '/api/advisor/insights': INSIGHTS,
+    '/api/advisor/health': { savings: { profileComplete: true, actualSavingsRatePct: 14.5, windowMonths: 6, targetSavingsRatePct: 20,
+      benchmarkRatePct: 20, emergencyFundMonths: 3.1 }, spending: { essentialTotal: 60000, discretionaryTotal: 30500 } },
+    '/api/summary/budget-vs-actual': BVA,
+    '/api/summary/by-category': { month: CUR, totalSpent: 2100, items: [{ category: 'Eat Out/Order', total: 2100, pctOfTotal: 100 }] },
+    '/api/summary/trend': { points: [{ month: '2026-05', totalSpent: 30500, totalInvested: 20000 }, { month: CUR, totalSpent: 2100, totalInvested: 0 }] },
+    '/api/summary/category-averages': { window12: { from: '2025-07', to: '2026-06', months: 12 }, windowAll: { from: '2025-03', to: '2026-06', months: 16 },
+      excludedPartialMonth: CUR, categories: [], investment: null },
+    '/api/review/queue': { items: [] },
+    '/api/splits/queue': { items: [] },
+    '/api/taxonomy': { 'Eat Out/Order': [] },
+    '/api/ledger': { page: 0, size: 50, hasMore: false, count: 0, totalSpent: 0, totalInvested: 0, lines: [] },
+    '/api/months': ['2026-05', CUR],
+    '/api/salary': { month: CUR, currency: 'INR', salary: 100000, since: '2025-03' },
+    '/api/budgets': { month: CUR, currency: 'INR', items: [
+      { category: 'Eat Out/Order', goalType: 'cap', budget: 9500, since: '2025-03', typical: 6240, suggested: 6500 }] },
+    '/api/profile': { birthYear: 1994, savingsTargetPct: 20, liquidSavings: null, version: 0 },
+  });
+
+  it('Home', async () => {
+    global.fetch = api();
+    const { container } = render(<PrivacyProvider><Home onGo={() => {}} /></PrivacyProvider>);
+    await screen.findByText('Needs attention');
+    await screen.findByText(/a day/);
+    expect(onScreen(container)).not.toMatch(RETIRED);
+  });
+
+  it('Activity, with the review section open', async () => {
+    global.fetch = api();
+    const { container } = render(<Activity />);
+    fireEvent.click(await screen.findByRole('button', { name: /To review \(0\)/ }));
+    expect(onScreen(container)).not.toMatch(RETIRED);
+  });
+
+  it('Plan', async () => {
+    global.fetch = api();
+    const { container } = render(<PrivacyProvider><Plan /></PrivacyProvider>);
+    await screen.findByText('Your profile');
+    await screen.findByText(/Typical month/);
+    expect(onScreen(container)).not.toMatch(RETIRED);
+  });
+
+  it('Insights, what to watch included', async () => {
+    global.fetch = api();
+    const { container } = render(<PrivacyProvider>
+      <Insights months={['2026-05', CUR]} month={CUR} onMonth={() => {}} />
+    </PrivacyProvider>);
+    await screen.findByText('What to watch');
+    await screen.findByText('Recurring spending');
+    await screen.findByText(/Savings rate/);
     expect(onScreen(container)).not.toMatch(RETIRED);
   });
 });
