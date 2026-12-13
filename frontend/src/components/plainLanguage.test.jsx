@@ -90,7 +90,7 @@ describe('plain language on the Overview', () => {
   it('salary card, current month while behind', async () => {
     global.fetch = vi.fn(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({
       month: CUR, current: true, currency: 'INR', salary: 100000, spent: 44500, invested: 20000, left: 35500,
-      kept: 55500, keptPct: 55.5, savingsTargetPct: 20, daysLeft: 26, daysInMonth: 31, committed: 0, committedItems: [], spendable: 35500,
+      kept: 55500, keptPct: 55.5, savingsTargetPct: 20, daysLeft: 26, daysInMonth: 31, commitmentsSet: true, commitments: 52000, setAsides: 7000, flexible: 41000, everydaySpent: 5500, flexibleLeft: 35500,
       perDay: 1365.38, typicalMonth: 19000, projectedLeft: 19564.52, lastEntry: `${CUR}-05`, behindDays: 8, behind: true,
     }) }));
     const { container } = render(<PrivacyProvider><SalaryCard month={CUR} /></PrivacyProvider>);
@@ -109,8 +109,8 @@ describe('plain language on every tab (13.2)', () => {
 
   const SALARY = {
     month: CUR, current: true, currency: 'INR', salary: 100000, spent: 44500, invested: 20000, left: 35500,
-    kept: 55500, keptPct: 55.5, savingsTargetPct: 20, daysLeft: 26, daysInMonth: 31, committed: 0, committedItems: [],
-    spendable: 35500, perDay: 1365.38, typicalMonth: 19000, projectedLeft: 19564.52, lastEntry: `${CUR}-05`, behindDays: 8, behind: true,
+    kept: 55500, keptPct: 55.5, savingsTargetPct: 20, daysLeft: 26, daysInMonth: 31, commitmentsSet: true, commitments: 52000, setAsides: 7000, flexible: 41000,
+    everydaySpent: 5500, flexibleLeft: 35500, paidFromSetAsides: 4000, paidFromItems: [{ id: 3, name: 'Phone', amount: 4000 }], perDay: 1365.38, typicalMonth: 19000, projectedLeft: 19564.52, lastEntry: `${CUR}-05`, behindDays: 8, behind: true,
   };
   const INSIGHTS = [
     { type: 'BUDGET_BREACH', severity: 'alert', title: 'Eat Out/Order is heading over its ₹9,500 budget (₹2,100 so far, on pace for ₹11,200)', figures: { category: 'Eat Out/Order' } },

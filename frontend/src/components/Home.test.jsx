@@ -8,8 +8,8 @@ import { currentMonth } from '../lib/format.js';
 // All amounts invented.
 const MONTH = currentMonth();
 const SALARY = { month: MONTH, current: true, salary: 100000, spent: 42000, invested: 20000, left: 38000,
-  committed: 6800, committedItems: [{ category: 'Rent', amount: 6800 }], spendable: 31200, perDay: 1200,
-  daysLeft: 26, daysInMonth: 31, typicalMonth: 19000, projectedLeft: 9000, behind: false };
+  commitmentsSet: true, commitments: 52000, setAsides: 7000, flexible: 41000, everydaySpent: 9800,
+  flexibleLeft: 31200, perDay: 1200, daysLeft: 26, daysInMonth: 31, typicalMonth: 19000, projectedLeft: 9000, behind: false };
 const insight = (type, severity, title, category) => ({ type, severity, title, figures: category ? { category } : {} });
 const FIVE = [
   insight('BUDGET_BREACH', 'alert', 'Eat Out/Order is heading over its ₹9,500 budget', 'Eat Out/Order'),
@@ -39,9 +39,10 @@ describe('Home', () => {
     renderHome();
 
     expect(await screen.findByText('₹1,200 a day')).toBeTruthy();
-    expect(screen.getByText('₹31,200 left for 26 days')).toBeTruthy();   // the server's spendable
-    expect(screen.getByText(/After ₹6,800 set aside for Rent/)).toBeTruthy();
-    expect(screen.getByText(/usual pace/).textContent).toMatch(/with about ₹9,000 left\./);
+    expect(screen.getByText('₹31,200 left for 26 days')).toBeTruthy();   // the server's flexible money left
+    expect(screen.getByText('From ₹41,000 of flexible money, after commitments and set-asides')).toBeTruthy();
+    expect(screen.queryByText(/set aside for Rent/)).toBeNull();          // commitments count in full now
+    expect(screen.getByText(/usual pace/).textContent).toMatch(/with about ₹9,000 of flexible money left\./);
     expect(String(global.fetch.mock.calls.find(([u]) => String(u).includes('/api/salary/month'))[0]))
       .toContain(`month=${MONTH}`);
   });
@@ -53,10 +54,21 @@ describe('Home', () => {
   });
 
   it('overspent: says nothing is left, and by how much', async () => {
-    global.fetch = api({ salary: { ...SALARY, spendable: -2500, perDay: -96.15, projectedLeft: -9000 } });
+    global.fetch = api({ salary: { ...SALARY, flexibleLeft: -2500, perDay: -96.15, projectedLeft: -9000 } });
     renderHome();
     expect(await screen.findByText('Nothing left to spend')).toBeTruthy();
     expect(screen.getByText('₹2,500 over, with 26 days to go')).toBeTruthy();
+  });
+
+  it('until the commitments are set it asks for them, with no figure, and the button goes to Plan', async () => {
+    const onGo = vi.fn();
+    global.fetch = api({ salary: { ...SALARY, commitmentsSet: false, flexible: null, everydaySpent: null,
+                                   flexibleLeft: null, perDay: null, projectedLeft: null } });
+    renderHome({ onGo });
+    fireEvent.click(await screen.findByRole('button', { name: 'Set commitments' }));
+    expect(screen.getByText("Set your monthly commitments to see what's safe to spend.")).toBeTruthy();
+    expect(screen.queryByText(/a day$/)).toBeNull();
+    expect(onGo).toHaveBeenCalledWith('plan');
   });
 
   it('without a salary it asks for one, and Set salary goes to Plan', async () => {
@@ -74,7 +86,7 @@ describe('Home', () => {
     renderHome();
 
     expect(await screen.findByText('₹ •••••• a day')).toBeTruthy();
-    expect(screen.queryByText(/31,200/)).toBeNull();
+    expect(screen.queryByText(/31,200|41,000/)).toBeNull();
     expect(screen.queryByText(/usual pace/)).toBeNull();
     expect(screen.queryByRole('img')).toBeNull();                       // the bar's proportions reveal the salary
     const needs = screen.getByRole('region', { name: 'Needs attention' });

@@ -20,22 +20,30 @@ const BAND = {
   COMFORTABLE: { bg: 'oklch(0.95 0.04 150)', fg: 'oklch(0.42 0.1 150)', text: 'Comfortable' },
   STRETCH: { bg: 'oklch(0.95 0.05 75)', fg: 'oklch(0.45 0.12 75)', text: 'Stretch' },
   POSTPONE: { bg: 'oklch(0.95 0.05 25)', fg: 'oklch(0.5 0.14 25)', text: 'Postpone' },
-  PROFILE_INCOMPLETE: { bg: 'oklch(0.95 0.01 260)', fg: 'oklch(0.45 0.012 260)', text: 'Set your salary' },
+  PROFILE_INCOMPLETE: { bg: 'oklch(0.95 0.01 260)', fg: 'oklch(0.45 0.012 260)', text: 'Not set up' },
 };
 
 /**
  * Can I afford it? (Phase 7, on Home since 13.2). The verdict and one line of why show in place;
  * the breakdown behind it, the server's note and the AI-written explanation sit behind "Why?",
  * so the check stays short on a phone. Every figure is the server's; this only formats.
+ *
+ * Phase 13.3: the room is this month's flexible money left, the figure Home shows. The one line
+ * of why is what's safe a day after the purchase. "Pay from" (shown once a set-aside has money in
+ * it) lets a set-aside cover what it can; when there's too little room and a set-aside could
+ * cover it, the check offers to pay from it.
  */
 export default function AffordCheck() {
   const taxonomy = useApi('/api/taxonomy');
   const categories = taxonomy.data ? Object.keys(taxonomy.data) : [];
+  const setAsides = useApi('/api/set-asides');
+  const payable = (setAsides.data?.items || []).filter((i) => Number(i.balance) > 0);
   const { salaryHidden } = usePrivacy();
-  // Income-derived lines of the breakdown; essentials, spending and budgets aren't salary.
+  // Salary-derived lines of the breakdown; commitments, set-asides and spending aren't salary.
   const money = (v) => (salaryHidden ? MASK : fmtINR(v));
   const [amount, setAmount] = useState('');
   const [category, setCategory] = useState('');
+  const [payFrom, setPayFrom] = useState('');
   const [verdict, setVerdict] = useState(null);
   const [why, setWhy] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -43,12 +51,12 @@ export default function AffordCheck() {
   const [narration, setNarration] = useState(null);
   const [narrating, setNarrating] = useState(false);
 
-  async function check(e) {
-    e.preventDefault();
+  async function check(e, from = payFrom) {
+    e?.preventDefault();
     if (!(Number(amount) > 0) || busy) return;
     setBusy(true); setError(null); setVerdict(null); setNarration(null); setWhy(false);
     try {
-      setVerdict(await checkAffordability(Number(amount), category || null));
+      setVerdict(await checkAffordability(Number(amount), category || null, from ? Number(from) : null));
     } catch (err) {
       setError(err.message);
     } finally {
@@ -59,7 +67,8 @@ export default function AffordCheck() {
   async function explain() {
     setNarrating(true); setNarration(null);
     try {
-      const q = `Should I buy ${category || 'this'} for ₹${Number(amount)}?`;
+      const from = verdict?.setAside ? ` paying from my ${verdict.setAside.name} set-aside` : '';
+      const q = `Should I buy ${category || 'this'} for ₹${Number(amount)}${from}?`;
       const r = await askQuery(q);
       setNarration(r.answer);
     } catch (err) {
@@ -97,6 +106,15 @@ export default function AffordCheck() {
           {busy ? 'Checking…' : 'Check'}
         </button>
       </form>
+      {payable.length > 0 && (
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8 }}>
+          <label htmlFor="adv-from" style={{ fontSize: 13, color: MUTED, flex: 'none' }}>Pay from</label>
+          <select id="adv-from" value={payFrom} onChange={(e) => setPayFrom(e.target.value)} style={{ ...field, flex: '1 1 0' }}>
+            <option value="">This month's money</option>
+            {payable.map((i) => <option key={i.id} value={i.id}>{i.name} ({fmtINR(Number(i.balance))})</option>)}
+          </select>
+        </div>
+      )}
 
       {error && <div style={{ marginTop: 10, fontSize: 13, color: 'oklch(0.5 0.15 25)' }}>{error}</div>}
 
@@ -107,9 +125,18 @@ export default function AffordCheck() {
               {b.text}
             </span>
             <span style={{ fontSize: 13.5, color: 'oklch(0.34 0.01 260)' }}>
-              {incomplete ? 'Set your salary on Plan to get a verdict.' : roomLine(verdict, money)}
+              {incomplete ? 'Set your salary and monthly commitments on Plan to get a verdict.' : roomLine(verdict, money)}
             </span>
           </div>
+          {verdict.couldCover && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: 8, fontSize: 13.5 }}>
+              <span>Your {verdict.couldCover.name} set-aside ({fmtINR(Number(verdict.couldCover.balance))}) could cover it.</span>
+              <button type="button" style={linkBtn} disabled={busy}
+                      onClick={() => { setPayFrom(String(verdict.couldCover.id)); check(null, String(verdict.couldCover.id)); }}>
+                Pay from {verdict.couldCover.name}
+              </button>
+            </div>
+          )}
           {!incomplete && (
             <button type="button" aria-expanded={why} onClick={() => setWhy((w) => !w)}
                     style={{ ...linkBtn, marginTop: 10 }}>
@@ -119,13 +146,18 @@ export default function AffordCheck() {
           {why && (
             <div style={{ marginTop: 10 }}>
               <div style={{ fontSize: 13, color: 'oklch(0.34 0.01 260)', lineHeight: 1.7 }}>
-                <Row k="Income" v={money(verdict.incomeUsed)} />
-                <Row k="− Essentials, average month" v={fmtINR(verdict.essentialAvgMonthly)} />
-                <Row k="− Savings target" v={money(verdict.savingsTargetMonthly)} />
-                <Row k="− Already spent (non-essential, this month)" v={fmtINR(verdict.discretionarySpentThisMonth)} />
-                <Row k="= Room left this month" v={money(verdict.roomBefore)} strong />
-                {verdict.categoryRoom != null && <Row k="Category budget left" v={fmtINR(verdict.categoryRoom)} />}
-                <Row k="After this purchase" v={money(verdict.roomAfter)} />
+                <Row k="Salary" v={money(verdict.salary)} />
+                <Row k="− Commitments" v={fmtINR(verdict.commitments)} />
+                <Row k="− Set-asides" v={fmtINR(verdict.setAsides)} />
+                <Row k="= Flexible money" v={money(verdict.flexible)} strong />
+                <Row k="− Everyday spending so far" v={fmtINR(verdict.everydaySpent)} />
+                <Row k="= Left this month" v={money(verdict.roomBefore)} strong />
+                {verdict.setAside && (
+                  <Row k={`From your ${verdict.setAside.name} set-aside`} v={fmtINR(verdict.fromSetAside)} />
+                )}
+                <Row k="− This purchase" v={fmtINR(Number(verdict.amount) - Number(verdict.fromSetAside || 0))} />
+                <Row k="= After it" v={money(verdict.roomAfter)} strong />
+                {verdict.categoryRoom != null && <Row k={`${verdict.category} budget left`} v={fmtINR(verdict.categoryRoom)} />}
                 {verdict.similarMonths > 0 && (
                   <div style={{ marginTop: 6, fontSize: 12.5, color: MUTED }}>
                     You've spent {fmtINR(verdict.similarTotal)} in {verdict.category} over the last {verdict.similarMonths} month(s).
@@ -149,12 +181,20 @@ export default function AffordCheck() {
   );
 }
 
-/** The one line of why: what's left of this month's room after the purchase (salary-derived). */
+/**
+ * The one line of why: what's safe a day after the purchase (salary-derived), or the set-aside
+ * that covers it. Set-aside balances aren't salary, so they show while salary is hidden.
+ */
 function roomLine(verdict, money) {
   const after = Number(verdict.roomAfter);
+  const sa = verdict.setAside;
+  const covered = sa && Number(verdict.fromSetAside) >= Number(verdict.amount);
+  if (covered) return <>Your {sa.name} set-aside ({fmtINR(Number(sa.balance))}) covers it.</>;
+  const days = `${verdict.daysLeft} ${verdict.daysLeft === 1 ? 'day' : 'days'}`;
+  const part = sa && Number(verdict.fromSetAside) > 0 ? <>{fmtINR(Number(verdict.fromSetAside))} from {sa.name}; </> : null;
   return after >= 0
-    ? <>{money(after)} of room left this month after it</>
-    : <>{money(-after)} more than this month's room</>;
+    ? <>{part}after it, {money(Number(verdict.perDayAfter))} a day for {days}</>
+    : <>{part}{money(-after)} more than what's left this month</>;
 }
 
 function Row({ k, v, strong }) {

@@ -14,7 +14,7 @@ const MONTH = currentMonth();
 const OWNER = { authenticated: true, username: 'owner', role: 'OWNER', loginRequired: false, demoLogin: false };
 const DEMO = { authenticated: true, username: 'demo', role: 'DEMO', loginRequired: true, demoLogin: true };
 const SALARY = { month: MONTH, current: true, salary: 100000, spent: 42000, invested: 20000, left: 38000,
-  committed: 6800, committedItems: [{ category: 'Rent', amount: 6800 }], spendable: 31200, perDay: 1200,
+  commitmentsSet: true, commitments: 52000, setAsides: 7000, flexible: 41000, everydaySpent: 9800, flexibleLeft: 31200, perDay: 1200,
   daysLeft: 26, daysInMonth: 31, typicalMonth: 19000, projectedLeft: 9000, behind: false };
 
 function api(auth = OWNER) {

@@ -13,25 +13,28 @@ const smallBtn = {
 };
 
 /**
- * Home's headline (Phase 13.2): what's safe to spend a day for the rest of the month, from
- * /api/salary/month for the current month — `perDay`, `spendable`, `daysLeft`, `projectedLeft`
- * as the server sends them. 13.3 replaces the figure with flexible money per day.
+ * Home's headline: what's safe to spend a day for the rest of the month, from /api/salary/month
+ * for the current month, as the server sends it. Phase 13.3: on flexible money — `perDay` is
+ * `flexibleLeft` ÷ `daysLeft` after commitments and set-asides, counted in full — and until the
+ * commitments are set it asks for them instead of showing a figure. `onSetSalary` opens Plan.
  */
 export default function SafeToSpend({ data, onSetSalary }) {
   const { salaryHidden } = usePrivacy();
   if (!data) return null;
 
-  if (data.salary == null) {
+  if (data.salary == null || !data.commitmentsSet) {
+    const [ask, button] = data.salary == null
+      ? ["Set your salary to see what's safe to spend.", 'Set salary']
+      : ["Set your monthly commitments to see what's safe to spend.", 'Set commitments'];
     return (
       <section aria-label="Safe to spend today" style={{ ...card, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-        <div style={{ fontSize: 14 }}>Set your salary to see what's safe to spend.</div>
-        {onSetSalary && <button type="button" onClick={onSetSalary} style={smallBtn}>Set salary</button>}
+        <div style={{ fontSize: 14 }}>{ask}</div>
+        {onSetSalary && <button type="button" onClick={onSetSalary} style={smallBtn}>{button}</button>}
       </section>
     );
   }
 
-  const spendable = Number(data.spendable);
-  const committed = Number(data.committed ?? 0);
+  const left = Number(data.flexibleLeft);
   const projected = data.projectedLeft == null ? null : Number(data.projectedLeft);
   const asOf = data.behind && inMonth(data.lastEntry, data.month) ? `As of ${fmtDayMonth(data.lastEntry)}: ` : '';
   const monthName = monthLabel(data.month).split(' ')[0];
@@ -45,31 +48,29 @@ export default function SafeToSpend({ data, onSetSalary }) {
           <div style={{ fontSize: 28, fontWeight: 700, marginTop: 2, letterSpacing: '-0.01em' }}>{MASK} a day</div>
           <div style={{ fontSize: 13, color: MUTED, marginTop: 2 }}>Hidden with your salary</div>
         </>
-      ) : spendable < 0 ? (
+      ) : left < 0 ? (
         <>
           <div style={{ fontSize: 24, fontWeight: 700, marginTop: 4, color: RED }}>Nothing left to spend</div>
-          <div style={{ fontSize: 13.5, color: MUTED, marginTop: 2 }}>{asOf}{fmtINR(-spendable)} over, with {days} to go</div>
+          <div style={{ fontSize: 13.5, color: MUTED, marginTop: 2 }}>{asOf}{fmtINR(-left)} over, with {days} to go</div>
         </>
       ) : (
         <>
           <div style={{ fontSize: 28, fontWeight: 700, marginTop: 2, letterSpacing: '-0.01em' }}>{fmtINR(Number(data.perDay))} a day</div>
-          <div style={{ fontSize: 13.5, color: 'oklch(0.4 0.01 260)', marginTop: 2 }}>{asOf}{fmtINR(spendable)} left for {days}</div>
+          <div style={{ fontSize: 13.5, color: 'oklch(0.4 0.01 260)', marginTop: 2 }}>{asOf}{fmtINR(left)} left for {days}</div>
         </>
       )}
 
       {!salaryHidden && (
         <>
           <SalaryBar data={data} height={8} margin="10px 0 6px" />
-          {committed > 0 && (
-            <div style={{ fontSize: 12.5, color: MUTED }}>
-              After {fmtINR(committed)} set aside for {data.committedItems.map((c) => c.category).join(', ')}
-            </div>
-          )}
+          <div style={{ fontSize: 12.5, color: MUTED }}>
+            From {fmtINR(Number(data.flexible))} of flexible money, after commitments and set-asides
+          </div>
           {projected != null && (
             <div style={{ fontSize: 13, marginTop: 4, color: projected >= 0 ? 'oklch(0.34 0.01 260)' : RED }}
-                 title={`A usual month outside rent and home support: ${fmtINR(Number(data.typicalMonth))} (each category's typical month over your last 6 full months)`}>
+                 title={`A usual everyday month: ${fmtINR(Number(data.typicalMonth))} (each category's typical month over your last 6 full months, commitments left out)`}>
               At your usual pace you'll end {monthName} {projected >= 0
-                ? <>with about <strong style={{ color: GREEN }}>{fmtINR(projected)}</strong> left.</>
+                ? <>with about <strong style={{ color: GREEN }}>{fmtINR(projected)}</strong> of flexible money left.</>
                 : <>about <strong>{fmtINR(-projected)}</strong> short.</>}
             </div>
           )}

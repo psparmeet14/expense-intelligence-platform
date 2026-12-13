@@ -55,8 +55,11 @@ function Row({ item, partial, onSelect, mobile }) {
   const category = (
     <div>
       <div style={{ fontSize: 14.5, fontWeight: 600 }}>{item.category}</div>
-      {item.goalType === 'target' && (
-        <div style={{ fontSize: 11, color: 'oklch(0.5 0.13 255)', fontWeight: 600, marginTop: 1 }}>investment · target</div>
+      {/* Phase 13.3: a fixed category's budget is a monthly commitment, not a limit. */}
+      {(item.goalType === 'target' || item.commitment) && (
+        <div style={{ fontSize: 11, color: 'oklch(0.5 0.13 255)', fontWeight: 600, marginTop: 1 }}>
+          {item.goalType === 'target' ? (item.commitment ? 'commitment · target' : 'investment · target') : 'commitment'}
+        </div>
       )}
     </div>
   );
