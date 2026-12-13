@@ -311,9 +311,10 @@ public class AdvisorService {
             String status = (meta.partialMonth() ? it.projectedStatus() : it.status()).name();
             if ("OVER".equals(status)) {
                 out.add(new Insight("BUDGET_BREACH", "alert",
-                        it.category() + " is over its ₹" + plain(it.budget()) + " budget (₹"
+                        it.category() + (meta.partialMonth() ? " is heading over" : " is over") + " its ₹"
+                                + plain(it.budget()) + " budget (₹"
                                 + plain(it.actual()) + " so far" + (meta.partialMonth()
-                                ? ", projected ₹" + plain(it.projectedActual()) : "") + ")",
+                                ? ", on pace for ₹" + plain(it.projectedActual()) : "") + ")",
                         Map.of("category", it.category(), "budget", it.budget(),
                                 "actual", it.actual(), "projected", it.projectedActual())));
             } else {

@@ -20,8 +20,8 @@ const data = {
 describe('CategoryAverages', () => {
   test('states the window and the excluded partial month', () => {
     render(<CategoryAverages data={data} />);
-    expect(screen.getByText(/Based on 16 complete months/)).toBeTruthy();
-    expect(screen.getByText(/excl\. Jul 2026/)).toBeTruthy();
+    expect(screen.getByText(/From your last 16 full months/)).toBeTruthy();
+    expect(screen.getByText(/Jul 2026 not counted yet/)).toBeTruthy();
   });
 
   test('flags spiky (mean≫median) and sparse (few active months), and — for unbudgeted', () => {

@@ -6,13 +6,12 @@ const SETTINGS = {
   month: '2026-12',
   currency: 'INR',
   items: [
-    { category: 'Eat Out/Order', goalType: 'cap', budget: 10000.0, since: '2025-03' },
-    { category: 'Investment', goalType: 'target', budget: 25000.0, since: '2025-03' },
-    { category: 'Bills', goalType: 'cap', budget: 5000.0, since: '2025-03' },
-    { category: 'Utilities', goalType: 'cap', budget: null, since: null },
+    { category: 'Eat Out/Order', goalType: 'cap', budget: 10000.0, since: '2025-03', typical: 6240.0 },
+    { category: 'Investment', goalType: 'target', budget: 25000.0, since: '2025-03', typical: 15000.0 },
+    { category: 'Bills', goalType: 'cap', budget: 5000.0, since: '2025-03', typical: 430.0 },
+    { category: 'Utilities', goalType: 'cap', budget: null, since: null, typical: null },
   ],
 };
-const AVERAGES = { categories: [{ category: 'Eat Out/Order', avg12: 7650.4 }] };
 
 // GET and PUT share a path, so route on method + path.
 function mockFetch(putResponse = SETTINGS) {
@@ -28,7 +27,6 @@ function mockFetch(putResponse = SETTINGS) {
       return ok(putResponse);
     }
     if (path === '/api/budgets') return ok(SETTINGS);
-    if (path === '/api/summary/category-averages') return ok(AVERAGES);
     return ok({});
   });
 }
@@ -46,7 +44,33 @@ describe('Budgets', () => {
     expect(screen.getByLabelText(/Utilities/).value).toBe('');
     expect(screen.getByText('target')).toBeTruthy();
     expect(screen.getByText(/apply from/i).textContent).toMatch(/Dec 2026/);
-    await waitFor(() => expect(screen.getByText(/avg ₹7,650\/mo/)).toBeTruthy());
+    expect(screen.getByText(/Typical month ₹6,240/)).toBeTruthy();
+  });
+
+  it('Fill with my typical drafts each spending budget, rounded up to ₹500 — the target and no-history rows stay', async () => {
+    global.fetch = mockFetch();
+    render(<Budgets />);
+    await screen.findByLabelText(/Eat Out\/Order/);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Fill with my typical' }));
+
+    expect(screen.getByLabelText(/Eat Out\/Order/).value).toBe('6500');
+    expect(screen.getByLabelText(/Bills/).value).toBe('500');
+    expect(screen.getByLabelText(/Investment/).value).toBe('25000');   // a target, not a cap
+    expect(screen.getByLabelText(/Utilities/).value).toBe('');         // no history
+    expect(screen.getByRole('button', { name: /^save/i }).textContent).toBe('Save 2 changes');
+    expect(putCall()).toBeUndefined();                                   // nothing saved yet
+
+    fireEvent.click(screen.getByRole('button', { name: /reset/i }));
+    expect(screen.getByLabelText(/Eat Out\/Order/).value).toBe('10000');
+  });
+
+  it('flags a spending budget set below the typical month', async () => {
+    global.fetch = mockFetch();
+    render(<Budgets />);
+    fireEvent.change(await screen.findByLabelText(/Eat Out\/Order/), { target: { value: '5000' } });
+
+    expect(screen.getByText(/below your typical month/)).toBeTruthy();
   });
 
   it('sends only the changed rows, a cleared box as null, and refreshes the app', async () => {
@@ -97,6 +121,7 @@ describe('Budgets', () => {
     expect((await screen.findByLabelText(/Eat Out\/Order/)).disabled).toBe(true);
     expect(screen.getByRole('button', { name: /^save/i }).disabled).toBe(true);
     expect(screen.getByText(/Demo is read-only/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Fill with my typical' })).toBeNull();
   });
 
   it("shows the server's message when a save is rejected", async () => {

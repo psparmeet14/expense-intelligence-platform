@@ -16,6 +16,7 @@ import Advisor from './components/Advisor.jsx';
 import Budgets from './components/Budgets.jsx';
 import Transactions from './components/Transactions.jsx';
 import SalaryCard from './components/SalaryCard.jsx';
+import FreshnessBanner from './components/FreshnessBanner.jsx';
 import SalarySettings from './components/SalarySettings.jsx';
 import { PrivacyProvider, usePrivacy } from './lib/privacy.jsx';
 import CategoryAverages from './components/CategoryAverages.jsx';
@@ -43,7 +44,7 @@ function SummaryStrip({ byCategory, budgetVsActual, mobile }) {
         <div style={{ ...cardValue, color: 'oklch(0.5 0.13 255)' }}>{investment ? fmtINR(investment.actual) : '—'}</div>
       </div>
       <div style={card}>
-        <div style={cardLabel}>Caps over budget</div>
+        <div style={cardLabel}>Categories over budget</div>
         <div style={cardValue}>{caps.length ? `${overCount} of ${caps.length}` : '—'}</div>
       </div>
     </div>
@@ -197,6 +198,7 @@ function Dashboard({ auth, onLogout }) {
 
         {view === 'overview' && month && (
           <>
+            <FreshnessBanner data={bva.data} onAdd={readOnly ? undefined : () => setView('add')} />
             <SalaryCard month={month} refreshKey={dataVersion} onSetSalary={() => setView('budgets')} />
             <SummaryStrip byCategory={byCat.data} budgetVsActual={bva.data} mobile={isMobile} />
             <BudgetVsActual month={month} data={bva.data} loading={bva.loading} error={bva.error}

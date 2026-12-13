@@ -65,9 +65,10 @@ function HealthHeader({ data, loading }) {
       <h2 style={{ margin: '0 0 12px', fontSize: 18, fontWeight: 700 }}>Financial health</h2>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14 }}>
         {s?.profileComplete
-          ? stat('Savings rate', salaryHidden ? '•••' : pct(s.actualSavingsRatePct),
+          ? stat(s.windowMonths ? `Savings rate · last ${s.windowMonths} ${s.windowMonths === 1 ? 'month' : 'months'}` : 'Savings rate',
+              salaryHidden ? '•••' : pct(s.actualSavingsRatePct),
               salaryHidden ? 'hidden with your salary'
-                : `target ${pct(s.targetSavingsRatePct)}${s.benchmarkRatePct != null ? ` · guideline ~${pct(s.benchmarkRatePct)}` : ''}`)
+                : `investments count as kept · target ${pct(s.targetSavingsRatePct)}${s.benchmarkRatePct != null ? ` · guideline ~${pct(s.benchmarkRatePct)}` : ''}`)
           : stat('Savings rate', '—', 'set your salary on Salary & budgets')}
         {stat('Emergency fund', s?.emergencyFundMonths != null ? `${Number(s.emergencyFundMonths).toFixed(1)} mo` : '—',
           s?.emergencyFundMonths != null ? 'of essential spending covered' : 'add liquid savings to see this')}

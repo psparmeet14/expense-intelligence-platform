@@ -72,7 +72,7 @@ public class SalaryMonthService {
     public record Committed(String category, BigDecimal amount) {}
 
     /**
-     * {@code salary}, {@code left} and {@code leftPct} are null when no salary is set; the
+     * {@code salary}, {@code left}, {@code kept} and {@code keptPct} are null when no salary is set; the
      * current-month fields ({@code daysLeft} onward) are null for any other month, and
      * {@code typicalMonth}/{@code projectedLeft} also when there is no history to go on.
      * {@code lastEntry}/{@code behindDays}/{@code behind} (Phase 13.1 freshness) are set for
@@ -80,7 +80,7 @@ public class SalaryMonthService {
      * counted from the last entry.
      */
     public record MonthView(YearMonth month, boolean current, BigDecimal salary, BigDecimal spent,
-                            BigDecimal invested, BigDecimal left, BigDecimal leftPct,
+                            BigDecimal invested, BigDecimal left,
                             BigDecimal kept, BigDecimal keptPct, BigDecimal savingsTargetPct, Integer daysLeft, Integer daysInMonth,
                             BigDecimal committed, List<Committed> committedItems, BigDecimal perDay,
                             BigDecimal typicalMonth, BigDecimal projectedLeft,
@@ -96,16 +96,15 @@ public class SalaryMonthService {
 
         BigDecimal pay = salary.salaryFor(month);
         if (pay == null) {
-            return new MonthView(month, current, null, spent, invested, null, null, null, null, target,
+            return new MonthView(month, current, null, spent, invested, null, null, null, target,
                     null, null, null, null, null, null, null, null, null, false);
         }
         BigDecimal left = pay.subtract(spent).subtract(invested).setScale(2, RoundingMode.HALF_UP);
-        BigDecimal leftPct = left.multiply(HUNDRED).divide(pay, 1, RoundingMode.HALF_UP);
         // Kept (Phase 13.1): what didn't go on spending — invested + left. The one savings measure.
         BigDecimal kept = pay.subtract(spent).setScale(2, RoundingMode.HALF_UP);
         BigDecimal keptPct = kept.multiply(HUNDRED).divide(pay, 1, RoundingMode.HALF_UP);
         if (!current) {
-            return new MonthView(month, false, pay, spent, invested, left, leftPct, kept, keptPct, target,
+            return new MonthView(month, false, pay, spent, invested, left, kept, keptPct, target,
                     null, null, null, null, null, null, null, null, null, false);
         }
 
@@ -123,7 +122,7 @@ public class SalaryMonthService {
                 .subtract(typical.multiply(BigDecimal.valueOf(daysLeft))
                         .divide(BigDecimal.valueOf(daysInMonth), 2, RoundingMode.HALF_UP));
 
-        return new MonthView(month, true, pay, spent, invested, left, leftPct, kept, keptPct, target, daysLeft, daysInMonth,
+        return new MonthView(month, true, pay, spent, invested, left, kept, keptPct, target, daysLeft, daysInMonth,
                 committed, committedItems, perDay, typical, projected,
                 fresh.lastEntry(), fresh.behindDays(), fresh.behind());
     }

@@ -38,7 +38,7 @@ function Row({ item, emphasise }) {
         {pct == null ? '—' : `${pct > 0 ? '+' : ''}${pct}%`}
       </td>
       <td style={td}>{fmtINR(item.avgAll)}</td>
-      <td style={{ ...td, color: d.color, fontWeight: 700, width: 24 }} title={`trailing-12 vs all-time (±${DRIFT * 100}%)`}>{d.arrow}</td>
+      <td style={{ ...td, color: d.color, fontWeight: 700, width: 24 }} title={`last 12 months vs all-time (±${DRIFT * 100}%)`}>{d.arrow}</td>
     </tr>
   );
 }
@@ -62,7 +62,7 @@ export default function CategoryAverages({ data, loading, error }) {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', gap: 8 }}>
         <div style={{ fontSize: 15, fontWeight: 700 }}>What a normal month costs</div>
         <div style={{ fontSize: 12, color: MUTED }}>
-          Based on {windowAll.months} complete months{excludedPartialMonth ? ` · excl. ${monthLabel(excludedPartialMonth)}` : ''} · trailing-12 headline
+          From your last {windowAll.months} full months{excludedPartialMonth ? ` (${monthLabel(excludedPartialMonth)} not counted yet)` : ''}
         </div>
       </div>
       <div style={{ overflowX: 'auto', marginTop: 10 }}>
@@ -70,9 +70,9 @@ export default function CategoryAverages({ data, loading, error }) {
           <thead>
             <tr style={{ borderBottom: '1px solid oklch(0.92 0.004 260)' }}>
               <th style={{ ...th, textAlign: 'left' }}>Category</th>
-              <th style={th} title="Average monthly spend over the last 12 complete months">Avg/mo (12m)</th>
-              <th style={th} title="The typical month — half were higher, half lower. Ignores one-off spikes.">Median</th>
-              <th style={th} title="The 12-month average vs your budget for this category (— if it has no budget)">vs Budget</th>
+              <th style={th} title="Average monthly spend over the last 12 complete months">12-month average</th>
+              <th style={th} title="The typical month — half were higher, half lower. Ignores one-off spikes.">Typical month</th>
+              <th style={th} title="The 12-month average vs your budget for this category (— if it has no budget)">vs budget</th>
               <th style={th} title="Average over every complete month on record, not just the last 12">All-time</th>
               <th style={{ ...th, width: 24 }} title="Trend: recent 12 months vs all-time (↑ >10% higher, ↓ >10% lower, → steady)">Δ</th>
             </tr>

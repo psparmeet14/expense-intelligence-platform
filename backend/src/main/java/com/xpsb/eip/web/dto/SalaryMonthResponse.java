@@ -10,7 +10,7 @@ import java.util.List;
  * SalaryMonthService for every figure's definition; the client only formats them.
  */
 public record SalaryMonthResponse(String month, boolean current, String currency, BigDecimal salary,
-                                  BigDecimal spent, BigDecimal invested, BigDecimal left, BigDecimal leftPct,
+                                  BigDecimal spent, BigDecimal invested, BigDecimal left,
                                   BigDecimal kept, BigDecimal keptPct, BigDecimal savingsTargetPct, Integer daysLeft, Integer daysInMonth,
                                   BigDecimal committed, List<SalaryMonthService.Committed> committedItems,
                                   BigDecimal perDay, BigDecimal typicalMonth, BigDecimal projectedLeft,
@@ -18,7 +18,7 @@ public record SalaryMonthResponse(String month, boolean current, String currency
 
     public static SalaryMonthResponse of(SalaryMonthService.MonthView v) {
         return new SalaryMonthResponse(v.month().toString(), v.current(), "INR", v.salary(), v.spent(),
-                v.invested(), v.left(), v.leftPct(), v.kept(), v.keptPct(), v.savingsTargetPct(), v.daysLeft(), v.daysInMonth(),
+                v.invested(), v.left(), v.kept(), v.keptPct(), v.savingsTargetPct(), v.daysLeft(), v.daysInMonth(),
                 v.committed(), v.committedItems(), v.perDay(), v.typicalMonth(), v.projectedLeft(),
                 v.lastEntry() == null ? null : v.lastEntry().toString(), v.behindDays(), v.behind());
     }

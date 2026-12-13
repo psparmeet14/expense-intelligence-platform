@@ -32,10 +32,9 @@ export default function SpendTrend({ selectedMonth, data, loading, error }) {
     <div style={{ background: '#fff', border: '1px solid oklch(0.92 0.004 260)', borderRadius: 14, padding: '22px 24px 24px', boxShadow: '0 1px 2px oklch(0.6 0.01 260 / 0.04)' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 16, flexWrap: 'wrap' }}>
         <div>
-          <div style={{ fontSize: 12, fontWeight: 600, letterSpacing: '.1em', textTransform: 'uppercase', color: 'oklch(0.6 0.012 260)' }}>View 3</div>
-          <h2 style={{ margin: '3px 0 0', fontSize: 18, fontWeight: 700, letterSpacing: '-0.01em' }}>Spending trend</h2>
+          <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, letterSpacing: '-0.01em' }}>Spending trend</h2>
           <div style={{ fontSize: 12.5, color: MUTED, marginTop: 2 }}>
-            {points.length ? `${monthShort(points[0].month)} – ${monthShort(points[points.length - 1].month)}` : ''} · consumption vs investment
+            {points.length ? `${monthShort(points[0].month)} – ${monthShort(points[points.length - 1].month)}` : ''} · spent vs invested
           </div>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>

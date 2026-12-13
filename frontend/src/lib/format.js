@@ -29,6 +29,12 @@ export function fmtDayLong(iso) {
   return `${DAY_NAMES[new Date(y, m - 1, d).getDay()]}, ${d} ${MONTH_NAMES[m]} ${y}`;
 }
 
+/** '2026-12-05' → 'Sat, 5 Dec' — fmtDayLong without the year. */
+export function fmtDayShort(iso) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return `${DAY_NAMES[new Date(y, m - 1, d).getDay()]}, ${d} ${MONTH_NAMES[m]}`;
+}
+
 /** True when the given YYYY-MM is the current calendar month (partial data). */
 export function isCurrentMonth(ym) {
   const now = new Date();

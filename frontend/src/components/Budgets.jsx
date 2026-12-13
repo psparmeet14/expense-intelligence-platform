@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { useApi } from '../api/useApi.js';
 import { getBudgets, saveBudgets } from '../api/budgets.js';
 import { fmtINR, monthLabel } from '../lib/format.js';
 import { useIsMobile } from '../lib/useIsMobile.js';
@@ -12,15 +11,21 @@ const field = { width: '100%', padding: '8px 10px', borderRadius: 8, border: '1p
 const parse = (v) => (v === '' ? null : Number(v));
 const invalid = (v) => v !== '' && !(Number(v) > 0);
 const asInput = (budget) => (budget == null ? '' : String(Number(budget)));
+/** A typical month rounded up to the next ₹500 — a little headroom (Phase 13.1). */
+const roundUp500 = (v) => String(Math.ceil(Number(v) / 500) * 500);
+const AMBER = 'oklch(0.5 0.12 75)';
 
 /**
  * Budget settings (Phase 10). One row per category with this month's budget; a change applies
  * from the current month onward (the server keeps past months' budgets). Only changed rows are
  * sent. `onSaved` lets the app refetch every budget-driven view.
+ *
+ * Phase 13.1: each row shows the category's typical month (from the server — the median of the
+ * last 6 complete months), flags a spending budget set below it, and "Fill with my typical"
+ * drafts every spending budget from it (rounded up to ₹500) for review before Save.
  */
 export default function Budgets({ readOnly = false, onSaved }) {
   const isMobile = useIsMobile();
-  const averages = useApi('/api/summary/category-averages');
   const [data, setData] = useState(null);
   const [draft, setDraft] = useState({});
   const [busy, setBusy] = useState(false);
@@ -40,7 +45,10 @@ export default function Budgets({ readOnly = false, onSaved }) {
     return <div style={{ ...card, color: error ? 'oklch(0.5 0.15 25)' : MUTED }}>{error || 'Loading budgets…'}</div>;
   }
 
-  const avgByCategory = Object.fromEntries((averages.data?.categories ?? []).map((c) => [c.category, c.avg12]));
+  const fillable = data.items.filter((i) => i.goalType === 'cap' && Number(i.typical) > 0);
+  function fillWithTypical() {
+    setDraft({ ...draft, ...Object.fromEntries(fillable.map((i) => [i.category, roundUp500(i.typical)])) });
+  }
   const changed = data.items.filter((i) => draft[i.category] !== asInput(i.budget));
   const anyInvalid = data.items.some((i) => invalid(draft[i.category]));
 
@@ -67,13 +75,26 @@ export default function Budgets({ readOnly = false, onSaved }) {
         Changes apply from <strong>{monthLabel(data.month)}</strong> onward — earlier months keep the
         budgets they had. Leave a box empty for no budget.
       </div>
+      {!readOnly && fillable.length > 0 && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
+          <button type="button" onClick={fillWithTypical}
+                  style={{ padding: '7px 13px', borderRadius: 9, fontSize: 13, fontWeight: 600, cursor: 'pointer',
+                           border: '1px solid oklch(0.88 0.006 260)', background: '#fff', color: 'oklch(0.35 0.015 260)' }}>
+            Fill with my typical
+          </button>
+          <span style={{ fontSize: 12.5, color: MUTED }}>
+            Sets each spending budget to your typical month, rounded up to the next ₹500. Review, then save.
+          </span>
+        </div>
+      )}
 
       <div style={{ display: 'flex', flexDirection: 'column' }}>
         {data.items.map((item) => {
           const value = draft[item.category];
           const isChanged = value !== asInput(item.budget);
           const bad = invalid(value);
-          const avg = avgByCategory[item.category];
+          const typical = item.typical == null ? null : Number(item.typical);
+          const belowTypical = item.goalType === 'cap' && !bad && value !== '' && typical > 0 && Number(value) < typical;
           return (
             <div key={item.category}
                  style={{ display: 'grid', alignItems: 'center', gap: isMobile ? 6 : 16, padding: '10px 0',
@@ -97,8 +118,9 @@ export default function Budgets({ readOnly = false, onSaved }) {
               <div style={{ fontSize: 12.5, color: bad ? 'oklch(0.5 0.15 25)' : MUTED }}>
                 {bad ? 'Must be more than ₹0 — or leave empty for no budget.' : (
                   <>
-                    {avg != null && <>avg {fmtINR(avg)}/mo (last 12 months)</>}
-                    {avg != null && item.since && ' · '}
+                    {typical != null && <>Typical month {fmtINR(typical)}</>}
+                    {belowTypical && <span style={{ color: AMBER, fontWeight: 600 }}> · below your typical month</span>}
+                    {typical != null && item.since && ' · '}
                     {item.since && <>since {monthLabel(item.since)}</>}
                     {item.goalType === 'target' && <> · invest at least this much</>}
                   </>
