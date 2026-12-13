@@ -29,6 +29,8 @@ function api(auth = OWNER) {
     '/api/ledger': { page: 0, size: 50, hasMore: false, count: 0, totalSpent: 0, totalInvested: 0, lines: [] },
     '/api/salary': { month: MONTH, currency: 'INR', salary: 100000, since: '2025-03' },
     '/api/budgets': { month: MONTH, currency: 'INR', items: [] },
+    '/api/plan': { month: MONTH, currency: 'INR', salary: 100000, commitmentsSet: false, commitments: 0, setAsides: 0 },
+    '/api/set-asides': { month: MONTH, currency: 'INR', items: [], monthlyTotal: 0, suggestion: null },
     '/api/profile': { birthYear: 1994, savingsTargetPct: 20, liquidSavings: null, version: 0 },
     '/api/summary/budget-vs-actual': { month: MONTH, currency: 'INR', partialMonth: true, daysElapsed: 13,
       daysInMonth: 31, behind: false, items: [] },

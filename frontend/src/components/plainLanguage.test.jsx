@@ -134,8 +134,15 @@ describe('plain language on every tab (13.2)', () => {
     '/api/ledger': { page: 0, size: 50, hasMore: false, count: 0, totalSpent: 0, totalInvested: 0, lines: [] },
     '/api/months': ['2026-05', CUR],
     '/api/salary': { month: CUR, currency: 'INR', salary: 100000, since: '2025-03' },
-    '/api/budgets': { month: CUR, currency: 'INR', items: [
-      { category: 'Eat Out/Order', goalType: 'cap', budget: 9500, since: '2025-03', typical: 6240, suggested: 6500 }] },
+    '/api/budgets': { month: CUR, currency: 'INR', commitmentsSet: true, items: [
+      { category: 'Eat Out/Order', goalType: 'cap', budget: 9500, since: '2025-03', typical: 6240, suggested: 6500, commitment: false },
+      { category: 'Bills', goalType: 'cap', budget: 2500, since: '2025-03', typical: 2100, suggested: 2500, commitment: true }] },
+    '/api/plan': { month: CUR, currency: 'INR', salary: 100000, commitmentsSet: true, commitments: 52000, setAsides: 7000,
+                   flexible: 41000, flexiblePerDay: 1322.58, keeps: 27000, keepsPct: 27, savingsTargetPct: 20,
+                   everydayBudgets: 44000, everydayOver: 3000 },
+    '/api/set-asides': { month: CUR, currency: 'INR', monthlyTotal: 7000, suggestion: { monthly: 6500, months: 12 }, items: [
+      { id: 3, name: 'Phone', monthlyAmount: 4000, target: 60000, since: '2026-04', closedFrom: null, saved: 36000, paid: 0, balance: 36000 },
+      { id: 4, name: 'Trip', monthlyAmount: 3000, target: null, since: '2026-01', closedFrom: '2026-11', saved: 29000, paid: 25000, balance: 4000 }] },
     '/api/profile': { birthYear: 1994, savingsTargetPct: 20, liquidSavings: null, version: 0 },
   });
 
@@ -158,7 +165,10 @@ describe('plain language on every tab (13.2)', () => {
     global.fetch = api();
     const { container } = render(<PrivacyProvider><Plan /></PrivacyProvider>);
     await screen.findByText('Your profile');
-    await screen.findByText(/Typical month/);
+    await screen.findAllByText(/Typical month/);
+    await screen.findByRole('status');                // this month's plan, its everyday warning included
+    await screen.findByText(/Your big months added/);   // set-asides
+    await screen.findByText(/Closed from/);
     expect(onScreen(container)).not.toMatch(RETIRED);
   });
 
