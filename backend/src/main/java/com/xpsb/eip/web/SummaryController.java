@@ -44,7 +44,9 @@ public class SummaryController {
                         i.projectedActual(), i.projectedPctUsed(), i.projectedStatus()))
                 .toList();
         return new BudgetVsActualResponse(month.toString(), CURRENCY,
-                meta.partialMonth(), meta.daysElapsed(), meta.daysInMonth(), items);
+                meta.partialMonth(), meta.daysElapsed(), meta.daysInMonth(),
+                meta.lastEntry() == null ? null : meta.lastEntry().toString(), meta.behindDays(), meta.behind(),
+                items);
     }
 
     @GetMapping("/summary/by-category")

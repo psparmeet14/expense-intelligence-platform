@@ -1,6 +1,7 @@
 package com.xpsb.eip.service.model;
 
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 
 /**
  * How current the recorded data is (Phase 13.1). {@code lastEntry} is the latest entry dated
@@ -14,6 +15,11 @@ public record Freshness(LocalDate lastEntry, Integer behindDays, boolean behind,
     public static final int BEHIND_AFTER_DAYS = 2;
 
     public static Freshness of(LocalDate today, LocalDate lastEntry) {
-        return new Freshness(lastEntry, null, false, today);   // 13.1 scaffold — not implemented yet
+        if (lastEntry == null) {
+            return new Freshness(null, null, false, today);
+        }
+        int days = (int) ChronoUnit.DAYS.between(lastEntry, today);
+        boolean behind = days >= BEHIND_AFTER_DAYS;
+        return new Freshness(lastEntry, days, behind, behind ? lastEntry : today);
     }
 }

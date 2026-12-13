@@ -3,6 +3,7 @@ package com.xpsb.eip.salary;
 import com.xpsb.eip.repository.TransactionRepository;
 import com.xpsb.eip.repository.UserProfileRepository;
 import com.xpsb.eip.repository.projection.CategoryMonthTotal;
+import com.xpsb.eip.service.model.Freshness;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -74,6 +75,9 @@ public class SalaryMonthService {
      * {@code salary}, {@code left} and {@code leftPct} are null when no salary is set; the
      * current-month fields ({@code daysLeft} onward) are null for any other month, and
      * {@code typicalMonth}/{@code projectedLeft} also when there is no history to go on.
+     * {@code lastEntry}/{@code behindDays}/{@code behind} (Phase 13.1 freshness) are set for
+     * the current month only; when behind, the days left and everything from them are
+     * counted from the last entry.
      */
     public record MonthView(YearMonth month, boolean current, BigDecimal salary, BigDecimal spent,
                             BigDecimal invested, BigDecimal left, BigDecimal leftPct,
@@ -103,7 +107,9 @@ public class SalaryMonthService {
         }
 
         int daysInMonth = month.lengthOfMonth();
-        int daysLeft = daysInMonth - LocalDate.now(clock).getDayOfMonth() + 1;
+        LocalDate today = LocalDate.now(clock);
+        Freshness fresh = Freshness.of(today, transactions.lastEntryOnOrBefore(today));
+        int daysLeft = daysLeft(month, today, fresh);
 
         List<Committed> committedItems = committed(month, spentBy, invested);
         BigDecimal committed = sum(committedItems.stream().map(Committed::amount).toList());
@@ -115,7 +121,23 @@ public class SalaryMonthService {
                         .divide(BigDecimal.valueOf(daysInMonth), 2, RoundingMode.HALF_UP));
 
         return new MonthView(month, true, pay, spent, invested, left, leftPct, target, daysLeft, daysInMonth,
-                committed, committedItems, perDay, typical, projected, null, null, false);
+                committed, committedItems, perDay, typical, projected,
+                fresh.lastEntry(), fresh.behindDays(), fresh.behind());
+    }
+
+    /**
+     * Days still to spend, today included. When the data is behind (Phase 13.1) the days after
+     * the last entry are still unaccounted for, so they count as left — the card labels the
+     * figures "as of" that entry; a last entry before this month leaves the whole month.
+     */
+    private static int daysLeft(YearMonth month, LocalDate today, Freshness fresh) {
+        int daysInMonth = month.lengthOfMonth();
+        if (!fresh.behind()) {
+            return daysInMonth - today.getDayOfMonth() + 1;
+        }
+        return YearMonth.from(fresh.lastEntry()).equals(month)
+                ? daysInMonth - fresh.lastEntry().getDayOfMonth()
+                : daysInMonth;
     }
 
     /** Last month's lumps not yet recorded this month (a partly-paid lump holds back the rest). */

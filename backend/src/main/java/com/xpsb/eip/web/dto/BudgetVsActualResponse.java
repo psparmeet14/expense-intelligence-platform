@@ -14,6 +14,10 @@ import java.util.List;
  * projection. For a complete month {@code partialMonth=false} and the projection
  * equals the actual. {@code actual}/{@code status}/{@code delta}/{@code pctUsed}
  * are always actual-to-date; the UI shows both.
+ *
+ * Phase 13.1 freshness (current month only, else null/false): {@code lastEntry} is the latest
+ * entry dated today or earlier (YYYY-MM-DD); when {@code behind} (2+ days ago) the to-date
+ * figures and {@code daysElapsed} are measured to that entry, not today.
  */
 public record BudgetVsActualResponse(
         String month,
@@ -21,6 +25,9 @@ public record BudgetVsActualResponse(
         boolean partialMonth,
         int daysElapsed,
         int daysInMonth,
+        String lastEntry,
+        Integer behindDays,
+        boolean behind,
         List<Item> items) {
 
     public record Item(

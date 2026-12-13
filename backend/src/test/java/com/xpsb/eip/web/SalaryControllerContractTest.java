@@ -94,7 +94,10 @@ class SalaryControllerContractTest {
                 .andExpect(jsonPath("$.daysLeft").value(26))
                 .andExpect(jsonPath("$.committedItems[0].category").value("Rent"))
                 .andExpect(jsonPath("$.perDay").value(903.85))
-                .andExpect(jsonPath("$.projectedLeft").value(7564.52));
+                .andExpect(jsonPath("$.projectedLeft").value(7564.52))
+                .andExpect(jsonPath("$.lastEntry").value("2026-12-03"))
+                .andExpect(jsonPath("$.behindDays").value(3))
+                .andExpect(jsonPath("$.behind").value(true));
     }
 
     @Test

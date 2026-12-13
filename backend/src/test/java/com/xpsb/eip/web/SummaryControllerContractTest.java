@@ -18,6 +18,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
 
@@ -114,6 +115,8 @@ class SummaryControllerContractTest {
                 .andExpect(jsonPath("$.partialMonth").value(false))       // complete month
                 .andExpect(jsonPath("$.daysElapsed").value(31))
                 .andExpect(jsonPath("$.daysInMonth").value(31))
+                .andExpect(jsonPath("$.lastEntry").doesNotExist())        // freshness: current month only
+                .andExpect(jsonPath("$.behind").value(false))
                 .andExpect(jsonPath("$.items[0].category").value("Groceries"))
                 .andExpect(jsonPath("$.items[0].budget").isNumber())
                 .andExpect(jsonPath("$.items[0].budget").value(5000.00))
@@ -149,6 +152,20 @@ class SummaryControllerContractTest {
                 .andExpect(jsonPath("$.items[0].projectedActual").value(9300.00))
                 .andExpect(jsonPath("$.items[0].projectedPctUsed").value(116.3))
                 .andExpect(jsonPath("$.items[0].projectedStatus").value("OVER"));  // on pace to breach
+    }
+
+    @Test
+    void budgetVsActual_behind_carriesTheLastEntry() throws Exception {
+        when(summaryService.projectionMeta(YearMonth.of(2026, 7))).thenReturn(new ProjectionMeta(true, 5, 31,
+                LocalDate.of(2026, 7, 5), LocalDate.of(2026, 7, 5), 8, true));
+        when(summaryService.budgetVsActual(YearMonth.of(2026, 7))).thenReturn(List.of());
+
+        mvc.perform(get("/api/summary/budget-vs-actual").param("month", "2026-07"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.daysElapsed").value(5))
+                .andExpect(jsonPath("$.lastEntry").value("2026-07-05"))
+                .andExpect(jsonPath("$.behindDays").value(8))
+                .andExpect(jsonPath("$.behind").value(true));
     }
 
     @Test
