@@ -26,7 +26,7 @@ class TypicalSpendTest {
                 row("2026-06", "Eat Out/Order", 6000), row("2026-07", "Eat Out/Order", 6400),
                 row("2026-08", "Eat Out/Order", 5800), row("2026-09", "Eat Out/Order", 9000),
                 row("2026-10", "Eat Out/Order", 6200), row("2026-11", "Eat Out/Order", 6300),
-                row("2026-09", "Shopping & Salon", 40000)));   // one big month, five empty ones
+                row("2026-09", "Shopping & Salon", 45000)));   // one big month, five empty ones
 
         Map<String, BigDecimal> m = TypicalSpend.medians(txns, "expense", DEC);
 

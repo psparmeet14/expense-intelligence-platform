@@ -42,10 +42,10 @@ describe('SalaryCard', () => {
   });
 
   it('behind: the figures are labelled as of the last entry, spread over the days after it', async () => {
-    mockMonth({ ...CURRENT, behind: true, lastEntry: '2026-12-03', behindDays: 3, daysLeft: 28, perDay: 1267.86 });
+    mockMonth({ ...CURRENT, behind: true, lastEntry: '2026-12-06', behindDays: 3, daysLeft: 25, perDay: 1420 });
     renderCard();
 
-    expect(await screen.findByText(/As of 3 Dec: ₹35,500 to spend over 28 days → about ₹1,268 a day/)).toBeTruthy();
+    expect(await screen.findByText(/As of 6 Dec: ₹35,500 to spend over 25 days → about ₹1,420 a day/)).toBeTruthy();
   });
 
   const PAST = { ...CURRENT, month: '2026-11', current: false, daysLeft: null, perDay: null, projectedLeft: null };
