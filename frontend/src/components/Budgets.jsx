@@ -22,7 +22,7 @@ const AMBER = 'oklch(0.5 0.12 75)';
  *
  * Phase 13.1: each row shows the category's typical month (from the server — the median of the
  * last 6 complete months), flags a spending budget set below it, and "Fill with my typical"
- * drafts every spending budget from it (rounded up to ₹500) for review before Save.
+ * redrafts each existing spending budget from it (rounded up to ₹500) for review before Save.
  */
 export default function Budgets({ readOnly = false, onSaved }) {
   const isMobile = useIsMobile();
@@ -45,7 +45,8 @@ export default function Budgets({ readOnly = false, onSaved }) {
     return <div style={{ ...card, color: error ? 'oklch(0.5 0.15 25)' : MUTED }}>{error || 'Loading budgets…'}</div>;
   }
 
-  const fillable = data.items.filter((i) => i.goalType === 'cap' && Number(i.typical) > 0);
+  // Only budgets you already have: an empty box is a choice (Rent and Home usually have none).
+  const fillable = data.items.filter((i) => i.goalType === 'cap' && i.budget != null && Number(i.typical) > 0);
   function fillWithTypical() {
     setDraft({ ...draft, ...Object.fromEntries(fillable.map((i) => [i.category, roundUp500(i.typical)])) });
   }
@@ -83,7 +84,7 @@ export default function Budgets({ readOnly = false, onSaved }) {
             Fill with my typical
           </button>
           <span style={{ fontSize: 12.5, color: MUTED }}>
-            Sets each spending budget to your typical month, rounded up to the next ₹500. Review, then save.
+            Sets each spending budget you have to your typical month, rounded up to the next ₹500. Review, then save.
           </span>
         </div>
       )}

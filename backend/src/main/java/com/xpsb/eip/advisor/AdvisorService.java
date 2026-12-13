@@ -314,7 +314,7 @@ public class AdvisorService {
                         it.category() + (meta.partialMonth() ? " is heading over" : " is over") + " its ₹"
                                 + plain(it.budget()) + " budget (₹"
                                 + plain(it.actual()) + " so far" + (meta.partialMonth()
-                                ? ", on pace for ₹" + plain(it.projectedActual()) : "") + ")",
+                                ? ", on pace for ₹" + plain(it.projectedActual().setScale(0, RoundingMode.HALF_UP)) : "") + ")",
                         Map.of("category", it.category(), "budget", it.budget(),
                                 "actual", it.actual(), "projected", it.projectedActual())));
             } else {

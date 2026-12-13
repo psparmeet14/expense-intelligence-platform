@@ -10,6 +10,7 @@ const SETTINGS = {
     { category: 'Investment', goalType: 'target', budget: 25000.0, since: '2025-03', typical: 15000.0 },
     { category: 'Bills', goalType: 'cap', budget: 5000.0, since: '2025-03', typical: 430.0 },
     { category: 'Utilities', goalType: 'cap', budget: null, since: null, typical: null },
+    { category: 'Rent', goalType: 'cap', budget: null, since: null, typical: 12000.0 },
   ],
 };
 
@@ -47,7 +48,7 @@ describe('Budgets', () => {
     expect(screen.getByText(/Typical month ₹6,240/)).toBeTruthy();
   });
 
-  it('Fill with my typical drafts each spending budget, rounded up to ₹500 — the target and no-history rows stay', async () => {
+  it('Fill with my typical redrafts each existing spending budget, rounded up to ₹500 — target and empty boxes stay', async () => {
     global.fetch = mockFetch();
     render(<Budgets />);
     await screen.findByLabelText(/Eat Out\/Order/);
@@ -58,6 +59,7 @@ describe('Budgets', () => {
     expect(screen.getByLabelText(/Bills/).value).toBe('500');
     expect(screen.getByLabelText(/Investment/).value).toBe('25000');   // a target, not a cap
     expect(screen.getByLabelText(/Utilities/).value).toBe('');         // no history
+    expect(screen.getByLabelText(/Rent/).value).toBe('');              // no budget by choice — not created
     expect(screen.getByRole('button', { name: /^save/i }).textContent).toBe('Save 2 changes');
     expect(putCall()).toBeUndefined();                                   // nothing saved yet
 
