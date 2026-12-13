@@ -101,8 +101,11 @@ public class SalaryMonthService {
         }
         BigDecimal left = pay.subtract(spent).subtract(invested).setScale(2, RoundingMode.HALF_UP);
         BigDecimal leftPct = left.multiply(HUNDRED).divide(pay, 1, RoundingMode.HALF_UP);
+        // Kept (Phase 13.1): what didn't go on spending — invested + left. The one savings measure.
+        BigDecimal kept = pay.subtract(spent).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal keptPct = kept.multiply(HUNDRED).divide(pay, 1, RoundingMode.HALF_UP);
         if (!current) {
-            return new MonthView(month, false, pay, spent, invested, left, leftPct, null, null, target,
+            return new MonthView(month, false, pay, spent, invested, left, leftPct, kept, keptPct, target,
                     null, null, null, null, null, null, null, null, null, false);
         }
 
@@ -120,7 +123,7 @@ public class SalaryMonthService {
                 .subtract(typical.multiply(BigDecimal.valueOf(daysLeft))
                         .divide(BigDecimal.valueOf(daysInMonth), 2, RoundingMode.HALF_UP));
 
-        return new MonthView(month, true, pay, spent, invested, left, leftPct, null, null, target, daysLeft, daysInMonth,
+        return new MonthView(month, true, pay, spent, invested, left, leftPct, kept, keptPct, target, daysLeft, daysInMonth,
                 committed, committedItems, perDay, typical, projected,
                 fresh.lastEntry(), fresh.behindDays(), fresh.behind());
     }

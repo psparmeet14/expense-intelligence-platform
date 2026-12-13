@@ -11,14 +11,14 @@ import java.util.List;
  */
 public record SalaryMonthResponse(String month, boolean current, String currency, BigDecimal salary,
                                   BigDecimal spent, BigDecimal invested, BigDecimal left, BigDecimal leftPct,
-                                  BigDecimal savingsTargetPct, Integer daysLeft, Integer daysInMonth,
+                                  BigDecimal kept, BigDecimal keptPct, BigDecimal savingsTargetPct, Integer daysLeft, Integer daysInMonth,
                                   BigDecimal committed, List<SalaryMonthService.Committed> committedItems,
                                   BigDecimal perDay, BigDecimal typicalMonth, BigDecimal projectedLeft,
                                   String lastEntry, Integer behindDays, boolean behind) {
 
     public static SalaryMonthResponse of(SalaryMonthService.MonthView v) {
         return new SalaryMonthResponse(v.month().toString(), v.current(), "INR", v.salary(), v.spent(),
-                v.invested(), v.left(), v.leftPct(), v.savingsTargetPct(), v.daysLeft(), v.daysInMonth(),
+                v.invested(), v.left(), v.leftPct(), v.kept(), v.keptPct(), v.savingsTargetPct(), v.daysLeft(), v.daysInMonth(),
                 v.committed(), v.committedItems(), v.perDay(), v.typicalMonth(), v.projectedLeft(),
                 v.lastEntry() == null ? null : v.lastEntry().toString(), v.behindDays(), v.behind());
     }

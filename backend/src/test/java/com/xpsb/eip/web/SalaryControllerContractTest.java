@@ -91,6 +91,8 @@ class SalaryControllerContractTest {
                 .andExpect(jsonPath("$.month").value("2026-12"))
                 .andExpect(jsonPath("$.current").value(true))
                 .andExpect(jsonPath("$.left").value(35500.00))
+                .andExpect(jsonPath("$.kept").value(55500.00))
+                .andExpect(jsonPath("$.keptPct").value(55.5))
                 .andExpect(jsonPath("$.daysLeft").value(26))
                 .andExpect(jsonPath("$.committedItems[0].category").value("Rent"))
                 .andExpect(jsonPath("$.perDay").value(903.85))

@@ -173,15 +173,21 @@ public class AdvisorService {
 
         BigDecimal income = resolvedMonthlyIncome();
         if (income == null) {
-            return new SavingsHealth(false, null, null, null, targetPct, age, bracket, benchmark,
+            return new SavingsHealth(false, null, null, null, null, targetPct, age, bracket, benchmark,
                     essentialAvg, null,
                     "Add your monthly income in the profile to see your savings rate. " + DISCLAIMER);
         }
 
         BigDecimal avgExpense = avgMonthlyExpense();
-        BigDecimal savings = income.subtract(avgExpense);
-        BigDecimal ratePct = income.signum() == 0 ? BigDecimal.ZERO
-                : savings.multiply(HUNDRED).divide(income, 1, RoundingMode.HALF_UP);
+        List<YearMonth> window = trailingCompleteMonths(props.getSavingsWindowMonths());
+        BigDecimal ratePct = keptRatePct(window);
+        if (ratePct == null) {
+            // No complete month has a salary on record (income-row fallback, or no history yet):
+            // today's income against the average month.
+            BigDecimal savings = income.subtract(avgExpense);
+            ratePct = income.signum() == 0 ? BigDecimal.ZERO
+                    : savings.multiply(HUNDRED).divide(income, 1, RoundingMode.HALF_UP);
+        }
         BigDecimal emergencyMonths = (p.getLiquidSavings() != null && essentialAvg.signum() > 0)
                 ? p.getLiquidSavings().divide(essentialAvg, 1, RoundingMode.HALF_UP) : null;
 
@@ -189,8 +195,34 @@ public class AdvisorService {
                 + " is saving around " + benchmark.stripTrailingZeros().toPlainString() + "% of income. ")
                 + "Investments count toward this rate. " + DISCLAIMER;
 
-        return new SavingsHealth(true, scale2(income), avgExpense, ratePct, targetPct, age, bracket, benchmark,
+        return new SavingsHealth(true, scale2(income), avgExpense, ratePct, window.size(), targetPct, age, bracket, benchmark,
                 essentialAvg, emergencyMonths, note);
+    }
+
+    /**
+     * Share of salary kept over the given complete months: Σ(salary − spent) ÷ Σ salary, each
+     * month with its own salary (a raise doesn't rewrite earlier months). Investments count as
+     * kept. Months without a salary are skipped; null when none has one.
+     */
+    private BigDecimal keptRatePct(List<YearMonth> months) {
+        if (months.isEmpty()) {
+            return null;
+        }
+        Map<String, BigDecimal> spentByMonth = new LinkedHashMap<>();
+        for (CategoryMonthTotal r : txns.categoryMonthTotals("expense",
+                fmt(months.get(0)), fmt(months.get(months.size() - 1)))) {
+            spentByMonth.merge(r.getYm(), r.getTotal(), BigDecimal::add);
+        }
+        BigDecimal kept = BigDecimal.ZERO;
+        BigDecimal paid = BigDecimal.ZERO;
+        for (YearMonth m : months) {
+            BigDecimal pay = salary.salaryFor(m);
+            if (pay != null) {
+                paid = paid.add(pay);
+                kept = kept.add(pay.subtract(spentByMonth.getOrDefault(fmt(m), BigDecimal.ZERO)));
+            }
+        }
+        return paid.signum() == 0 ? null : kept.multiply(HUNDRED).divide(paid, 1, RoundingMode.HALF_UP);
     }
 
     // ----------------------------------------------------------------- budget health
@@ -306,8 +338,10 @@ public class AdvisorService {
         SavingsHealth sh = savingsHealth();
         if (sh.profileComplete() && sh.actualSavingsRatePct().compareTo(sh.targetSavingsRatePct()) < 0) {
             out.add(new Insight("SAVINGS_GAP", "warn",
-                    "You're saving " + plain(sh.actualSavingsRatePct()) + "% vs your "
-                            + plain(sh.targetSavingsRatePct()) + "% goal",
+                    "Over the last " + sh.windowMonths() + (sh.windowMonths() == 1 ? " month" : " months")
+                            + " you kept " + plain(sh.actualSavingsRatePct().setScale(0, RoundingMode.HALF_UP))
+                            + "% of your salary (investments included); your target is "
+                            + plain(sh.targetSavingsRatePct()) + "%.",
                     Map.of("actualPct", sh.actualSavingsRatePct(), "targetPct", sh.targetSavingsRatePct())));
         }
         return out;
