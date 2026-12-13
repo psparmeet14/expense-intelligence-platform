@@ -14,12 +14,13 @@ import java.util.List;
  */
 public record BudgetSettingsResponse(String month, String currency, List<Item> items) {
 
-    public record Item(String category, GoalType goalType, BigDecimal budget, String since) {}
+    /** {@code typical}: the category's typical month (median of the last 6 complete months), null without history. */
+    public record Item(String category, GoalType goalType, BigDecimal budget, String since, BigDecimal typical) {}
 
     public static BudgetSettingsResponse of(BudgetService.Settings settings) {
         return new BudgetSettingsResponse(settings.month().toString(), "INR", settings.items().stream()
                 .map(s -> new Item(s.category(), s.goalType(), s.budget(),
-                        s.since() == null ? null : YearMonth.from(s.since()).toString()))
+                        s.since() == null ? null : YearMonth.from(s.since()).toString(), s.typical()))
                 .toList());
     }
 }

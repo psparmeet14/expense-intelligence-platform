@@ -236,16 +236,6 @@ class SalaryMonthServiceTest {
         assertThat(v.lastEntry()).isNull();
     }
 
-    @Test
-    void median_ofEvenAndOddCounts() {
-        assertThat(SalaryMonthService.median(List.of(bd(1), bd(2), bd(10)))).isEqualByComparingTo("2");
-        assertThat(SalaryMonthService.median(List.of(bd(1), bd(2), bd(4), bd(10)))).isEqualByComparingTo("3");
-    }
-
-    private static BigDecimal bd(long v) {
-        return BigDecimal.valueOf(v);
-    }
-
     /** Plain data, not a mock: rows are built inside other stubbings, where a nested mock would break Mockito. */
     private record Row(String getYm, String getCategory, BigDecimal getTotal) implements CategoryMonthTotal {}
 

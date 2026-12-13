@@ -3,6 +3,7 @@ package com.xpsb.eip.salary;
 import com.xpsb.eip.repository.TransactionRepository;
 import com.xpsb.eip.repository.UserProfileRepository;
 import com.xpsb.eip.repository.projection.CategoryMonthTotal;
+import com.xpsb.eip.service.TypicalSpend;
 import com.xpsb.eip.service.model.Freshness;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -15,10 +16,8 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * The Overview's salary card (Phase 12): how much of a month's salary is left, and — for the
@@ -32,10 +31,12 @@ import java.util.Set;
  *       last month's amount isn't recorded yet this month is held back, so "left" isn't
  *       inflated before rent is paid.</li>
  *   <li>{@code typicalMonth}: a usual month outside those lumps — the SUM OF PER-CATEGORY
- *       MEDIANS over the last {@value #TYPICAL_WINDOW} complete months with data (a month
+ *       MEDIANS over the last {@value TypicalSpend#WINDOW} complete months with data (a month
  *       without spend in a category counts 0). Medians shrug off one-offs: one big purchase
  *       doesn't make every month look expensive.</li>
  *   <li>{@code projectedLeft = left − committed − typicalMonth × daysLeft / daysInMonth}.</li>
+ *   <li>{@code kept = salary − spent} (invested + left) and {@code keptPct} — the one savings
+ *       measure (Phase 13.1); the Advisor's rate is the same thing over several months.</li>
  * </ul>
  */
 @Service
@@ -45,7 +46,6 @@ public class SalaryMonthService {
     /** Expense categories paid as one monthly lump (Investment is the investment-flow lump). */
     static final List<String> MONTHLY_LUMPS = List.of("Home", "Rent");
     static final String INVESTMENT = "Investment";
-    static final int TYPICAL_WINDOW = 6;
 
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
     private static final BigDecimal ZERO = BigDecimal.ZERO.setScale(2);
@@ -162,38 +162,19 @@ public class SalaryMonthService {
         return out;
     }
 
-    /** Sum of per-category medians over the last complete months that have data; null if none. */
+    /** Sum of the per-category typical months ({@link TypicalSpend}) outside Rent/Home; null without history. */
     private BigDecimal typicalMonth(YearMonth month) {
-        YearMonth from = month.minusMonths(TYPICAL_WINDOW);
-        YearMonth to = month.minusMonths(1);
-        Set<String> dataMonths = new HashSet<>();
-        for (String m : transactions.months()) {
-            YearMonth ym = YearMonth.parse(m);
-            if (!ym.isBefore(from) && !ym.isAfter(to)) {
-                dataMonths.add(m);
-            }
-        }
-        if (dataMonths.isEmpty()) {
+        Map<String, BigDecimal> medians = TypicalSpend.medians(transactions, "expense", month);
+        if (medians == null) {
             return null;
         }
-        Map<String, Map<String, BigDecimal>> byCategory = new HashMap<>();
-        for (CategoryMonthTotal row : transactions.categoryMonthTotals("expense", from.toString(), to.toString())) {
-            if (!MONTHLY_LUMPS.contains(row.getCategory())) {
-                byCategory.computeIfAbsent(row.getCategory(), c -> new HashMap<>()).put(row.getYm(), row.getTotal());
+        BigDecimal typical = ZERO;
+        for (Map.Entry<String, BigDecimal> e : medians.entrySet()) {
+            if (!MONTHLY_LUMPS.contains(e.getKey())) {
+                typical = typical.add(e.getValue());
             }
         }
-        BigDecimal typical = ZERO;
-        for (Map<String, BigDecimal> perMonth : byCategory.values()) {
-            List<BigDecimal> values = dataMonths.stream().map(m -> perMonth.getOrDefault(m, BigDecimal.ZERO)).sorted().toList();
-            typical = typical.add(median(values));
-        }
         return typical.setScale(2, RoundingMode.HALF_UP);
-    }
-
-    static BigDecimal median(List<BigDecimal> sorted) {
-        int n = sorted.size();
-        return n % 2 == 1 ? sorted.get(n / 2)
-                : sorted.get(n / 2 - 1).add(sorted.get(n / 2)).divide(BigDecimal.valueOf(2), 2, RoundingMode.HALF_UP);
     }
 
     private Map<String, BigDecimal> totals(String txnType, YearMonth from, YearMonth to) {

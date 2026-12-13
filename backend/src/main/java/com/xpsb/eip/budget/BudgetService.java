@@ -4,7 +4,9 @@ import com.xpsb.eip.categorization.Categories;
 import com.xpsb.eip.domain.CategoryBudget;
 import com.xpsb.eip.domain.GoalType;
 import com.xpsb.eip.repository.CategoryBudgetRepository;
+import com.xpsb.eip.repository.TransactionRepository;
 import com.xpsb.eip.service.BadRequestException;
+import com.xpsb.eip.service.TypicalSpend;
 import com.xpsb.eip.service.UnprocessableException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -37,21 +39,27 @@ public class BudgetService {
     private static final BigDecimal MAX_BUDGET = new BigDecimal("9999999999.99");
 
     private final CategoryBudgetRepository budgets;
+    private final TransactionRepository transactions;
     private final Clock clock;
 
     @Autowired
-    public BudgetService(CategoryBudgetRepository budgets) {
-        this(budgets, Clock.systemDefaultZone());
+    public BudgetService(CategoryBudgetRepository budgets, TransactionRepository transactions) {
+        this(budgets, transactions, Clock.systemDefaultZone());
     }
 
     /** Clock-injecting constructor for deterministic tests. */
-    public BudgetService(CategoryBudgetRepository budgets, Clock clock) {
+    public BudgetService(CategoryBudgetRepository budgets, TransactionRepository transactions, Clock clock) {
         this.budgets = budgets;
+        this.transactions = transactions;
         this.clock = clock;
     }
 
-    /** One row per category, in taxonomy order; {@code budget}/{@code since} null = no budget. */
-    public record Setting(String category, GoalType goalType, BigDecimal budget, LocalDate since) {}
+    /**
+     * One row per category, in taxonomy order; {@code budget}/{@code since} null = no budget.
+     * {@code typical} (Phase 13.1) is the category's typical month ({@link TypicalSpend}) —
+     * Investment from the investment flow — null without history or spend in the window.
+     */
+    public record Setting(String category, GoalType goalType, BigDecimal budget, LocalDate since, BigDecimal typical) {}
 
     public record Settings(YearMonth month, List<Setting> items) {}
 
@@ -62,11 +70,15 @@ public class BudgetService {
     public Settings current() {
         YearMonth month = YearMonth.now(clock);
         Map<String, CategoryBudget> active = activeOn(month.atDay(1));
+        Map<String, BigDecimal> spendTypical = orEmpty(TypicalSpend.medians(transactions, "expense", month));
+        Map<String, BigDecimal> investTypical = orEmpty(TypicalSpend.medians(transactions, "investment", month));
         List<Setting> items = Categories.ALL.stream()
                 .map(category -> {
                     CategoryBudget b = active.get(category);
-                    return new Setting(category, GoalType.forCategory(category),
-                            b == null ? null : b.getMonthlyBudget(), b == null ? null : b.getEffectiveFrom());
+                    GoalType goalType = GoalType.forCategory(category);
+                    BigDecimal typical = (goalType == GoalType.TARGET ? investTypical : spendTypical).get(category);
+                    return new Setting(category, goalType,
+                            b == null ? null : b.getMonthlyBudget(), b == null ? null : b.getEffectiveFrom(), typical);
                 })
                 .toList();
         return new Settings(month, items);
@@ -109,6 +121,10 @@ public class BudgetService {
         if (amount != null) {
             budgets.save(new CategoryBudget(category, from, amount));
         }
+    }
+
+    private static Map<String, BigDecimal> orEmpty(Map<String, BigDecimal> m) {
+        return m == null ? Map.of() : m;
     }
 
     private static void validate(List<Change> changes) {

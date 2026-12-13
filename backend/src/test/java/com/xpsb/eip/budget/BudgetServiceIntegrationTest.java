@@ -13,6 +13,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.test.context.TestPropertySource;
@@ -21,6 +22,7 @@ import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import javax.sql.DataSource;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -64,13 +66,15 @@ class BudgetServiceIntegrationTest {
     private CategoryBudgetRepository budgetRepo;
     @Autowired
     private TransactionRepository transactions;
+    @Autowired
+    private DataSource dataSource;
 
     private BudgetService service;
     private SummaryService summary;
 
     @BeforeEach
     void setUp() {
-        service = new BudgetService(budgetRepo, DEC_15);
+        service = new BudgetService(budgetRepo, transactions, DEC_15);
         summary = new SummaryService(transactions, budgetRepo, DEC_15);
     }
 
@@ -87,6 +91,32 @@ class BudgetServiceIntegrationTest {
         assertThat(item(s, "Investment").goalType()).isEqualTo(GoalType.TARGET);
         assertThat(item(s, "Utilities").budget()).isNull();
         assertThat(item(s, "Utilities").since()).isNull();
+    }
+
+    @Test
+    void current_carriesEachCategorysTypicalMonth() {
+        // Invented history, Jun–Nov: Eat Out every month; Investment from September only.
+        JdbcTemplate sql = new JdbcTemplate(dataSource);
+        long[] eatOut = {6000, 6400, 5800, 9000, 6200, 6300};
+        for (int i = 0; i < 6; i++) {
+            String day = YearMonth.of(2026, 6 + i).atDay(10).toString();
+            insert(sql, day, eatOut[i], "Eat Out/Order", "expense", "test:eat" + i);
+            if (i >= 3) {
+                insert(sql, day, 15000, "Investment", "investment", "test:inv" + i);
+            }
+        }
+        insert(sql, "2026-12-02", 50000, "Eat Out/Order", "expense", "test:dec");   // current month: not history
+
+        BudgetService.Settings s = service.current();
+
+        assertThat(item(s, "Eat Out/Order").typical()).isEqualByComparingTo("6250");   // (6200 + 6300) / 2
+        assertThat(item(s, "Investment").typical()).isEqualByComparingTo("7500");      // 0, 0, 0, 15k, 15k, 15k
+        assertThat(item(s, "Groceries").typical()).isNull();                            // no spend in the window
+    }
+
+    private static void insert(JdbcTemplate sql, String day, long amount, String category, String type, String ref) {
+        sql.update("INSERT INTO transactions (txn_date, amount, category, txn_type, source, raw_ref) "
+                + "VALUES (CAST(? AS date), ?, ?, ?, 'import', ?)", day, amount, category, type, ref);
     }
 
     @Test
