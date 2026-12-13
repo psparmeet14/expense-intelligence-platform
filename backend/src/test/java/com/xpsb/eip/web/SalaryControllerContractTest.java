@@ -83,7 +83,7 @@ class SalaryControllerContractTest {
                 new BigDecimal("44500.00"), new BigDecimal("20000.00"), new BigDecimal("35500.00"),
                 new BigDecimal("55500.00"), new BigDecimal("55.5"), new BigDecimal("20.00"), 26, 31, new BigDecimal("12000.00"),
                 List.of(new SalaryMonthService.Committed("Rent", new BigDecimal("12000.00"))),
-                new BigDecimal("903.85"), new BigDecimal("19000.00"), new BigDecimal("7564.52"),
+                new BigDecimal("23500.00"), new BigDecimal("903.85"), new BigDecimal("19000.00"), new BigDecimal("7564.52"),
                 LocalDate.of(2026, 12, 3), 3, true));
 
         mvc.perform(get("/api/salary/month").param("month", "2026-12"))
@@ -96,6 +96,7 @@ class SalaryControllerContractTest {
                 .andExpect(jsonPath("$.leftPct").doesNotExist())
                 .andExpect(jsonPath("$.daysLeft").value(26))
                 .andExpect(jsonPath("$.committedItems[0].category").value("Rent"))
+                .andExpect(jsonPath("$.spendable").value(23500.00))
                 .andExpect(jsonPath("$.perDay").value(903.85))
                 .andExpect(jsonPath("$.projectedLeft").value(7564.52))
                 .andExpect(jsonPath("$.lastEntry").value("2026-12-03"))

@@ -306,6 +306,40 @@ class AdvisorServiceTest {
     }
 
     @Test
+    void insights_alertsComeFirst_andEachLevelKeepsItsOrder() {
+        // Budget order: two drifts (warn) before a breach (alert); the savings gap (warn) is
+        // added last. Home shows the first three, so the alert must lead.
+        when(summary.projectionMeta(any())).thenReturn(new ProjectionMeta(true, 15, 31));
+        when(summary.budgetVsActual(any())).thenReturn(List.of(
+                new BudgetVsActualItem("Shopping & Salon", bd(20_000), bd(10_000), bd(10_000), BigDecimal.ZERO,
+                        GoalType.CAP, BudgetStatus.UNDER, bd(18_000), BigDecimal.ZERO, BudgetStatus.UNDER),
+                new BudgetVsActualItem("Groceries", bd(20_000), bd(10_000), bd(10_000), BigDecimal.ZERO,
+                        GoalType.CAP, BudgetStatus.UNDER, bd(18_000), BigDecimal.ZERO, BudgetStatus.UNDER),
+                new BudgetVsActualItem("Eat Out/Order", bd(8_000), bd(6_000), bd(2_000), BigDecimal.ZERO,
+                        GoalType.CAP, BudgetStatus.UNDER, bd(9_500), BigDecimal.ZERO, BudgetStatus.OVER)));
+        when(summary.categoryAverages()).thenReturn(new CategoryAverages(null, null, null, List.of(
+                new CategoryAverages.Item("Shopping & Salon", new BigDecimal("7650.40"), null, null, null,
+                        bd(20_000), null, 12),
+                new CategoryAverages.Item("Groceries", new BigDecimal("7650.40"), null, null, null,
+                        bd(20_000), null, 12)), null));
+        for (int m = 1; m <= 6; m++) {
+            lenient().when(salary.salaryFor(YearMonth.of(2026, m))).thenReturn(bd(100_000));
+        }
+        when(txns.categoryMonthTotals("expense", "2026-01", "2026-06")).thenReturn(List.of(
+                cmt("2026-01", 90_000), cmt("2026-02", 90_000), cmt("2026-03", 90_000),
+                cmt("2026-04", 90_000), cmt("2026-05", 90_000), cmt("2026-06", 90_000)));
+
+        List<Insight> insights = advisor.monthlyInsights(null);
+
+        assertThat(insights).extracting(Insight::type, i -> i.figures().get("category"))
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple("BUDGET_BREACH", "Eat Out/Order"),
+                        org.assertj.core.groups.Tuple.tuple("DRIFT", "Shopping & Salon"),
+                        org.assertj.core.groups.Tuple.tuple("DRIFT", "Groceries"),
+                        org.assertj.core.groups.Tuple.tuple("SAVINGS_GAP", null));
+    }
+
+    @Test
     void savingsHealth_incompleteWithoutIncome() {
         when(salary.salaryFor(YearMonth.of(2026, 7))).thenReturn(null);
         when(txns.incomeByMonth(any(), any())).thenReturn(List.of());

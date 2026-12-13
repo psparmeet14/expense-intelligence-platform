@@ -100,6 +100,7 @@ class SalaryMonthServiceTest {
         assertThat(v.daysInMonth()).isEqualTo(31);
         assertThat(v.committed()).isEqualByComparingTo("0");
         assertThat(v.committedItems()).isEmpty();
+        assertThat(v.spendable()).isEqualByComparingTo("35500");   // left − committed
         assertThat(v.perDay()).isEqualByComparingTo("1365.38");
         assertThat(v.typicalMonth()).isEqualByComparingTo("19000");   // medians; Rent/Home excluded
         assertThat(v.projectedLeft()).isEqualByComparingTo("19564.52");
@@ -120,6 +121,7 @@ class SalaryMonthServiceTest {
         assertThat(v.committed()).isEqualByComparingTo("42000");
         // left = 100,000 − 22,500 spent; spendable = left − committed = 35,500 → same per-day as before
         assertThat(v.left()).isEqualByComparingTo("77500");
+        assertThat(v.spendable()).isEqualByComparingTo("35500");
         assertThat(v.perDay()).isEqualByComparingTo("1365.38");
     }
 
@@ -211,6 +213,7 @@ class SalaryMonthServiceTest {
         assertThat(v.behindDays()).isEqualTo(3);
         assertThat(v.lastEntry()).isEqualTo(LocalDate.of(2026, 12, 3));
         assertThat(v.daysLeft()).isEqualTo(28);                          // 31 − 3
+        assertThat(v.spendable()).isEqualByComparingTo("35500");         // same money, more days
         assertThat(v.perDay()).isEqualByComparingTo("1267.86");          // 35,500 / 28
         assertThat(v.projectedLeft()).isEqualByComparingTo("18338.71");  // 35,500 − 19,000 × 28 / 31
     }
@@ -224,6 +227,17 @@ class SalaryMonthServiceTest {
         assertThat(v.behind()).isTrue();
         assertThat(v.daysLeft()).isEqualTo(31);
         assertThat(v.perDay()).isEqualByComparingTo("1145.16");          // 35,500 / 31
+    }
+
+    @Test
+    void overspent_spendableIsNegative_andPastMonthsHaveNone() {
+        decExpense.add(row("2026-12", "Shopping & Salon", 50000));   // 35,500 left − 50,000
+
+        SalaryMonthService.MonthView v = service.month(DEC);
+
+        assertThat(v.spendable()).isEqualByComparingTo("-14500");
+        assertThat(v.perDay()).isEqualByComparingTo("-557.69");          // −14,500 / 26
+        assertThat(service.month(NOV).spendable()).isNull();
     }
 
     @Test

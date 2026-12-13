@@ -373,7 +373,19 @@ public class AdvisorService {
                                     + " you kept " + keptPct + rest,
                     Map.of("actualPct", sh.actualSavingsRatePct(), "targetPct", sh.targetSavingsRatePct())));
         }
+        // Most urgent first (Phase 13.2: Home shows the first three). List.sort is stable, so
+        // each level keeps the order it was found in.
+        out.sort(java.util.Comparator.comparingInt(i -> severityRank(i.severity())));
         return out;
+    }
+
+    private static int severityRank(String severity) {
+        return switch (severity) {
+            case "alert" -> 0;
+            case "warn" -> 1;
+            case "info" -> 2;
+            default -> 3;
+        };
     }
 
     private java.util.Optional<Insight> detectSubscriptionCreep() {

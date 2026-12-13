@@ -30,6 +30,8 @@ import java.util.Map;
  *   <li>{@code committed}: Rent, Home and Investment land as one payment a month. Whatever of
  *       last month's amount isn't recorded yet this month is held back, so "left" isn't
  *       inflated before rent is paid.</li>
+ *   <li>{@code spendable = left − committed} (Phase 13.2 Home's "left for N days"), and
+ *       {@code perDay = spendable ÷ daysLeft}.</li>
  *   <li>{@code typicalMonth}: a usual month outside those lumps — the SUM OF PER-CATEGORY
  *       MEDIANS over the last {@value TypicalSpend#WINDOW} complete months with data (a month
  *       without spend in a category counts 0). Medians shrug off one-offs: one big purchase
@@ -82,7 +84,8 @@ public class SalaryMonthService {
     public record MonthView(YearMonth month, boolean current, BigDecimal salary, BigDecimal spent,
                             BigDecimal invested, BigDecimal left,
                             BigDecimal kept, BigDecimal keptPct, BigDecimal savingsTargetPct, Integer daysLeft, Integer daysInMonth,
-                            BigDecimal committed, List<Committed> committedItems, BigDecimal perDay,
+                            BigDecimal committed, List<Committed> committedItems, BigDecimal spendable,
+                            BigDecimal perDay,
                             BigDecimal typicalMonth, BigDecimal projectedLeft,
                             LocalDate lastEntry, Integer behindDays, boolean behind) {}
 
@@ -97,7 +100,7 @@ public class SalaryMonthService {
         BigDecimal pay = salary.salaryFor(month);
         if (pay == null) {
             return new MonthView(month, current, null, spent, invested, null, null, null, target,
-                    null, null, null, null, null, null, null, null, null, false);
+                    null, null, null, null, null, null, null, null, null, null, false);
         }
         BigDecimal left = pay.subtract(spent).subtract(invested).setScale(2, RoundingMode.HALF_UP);
         // Kept (Phase 13.1): what didn't go on spending — invested + left. The one savings measure.
@@ -105,7 +108,7 @@ public class SalaryMonthService {
         BigDecimal keptPct = kept.multiply(HUNDRED).divide(pay, 1, RoundingMode.HALF_UP);
         if (!current) {
             return new MonthView(month, false, pay, spent, invested, left, kept, keptPct, target,
-                    null, null, null, null, null, null, null, null, null, false);
+                    null, null, null, null, null, null, null, null, null, null, false);
         }
 
         int daysInMonth = month.lengthOfMonth();
@@ -115,15 +118,16 @@ public class SalaryMonthService {
 
         List<Committed> committedItems = committed(month, spentBy, invested);
         BigDecimal committed = sum(committedItems.stream().map(Committed::amount).toList());
-        BigDecimal perDay = left.subtract(committed).divide(BigDecimal.valueOf(daysLeft), 2, RoundingMode.HALF_UP);
+        BigDecimal spendable = left.subtract(committed);
+        BigDecimal perDay = spendable.divide(BigDecimal.valueOf(daysLeft), 2, RoundingMode.HALF_UP);
 
         BigDecimal typical = typicalMonth(month);
-        BigDecimal projected = typical == null ? null : left.subtract(committed)
+        BigDecimal projected = typical == null ? null : spendable
                 .subtract(typical.multiply(BigDecimal.valueOf(daysLeft))
                         .divide(BigDecimal.valueOf(daysInMonth), 2, RoundingMode.HALF_UP));
 
         return new MonthView(month, true, pay, spent, invested, left, kept, keptPct, target, daysLeft, daysInMonth,
-                committed, committedItems, perDay, typical, projected,
+                committed, committedItems, spendable, perDay, typical, projected,
                 fresh.lastEntry(), fresh.behindDays(), fresh.behind());
     }
 

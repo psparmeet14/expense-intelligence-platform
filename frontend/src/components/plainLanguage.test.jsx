@@ -85,7 +85,7 @@ describe('plain language on the Overview', () => {
   it('salary card, current month while behind', async () => {
     global.fetch = vi.fn(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({
       month: CUR, current: true, currency: 'INR', salary: 100000, spent: 44500, invested: 20000, left: 35500,
-      kept: 55500, keptPct: 55.5, savingsTargetPct: 20, daysLeft: 26, daysInMonth: 31, committed: 0, committedItems: [],
+      kept: 55500, keptPct: 55.5, savingsTargetPct: 20, daysLeft: 26, daysInMonth: 31, committed: 0, committedItems: [], spendable: 35500,
       perDay: 1365.38, typicalMonth: 19000, projectedLeft: 19564.52, lastEntry: `${CUR}-05`, behindDays: 8, behind: true,
     }) }));
     const { container } = render(<PrivacyProvider><SalaryCard month={CUR} /></PrivacyProvider>);

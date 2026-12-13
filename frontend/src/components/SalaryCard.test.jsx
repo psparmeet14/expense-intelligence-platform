@@ -6,7 +6,7 @@ import { PrivacyProvider } from '../lib/privacy.jsx';
 const CURRENT = {
   month: '2026-12', current: true, currency: 'INR', salary: 100000, spent: 44500, invested: 20000,
   left: 35500, kept: 55500, keptPct: 55.5, savingsTargetPct: 20, daysLeft: 26, daysInMonth: 31,
-  committed: 0, committedItems: [], perDay: 1365.38, typicalMonth: 19000, projectedLeft: 19564.52,
+  committed: 0, committedItems: [], spendable: 35500, perDay: 1365.38, typicalMonth: 19000, projectedLeft: 19564.52,
 };
 
 function mockMonth(body) {
@@ -37,8 +37,15 @@ describe('SalaryCard', () => {
     renderCard();
 
     expect(await screen.findByText(/₹42,000 set aside for what usually comes in later: Rent ₹12,000 · Investment ₹20,000/)).toBeTruthy();
-    expect(screen.getByText(/₹35,500 to spend/)).toBeTruthy();   // left − committed
+    expect(screen.getByText(/₹35,500 to spend/)).toBeTruthy();   // the server's left − committed
     expect(screen.getByText(/usual pace/).textContent).toMatch(/end Dec about ₹2,500 short/);
+  });
+
+  it('shows the spendable amount the server sends, without re-deriving it', async () => {
+    mockMonth({ ...CURRENT, spendable: 30000, perDay: 1153.85 });
+    renderCard();
+
+    expect(await screen.findByText(/₹30,000 to spend · 26 days to go → about ₹1,154 a day/)).toBeTruthy();
   });
 
   it('behind: the figures are labelled as of the last entry, spread over the days after it', async () => {
@@ -56,7 +63,7 @@ describe('SalaryCard', () => {
     expect(line.textContent).not.toMatch(/As of/);
   });
 
-  const PAST = { ...CURRENT, month: '2026-11', current: false, daysLeft: null, perDay: null, projectedLeft: null };
+  const PAST = { ...CURRENT, month: '2026-11', current: false, daysLeft: null, spendable: null, perDay: null, projectedLeft: null };
 
   it('past month: what was kept — invested plus unspent — against the savings target', async () => {
     mockMonth({ ...PAST, salary: 100000, spent: 62000, invested: 15000, left: 23000, kept: 38000, keptPct: 38 });

@@ -80,7 +80,7 @@ export default function SalaryCard({ month, refreshKey = 0, onSetSalary }) {
 
 function CurrentMonth({ data, monthName }) {
   const committed = Number(data.committed ?? 0);
-  const spendable = Number(data.left) - committed;
+  const spendable = Number(data.spendable);
   const projected = data.projectedLeft == null ? null : Number(data.projectedLeft);
   return (
     <div style={{ marginTop: 12, borderTop: '1px solid oklch(0.95 0.004 260)', paddingTop: 10 }}>
