@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # One-off enrichment of the demo rows so the demo shows realistic subcategories,
 # statuses, review queues, and line-item splits. Costs a few hundred nano calls on
-# the $2-capped demo key. Run once after load_demo.sh, then snapshot_baseline.sh —
-# the weekly reset restores the snapshot, so this never runs on a schedule.
+# the $2-capped demo key. Run once per pool build, after load_demo.sh and before
+# snapshot_baseline.sh — the daily roll restores the snapshot, so this never runs on a schedule.
 #   /opt/eip/bin/enrich_demo.sh
 set -euo pipefail
 cd /opt/eip
