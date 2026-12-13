@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Freeze the current demo DB as the reset baseline. Run once after
-# load_demo.sh + enrich_demo.sh have produced the state you want visitors to see.
+# Freeze the current demo DB as the baseline the daily roll restores — the whole enriched
+# pool (Phase 13.2). Run only in a pool build, after load_demo.sh --fresh, enrich_demo.sh and
+# seed_profile.sh. Never after a roll: that would save the cut-down window over the pool.
 #   /opt/eip/bin/snapshot_baseline.sh
 set -euo pipefail
 cd /opt/eip

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useApi } from '../api/useApi.js';
 import { getLedger } from '../api/ledger.js';
+import { payFrom } from '../api/setAsides.js';
 import { fmtDayLong, monthLabel } from '../lib/format.js';
 
 const MUTED = 'oklch(0.52 0.012 260)';
@@ -20,15 +21,25 @@ const TAGS = {
   income: { text: 'income', title: 'Money in', bg: 'oklch(0.95 0.04 150)', fg: 'oklch(0.42 0.1 150)' },
 };
 const tagStyle = (t) => ({ fontSize: 11, fontWeight: 600, padding: '1px 7px', borderRadius: 999, background: t.bg, color: t.fg, whiteSpace: 'nowrap' });
+const SET_ASIDE_TAG = { bg: 'oklch(0.95 0.035 180)', fg: 'oklch(0.42 0.08 180)' };
+const textBtn = { padding: 0, border: 'none', background: 'none', fontSize: 12, fontWeight: 600, cursor: 'pointer',
+                  color: 'oklch(0.45 0.08 255)', fontFamily: 'inherit' };
 
 /**
  * Every recorded line, newest first, grouped by day (Phase 11). Confirmed split entries appear
  * item by item; the server keeps day totals whole even when a page ends mid-day. `refreshKey`
  * refetches after an in-app change elsewhere.
+ *
+ * Phase 13.3: an expense paid from a set-aside is tagged "from Phone". Once a set-aside exists,
+ * the owner can move an expense to one, or back to this month's money ("Pay from…"); a split
+ * entry moves as a whole. `onChanged` lets the app refetch the figures that depend on it.
  */
-export default function Transactions({ refreshKey = 0 }) {
+export default function Transactions({ refreshKey = 0, readOnly = false, onChanged }) {
   const months = useApi('/api/months', refreshKey);
   const taxonomy = useApi('/api/taxonomy');
+  const setAsides = useApi('/api/set-asides', refreshKey).data?.items ?? [];
+  const [moving, setMoving] = useState(null);   // the line whose "Pay from" picker is open
+  const [moveError, setMoveError] = useState(null);
   const [search, setSearch] = useState('');
   const [q, setQ] = useState('');
   const [month, setMonth] = useState('');
@@ -65,6 +76,20 @@ export default function Transactions({ refreshKey = 0 }) {
       setLoading(false);
     }
   }
+
+  async function move(line, value) {
+    setMoveError(null);
+    try {
+      const done = await payFrom(line.txnId, value === '' ? null : Number(value));
+      setData((d) => ({ ...d, lines: d.lines.map((l) => (l.txnId === line.txnId
+        ? { ...l, setAsideId: done.setAsideId, setAsideName: done.setAsideName } : l)) }));
+      setMoving(null);
+      onChanged?.();
+    } catch (err) {
+      setMoveError(err.status === 403 ? 'Read-only demo — sign in as owner to change this.' : err.message);
+    }
+  }
+  const canMove = !readOnly && setAsides.length > 0;
 
   // Group consecutive lines by day (the server already sorts newest first).
   const days = [];
@@ -126,7 +151,27 @@ export default function Transactions({ refreshKey = 0 }) {
                         <span title={`Split from: ${line.entry}`} style={tagStyle({ bg: 'oklch(0.96 0.02 75)', fg: 'oklch(0.48 0.09 75)' })}>split</span>
                       )}
                       {tag && <span title={tag.title} style={tagStyle(tag)}>{tag.text}</span>}
+                      {line.setAsideName && (
+                        <span title={`Paid from your ${line.setAsideName} set-aside: what it covers isn't this month's everyday spending`}
+                              style={tagStyle(SET_ASIDE_TAG)}>from {line.setAsideName}</span>
+                      )}
+                      {canMove && line.txnType === 'expense' && moving !== line.id && (
+                        <button type="button" style={textBtn} aria-label={`Pay ${line.label} from…`}
+                                onClick={() => { setMoving(line.id); setMoveError(null); }}>Pay from…</button>
+                      )}
                     </div>
+                    {moving === line.id && (
+                      <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 6, flexWrap: 'wrap' }}>
+                        <select aria-label="Pay from" value={line.setAsideId == null ? '' : String(line.setAsideId)}
+                                onChange={(e) => move(line, e.target.value)} style={{ ...field, padding: '5px 8px', fontSize: 13 }}>
+                          <option value="">This month's money</option>
+                          {setAsides.map((a) => <option key={a.id} value={String(a.id)}>{a.name} set-aside</option>)}
+                        </select>
+                        <button type="button" style={{ ...textBtn, color: MUTED }} onClick={() => setMoving(null)}>Cancel</button>
+                        {line.splitItem && <span style={{ fontSize: 12, color: MUTED }}>Moves the whole entry.</span>}
+                        {moveError && <span role="alert" style={{ fontSize: 12, color: 'oklch(0.5 0.15 25)' }}>{moveError}</span>}
+                      </div>
+                    )}
                   </div>
                   <div style={{ fontSize: 14, fontWeight: muted ? 500 : 600, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
                     {money(line.amount)}

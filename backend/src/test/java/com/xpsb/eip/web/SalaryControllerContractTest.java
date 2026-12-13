@@ -1,8 +1,10 @@
 package com.xpsb.eip.web;
 
+import com.xpsb.eip.plan.FlexibleMoneyService;
 import com.xpsb.eip.salary.SalaryMonthService;
 import com.xpsb.eip.salary.SalaryService;
 import com.xpsb.eip.service.UnprocessableException;
+import com.xpsb.eip.setaside.SetAsideService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -81,9 +83,13 @@ class SalaryControllerContractTest {
     void month_returnsTheCardFigures() throws Exception {
         when(months.month(DEC)).thenReturn(new SalaryMonthService.MonthView(DEC, true, new BigDecimal("100000.00"),
                 new BigDecimal("44500.00"), new BigDecimal("20000.00"), new BigDecimal("35500.00"),
-                new BigDecimal("55500.00"), new BigDecimal("55.5"), new BigDecimal("20.00"), 26, 31, new BigDecimal("12000.00"),
-                List.of(new SalaryMonthService.Committed("Rent", new BigDecimal("12000.00"))),
-                new BigDecimal("903.85"), new BigDecimal("19000.00"), new BigDecimal("7564.52"),
+                new BigDecimal("55500.00"), new BigDecimal("55.5"), new BigDecimal("20.00"), 26, 31, true,
+                new BigDecimal("52000.00"),
+                List.of(new FlexibleMoneyService.Commitment("Rent", new BigDecimal("12000.00"), new BigDecimal("12000.00"))),
+                new BigDecimal("7000.00"), List.of(new SetAsideService.Line(1L, "Phone", new BigDecimal("4000.00"))),
+                new BigDecimal("6000.00"), List.of(new SetAsideService.Line(1L, "Phone", new BigDecimal("6000.00"))),
+                new BigDecimal("41000.00"), new BigDecimal("12400.00"), new BigDecimal("28600.00"),
+                new BigDecimal("1100.00"), new BigDecimal("25000.00"), new BigDecimal("7632.26"),
                 LocalDate.of(2026, 12, 3), 3, true));
 
         mvc.perform(get("/api/salary/month").param("month", "2026-12"))
@@ -95,9 +101,23 @@ class SalaryControllerContractTest {
                 .andExpect(jsonPath("$.keptPct").value(55.5))
                 .andExpect(jsonPath("$.leftPct").doesNotExist())
                 .andExpect(jsonPath("$.daysLeft").value(26))
-                .andExpect(jsonPath("$.committedItems[0].category").value("Rent"))
-                .andExpect(jsonPath("$.perDay").value(903.85))
-                .andExpect(jsonPath("$.projectedLeft").value(7564.52))
+                .andExpect(jsonPath("$.commitmentsSet").value(true))
+                .andExpect(jsonPath("$.commitments").value(52000.00))
+                .andExpect(jsonPath("$.commitmentItems[0].category").value("Rent"))
+                .andExpect(jsonPath("$.commitmentItems[0].paid").value(12000.00))
+                .andExpect(jsonPath("$.setAsides").value(7000.00))
+                .andExpect(jsonPath("$.setAsideItems[0].name").value("Phone"))
+                .andExpect(jsonPath("$.setAsideItems[0].amount").value(4000.00))
+                .andExpect(jsonPath("$.paidFromSetAsides").value(6000.00))
+                .andExpect(jsonPath("$.paidFromItems[0].name").value("Phone"))
+                .andExpect(jsonPath("$.flexible").value(41000.00))
+                .andExpect(jsonPath("$.everydaySpent").value(12400.00))
+                .andExpect(jsonPath("$.flexibleLeft").value(28600.00))
+                .andExpect(jsonPath("$.committed").doesNotExist())
+                .andExpect(jsonPath("$.spendable").doesNotExist())
+                .andExpect(jsonPath("$.perDay").value(1100.00))
+                .andExpect(jsonPath("$.typicalMonth").value(25000.00))
+                .andExpect(jsonPath("$.projectedLeft").value(7632.26))
                 .andExpect(jsonPath("$.lastEntry").value("2026-12-03"))
                 .andExpect(jsonPath("$.behindDays").value(3))
                 .andExpect(jsonPath("$.behind").value(true));

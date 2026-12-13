@@ -5,12 +5,12 @@ package com.xpsb.eip.advisor;
  * narrate it but never change it.
  */
 public enum Band {
-    /** Fits the month's discretionary room and stays under any category budget. */
+    /** Fits in half of what's left to spend this month and stays under any category budget — or a set-aside covers it. */
     COMFORTABLE,
-    /** Affordable, but tight — breaches the category cap or eats most of the room. */
+    /** Affordable, but tight — it takes more than half of what's left, or pushes its category past its budget. */
     STRETCH,
-    /** Would dip into the savings target — hold off (strict, per the locked design). */
+    /** More than what's left to spend this month — hold off (strict, per the locked design). */
     POSTPONE,
-    /** No income on file yet — the advisor can't judge until the profile has one. */
+    /** No salary, or no monthly commitments, yet — the advisor can't judge until Plan has both. */
     PROFILE_INCOMPLETE
 }

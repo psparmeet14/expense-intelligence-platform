@@ -45,7 +45,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(controllers = {TransactionController.class, SummaryController.class, ReviewController.class,
         SuggestController.class, SplitReviewController.class, NlQueryController.class, AuthController.class,
         AdvisorController.class, ProfileController.class, BudgetController.class, LedgerController.class,
-        SalaryController.class})
+        SalaryController.class, SetAsideController.class, PlanController.class})
 @Import(SecurityConfig.class)
 @TestPropertySource(properties = {
         "eip.security.enabled=true",
@@ -87,6 +87,10 @@ class ApiSecurityEnabledTest {
     private com.xpsb.eip.salary.SalaryService salaryService;
     @MockitoBean
     private com.xpsb.eip.salary.SalaryMonthService salaryMonthService;
+    @MockitoBean
+    private com.xpsb.eip.setaside.SetAsideService setAsideService;
+    @MockitoBean
+    private com.xpsb.eip.plan.FlexibleMoneyService flexibleMoneyService;
 
     // --- authentication ---------------------------------------------------------
 
@@ -164,7 +168,7 @@ class ApiSecurityEnabledTest {
 
     @Test
     void demoCanCallAdvisorCheck() throws Exception {
-        when(advisorService.affordability(any(), any())).thenReturn(comfortableVerdict());
+        when(advisorService.affordability(any(), any(), any())).thenReturn(comfortableVerdict());
         mvc.perform(post("/api/advisor/check").with(user("demo").roles("DEMO")).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"amount\":10000,\"category\":\"Shopping & Salon\"}"))
@@ -209,7 +213,7 @@ class ApiSecurityEnabledTest {
         java.math.BigDecimal z = java.math.BigDecimal.ZERO;
         return new com.xpsb.eip.advisor.AffordabilityVerdict(
                 com.xpsb.eip.advisor.Band.COMFORTABLE, java.math.BigDecimal.valueOf(10000), "Shopping & Salon",
-                java.math.BigDecimal.valueOf(100000), z, z, z, z, z, z, null, null, null, 0, z, false, "ok");
+                java.math.BigDecimal.valueOf(100000), z, z, z, z, z, z, 17, z, null, z, null, null, null, null, 0, z, false, "ok");
     }
 
     private static com.xpsb.eip.domain.UserProfile stubProfile() {
@@ -226,9 +230,9 @@ class ApiSecurityEnabledTest {
 
     private void stubBudgets() {
         com.xpsb.eip.budget.BudgetService.Settings settings = new com.xpsb.eip.budget.BudgetService.Settings(
-                java.time.YearMonth.of(2026, 12), java.util.List.of());
+                java.time.YearMonth.of(2026, 12), java.util.List.of(), true);
         when(budgetService.current()).thenReturn(settings);
-        when(budgetService.update(any())).thenReturn(settings);
+        when(budgetService.update(any(), org.mockito.ArgumentMatchers.anyBoolean())).thenReturn(settings);
     }
 
     @Test
@@ -295,6 +299,56 @@ class ApiSecurityEnabledTest {
         mvc.perform(put("/api/salary").with(user("owner").roles("OWNER")).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"salary\":100000}"))
                 .andExpect(status().isOk());
+    }
+
+    // --- Phase 13.3 set-asides: demo reads the list, only the owner changes it -------
+
+    private static final String SET_ASIDE_BODY = "{\"name\":\"Phone\",\"monthlyAmount\":4000}";
+
+    @Test
+    void demoCanReadSetAsides_butEveryWriteIs403() throws Exception {
+        when(setAsideService.overview()).thenReturn(new com.xpsb.eip.setaside.SetAsideService.Overview(
+                java.time.YearMonth.of(2026, 12), java.util.List.of(), java.math.BigDecimal.ZERO, null));
+        mvc.perform(get("/api/set-asides").with(user("demo").roles("DEMO")))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/set-asides").with(user("demo").roles("DEMO")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(SET_ASIDE_BODY))
+                .andExpect(status().isForbidden());
+        mvc.perform(put("/api/set-asides/1").with(user("demo").roles("DEMO")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(SET_ASIDE_BODY))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/set-asides/1/close").with(user("demo").roles("DEMO")).with(csrf()))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void demoCannotMoveAnEntryOntoASetAside() throws Exception {
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .patch("/api/transactions/aaaaaaaa-0000-0000-0000-000000000001/set-aside")
+                        .with(user("demo").roles("DEMO")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"setAsideId\":1}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void demoCanReadThePlan() throws Exception {
+        when(flexibleMoneyService.plan()).thenReturn(new com.xpsb.eip.plan.FlexibleMoneyService.PlanSummary(
+                java.time.YearMonth.of(2026, 12), null, false, java.math.BigDecimal.ZERO, java.math.BigDecimal.ZERO,
+                null, null, java.math.BigDecimal.ZERO, null, null, java.math.BigDecimal.ZERO, null));
+        mvc.perform(get("/api/plan").with(user("demo").roles("DEMO")))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void ownerCreatesSetAsides_onlyWithCsrf() throws Exception {
+        when(setAsideService.create(any())).thenReturn(new com.xpsb.eip.setaside.SetAsideService.Overview(
+                java.time.YearMonth.of(2026, 12), java.util.List.of(), java.math.BigDecimal.ZERO, null));
+        mvc.perform(post("/api/set-asides").with(user("owner").roles("OWNER"))
+                        .contentType(MediaType.APPLICATION_JSON).content(SET_ASIDE_BODY))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/set-asides").with(user("owner").roles("OWNER")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(SET_ASIDE_BODY))
+                .andExpect(status().isCreated());
     }
 
     // --- login / logout / me -------------------------------------------------------

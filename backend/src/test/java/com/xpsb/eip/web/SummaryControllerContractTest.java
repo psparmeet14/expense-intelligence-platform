@@ -128,8 +128,10 @@ class SummaryControllerContractTest {
                 .andExpect(jsonPath("$.items[0].status").value("OVER"))
                 .andExpect(jsonPath("$.items[0].projectedActual").value(5380.00))  // == actual
                 .andExpect(jsonPath("$.items[0].projectedStatus").value("OVER"))
+                .andExpect(jsonPath("$.items[0].commitment").value(false))   // 13.3: everyday budget
                 .andExpect(jsonPath("$.items[1].goalType").value("target"))
-                .andExpect(jsonPath("$.items[1].status").value("MET"));
+                .andExpect(jsonPath("$.items[1].status").value("MET"))
+                .andExpect(jsonPath("$.items[1].commitment").value(true));   // a fixed category's commitment
     }
 
     @Test

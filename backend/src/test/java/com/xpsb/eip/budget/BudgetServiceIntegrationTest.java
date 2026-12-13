@@ -67,6 +67,8 @@ class BudgetServiceIntegrationTest {
     @Autowired
     private TransactionRepository transactions;
     @Autowired
+    private com.xpsb.eip.repository.UserProfileRepository profiles;
+    @Autowired
     private DataSource dataSource;
 
     private BudgetService service;
@@ -74,7 +76,7 @@ class BudgetServiceIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        service = new BudgetService(budgetRepo, transactions, DEC_15);
+        service = new BudgetService(budgetRepo, transactions, profiles, DEC_15);
         summary = new SummaryService(transactions, budgetRepo, DEC_15);
     }
 
@@ -118,6 +120,21 @@ class BudgetServiceIntegrationTest {
         assertThat(item(s, "Eat Out/Order").suggested()).isEqualByComparingTo("6500");
         assertThat(item(s, "Investment").suggested()).isNull();                         // a target: not filled
         assertThat(item(s, "Groceries").suggested()).isNull();                          // no typical month
+    }
+
+    @Test
+    void theFixedCategoriesAreCommitments_andSavingThemMarksThemSet() {
+        BudgetService.Settings before = service.current();
+        assertThat(before.commitmentsSet()).isFalse();
+        assertThat(before.items().stream().filter(BudgetService.Setting::commitment).map(BudgetService.Setting::category))
+                .containsExactlyInAnyOrder("Rent", "Home", "Investment", "Utilities", "Bills");
+
+        service.update(List.of(new BudgetService.Change("Groceries", new BigDecimal("6000"))));
+        assertThat(service.current().commitmentsSet()).isFalse();          // an everyday save
+
+        BudgetService.Settings after = service.update(List.of(new BudgetService.Change("Rent", new BigDecimal("12000"))), true);
+        assertThat(after.commitmentsSet()).isTrue();
+        assertThat(service.current().commitmentsSet()).isTrue();
     }
 
     private static void insert(JdbcTemplate sql, String day, long amount, String category, String type, String ref) {

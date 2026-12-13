@@ -50,6 +50,8 @@ class ApiSecurityDemoLoginTest {
     private TransactionQueryService transactionQueryService;
     @MockitoBean
     private TransactionCreateService transactionCreateService;
+    @MockitoBean
+    private com.xpsb.eip.setaside.SetAsideService setAsideService;
 
     @Test
     void me_anonymous_advertisesDemoLogin() throws Exception {

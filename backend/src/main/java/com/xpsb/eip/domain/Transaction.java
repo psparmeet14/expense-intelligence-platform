@@ -68,6 +68,10 @@ public class Transaction {
     @Column(name = "split_status")
     private String splitStatus;
 
+    /** Paid from this set-aside (V7, Phase 13.3); null = from the month's own money. */
+    @Column(name = "set_aside_id")
+    private Long setAsideId;
+
     @Column(name = "updated_at")
     private OffsetDateTime updatedAt;
 
@@ -93,6 +97,7 @@ public class Transaction {
     public String getCategorizationStatus() { return categorizationStatus; }
     public String getSplitStatus() { return splitStatus; }
     public Long getVersion() { return version; }
+    public Long getSetAsideId() { return setAsideId; }
 
     // Review/split-mutable slice only — no setters exist for the trusted row fields.
     public void setSplitStatus(String splitStatus) { this.splitStatus = splitStatus; }

@@ -104,6 +104,11 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PUT, "/api/budgets").hasRole("OWNER")
                         // Phase 12: setting the salary is a write; its GETs stay demo-readable.
                         .requestMatchers(HttpMethod.PUT, "/api/salary").hasRole("OWNER")
+                        // Phase 13.3: set-asides — creating, changing and closing are writes;
+                        // the list stays demo-readable. Moving an entry onto one is a write too.
+                        .requestMatchers(HttpMethod.POST, "/api/set-asides", "/api/set-asides/**").hasRole("OWNER")
+                        .requestMatchers(HttpMethod.PUT, "/api/set-asides/**").hasRole("OWNER")
+                        .requestMatchers("/api/transactions/*/set-aside").hasRole("OWNER")
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().denyAll())
                 .formLogin(form -> form

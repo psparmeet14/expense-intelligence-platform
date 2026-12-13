@@ -54,6 +54,11 @@ export function inMonth(day, ym) {
   return !!day && day.slice(0, 7) === ym;
 }
 
+/** The current month as YYYY-MM (Home shows only this one). */
+export function currentMonth(today = new Date()) {
+  return ymOf(today);
+}
+
 export function isCurrentMonth(ym) {
   return ym === ymOf(new Date());
 }

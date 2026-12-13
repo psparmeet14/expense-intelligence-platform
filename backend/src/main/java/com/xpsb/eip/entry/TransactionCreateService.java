@@ -7,6 +7,7 @@ import com.xpsb.eip.categorization.SubcategoryCatalog;
 import com.xpsb.eip.domain.TransactionItem;
 import com.xpsb.eip.repository.TransactionItemRepository;
 import com.xpsb.eip.repository.TransactionRepository;
+import com.xpsb.eip.setaside.SetAsideService;
 import com.xpsb.eip.service.UnprocessableException;
 import com.xpsb.eip.split.ExtractedItem;
 import com.xpsb.eip.split.SplitStatus;
@@ -36,20 +37,22 @@ public class TransactionCreateService {
     private final TransactionRepository transactions;
     private final TransactionItemRepository transactionItems;
     private final SubcategoryCatalog catalog;
+    private final SetAsideService setAsides;
     private final Clock clock;
 
     @Autowired
     public TransactionCreateService(TransactionRepository transactions, TransactionItemRepository transactionItems,
-                                    SubcategoryCatalog catalog) {
-        this(transactions, transactionItems, catalog, Clock.systemDefaultZone());
+                                    SubcategoryCatalog catalog, SetAsideService setAsides) {
+        this(transactions, transactionItems, catalog, setAsides, Clock.systemDefaultZone());
     }
 
     /** Clock-injecting constructor for deterministic future-date tests. */
     public TransactionCreateService(TransactionRepository transactions, TransactionItemRepository transactionItems,
-                                    SubcategoryCatalog catalog, Clock clock) {
+                                    SubcategoryCatalog catalog, SetAsideService setAsides, Clock clock) {
         this.transactions = transactions;
         this.transactionItems = transactionItems;
         this.catalog = catalog;
+        this.setAsides = setAsides;
         this.clock = clock;
     }
 
@@ -80,6 +83,11 @@ public class TransactionCreateService {
                     "subcategory '" + subcategory + "' is not valid for category '" + cmd.category() + "'");
         }
 
+        // Paid from a set-aside (Phase 13.3): an expense, and a set-aside that's still listed.
+        if (cmd.setAsideId() != null) {
+            setAsides.requirePayable(txnType, cmd.setAsideId());
+        }
+
         // Confirmed line items (Phase 5 fast-follow), if the user accepted the entry-time
         // split. The exact-sum gate is re-checked HERE — the form's balance chip is only UX.
         List<ExtractedItem> splitItems = sanitizeItems(cmd.items());
@@ -101,6 +109,10 @@ public class TransactionCreateService {
 
         transactions.insertAppTransaction(id.toString(), cmd.date(), cmd.amount(), txnType,
                 cmd.category(), subcategory, merchant, description, source, rawRef, splitStatus);
+
+        if (cmd.setAsideId() != null) {
+            transactions.assignSetAside(id.toString(), cmd.setAsideId());
+        }
 
         if (split) {
             // The human confirmed the whole split at entry → HUMAN source, same as the

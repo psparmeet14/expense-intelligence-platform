@@ -27,5 +27,6 @@ public record CreateTransactionCommand(
         String merchant,
         String description,
         String suggestionSource,
-        List<ExtractedItem> items) {
+        List<ExtractedItem> items,
+        Long setAsideId) {
 }

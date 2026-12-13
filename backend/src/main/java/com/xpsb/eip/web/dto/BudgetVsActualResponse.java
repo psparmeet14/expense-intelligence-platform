@@ -18,6 +18,9 @@ import java.util.List;
  * Phase 13.1 freshness (current month only, else null/false): {@code lastEntry} is the latest
  * entry dated today or earlier (YYYY-MM-DD); when {@code behind} (2+ days ago) the to-date
  * figures and {@code daysElapsed} are measured to that entry, not today.
+ *
+ * Phase 13.3: an item's {@code commitment} marks the five fixed categories, whose budget is a
+ * monthly commitment rather than a limit.
  */
 public record BudgetVsActualResponse(
         String month,
@@ -40,6 +43,7 @@ public record BudgetVsActualResponse(
             BudgetStatus status,
             BigDecimal projectedActual,
             BigDecimal projectedPctUsed,
-            BudgetStatus projectedStatus) {
+            BudgetStatus projectedStatus,
+            boolean commitment) {
     }
 }

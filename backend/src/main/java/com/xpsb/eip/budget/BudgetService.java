@@ -5,6 +5,8 @@ import com.xpsb.eip.domain.CategoryBudget;
 import com.xpsb.eip.domain.GoalType;
 import com.xpsb.eip.repository.CategoryBudgetRepository;
 import com.xpsb.eip.repository.TransactionRepository;
+import com.xpsb.eip.repository.UserProfileRepository;
+import com.xpsb.eip.domain.UserProfile;
 import com.xpsb.eip.service.BadRequestException;
 import com.xpsb.eip.service.TypicalSpend;
 import com.xpsb.eip.service.UnprocessableException;
@@ -41,17 +43,21 @@ public class BudgetService {
 
     private final CategoryBudgetRepository budgets;
     private final TransactionRepository transactions;
+    private final UserProfileRepository profiles;
     private final Clock clock;
 
     @Autowired
-    public BudgetService(CategoryBudgetRepository budgets, TransactionRepository transactions) {
-        this(budgets, transactions, Clock.systemDefaultZone());
+    public BudgetService(CategoryBudgetRepository budgets, TransactionRepository transactions,
+                         UserProfileRepository profiles) {
+        this(budgets, transactions, profiles, Clock.systemDefaultZone());
     }
 
     /** Clock-injecting constructor for deterministic tests. */
-    public BudgetService(CategoryBudgetRepository budgets, TransactionRepository transactions, Clock clock) {
+    public BudgetService(CategoryBudgetRepository budgets, TransactionRepository transactions,
+                         UserProfileRepository profiles, Clock clock) {
         this.budgets = budgets;
         this.transactions = transactions;
+        this.profiles = profiles;
         this.clock = clock;
     }
 
@@ -61,11 +67,14 @@ public class BudgetService {
      * Investment from the investment flow — null without history or spend in the window.
      * {@code suggested} is what "Fill with my typical" puts in a spending budget's box: the
      * typical month rounded up to the next ₹500; null for the Investment target and without one.
+     * {@code commitment} (Phase 13.3) marks the five fixed categories, whose budget is a monthly
+     * commitment counted in full rather than a limit.
      */
     public record Setting(String category, GoalType goalType, BigDecimal budget, LocalDate since, BigDecimal typical,
-                          BigDecimal suggested) {}
+                          BigDecimal suggested, boolean commitment) {}
 
-    public record Settings(YearMonth month, List<Setting> items) {}
+    /** {@code commitmentsSet}: the owner has saved the monthly commitments at least once. */
+    public record Settings(YearMonth month, List<Setting> items, boolean commitmentsSet) {}
 
     /** {@code budget} null removes the category's budget from this month on. */
     public record Change(String category, BigDecimal budget) {}
@@ -84,16 +93,29 @@ public class BudgetService {
                     BigDecimal suggested = goalType == GoalType.CAP ? roundUpToFill(typical) : null;
                     return new Setting(category, goalType,
                             b == null ? null : b.getMonthlyBudget(), b == null ? null : b.getEffectiveFrom(),
-                            typical, suggested);
+                            typical, suggested, Categories.FIXED.contains(category));
                 })
                 .toList();
-        return new Settings(month, items);
+        boolean commitmentsSet = profiles.findById(UserProfileRepository.SINGLETON_ID)
+                .map(UserProfile::isCommitmentsSet).orElse(false);
+        return new Settings(month, items, commitmentsSet);
     }
 
-    /** All-or-nothing: every change is validated before the first write. */
     @Transactional
     public Settings update(List<Change> changes) {
+        return update(changes, false);
+    }
+
+    /**
+     * All-or-nothing: every change is validated before the first write. {@code commitments}: the
+     * save comes from Plan's monthly commitments, so from now on they count as set (Phase 13.3).
+     */
+    @Transactional
+    public Settings update(List<Change> changes, boolean commitments) {
         validate(changes);
+        if (commitments) {
+            profiles.findById(UserProfileRepository.SINGLETON_ID).ifPresent(p -> p.setCommitmentsSet(true));
+        }
         LocalDate from = YearMonth.now(clock).atDay(1);
         Map<String, CategoryBudget> active = activeOn(from);
         for (Change change : changes) {

@@ -1,5 +1,6 @@
 package com.xpsb.eip.web;
 
+import com.xpsb.eip.categorization.Categories;
 import com.xpsb.eip.service.BadRequestException;
 import com.xpsb.eip.service.SummaryService;
 import com.xpsb.eip.service.model.CategoryAverages;
@@ -41,7 +42,8 @@ public class SummaryController {
                 .map(i -> new BudgetVsActualResponse.Item(
                         i.category(), i.budget(), i.actual(), i.delta(),
                         i.pctUsed(), i.goalType(), i.status(),
-                        i.projectedActual(), i.projectedPctUsed(), i.projectedStatus()))
+                        i.projectedActual(), i.projectedPctUsed(), i.projectedStatus(),
+                        Categories.FIXED.contains(i.category())))
                 .toList();
         return new BudgetVsActualResponse(month.toString(), CURRENCY,
                 meta.partialMonth(), meta.daysElapsed(), meta.daysInMonth(),

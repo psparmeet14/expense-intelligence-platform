@@ -50,6 +50,9 @@ class TransactionControllerContractTest {
     @MockitoBean
     private TransactionCreateService transactionCreateService;
 
+    @MockitoBean
+    private com.xpsb.eip.setaside.SetAsideService setAsideService;
+
     @Test
     void matchesSpecShape() throws Exception {
         when(transactionQueryService.transactionsFor(eq(YearMonth.of(2026, 6)), eq("Eat Out/Order"), any(), any())).thenReturn(
@@ -202,5 +205,45 @@ class TransactionControllerContractTest {
                 .andExpect(status().isOk());
 
         verify(transactionQueryService).transactionsFor(YearMonth.of(2026, 7), "Groceries", null, "pending_review");
+    }
+
+    // ---- Phase 13.3: paid from a set-aside --------------------------------
+
+    @Test
+    void create_passesTheSetAsideThrough() throws Exception {
+        UUID id = UUID.fromString("aaaaaaaa-0000-0000-0000-000000000002");
+        when(transactionCreateService.create(any())).thenReturn(new CreatedTransaction(
+                id, 0L, "app", "app:" + id, LocalDate.of(2026, 7, 11), "Shopping & Salon", null, null,
+                "HUMAN_CONFIRMED", "HUMAN"));
+
+        mvc.perform(post("/api/transactions").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"date":"2026-07-11","amount":6000,"txnType":"expense",
+                                 "category":"Shopping & Salon","setAsideId":3}
+                                """))
+                .andExpect(status().isCreated());
+
+        org.mockito.ArgumentCaptor<com.xpsb.eip.entry.CreateTransactionCommand> cmd =
+                org.mockito.ArgumentCaptor.forClass(com.xpsb.eip.entry.CreateTransactionCommand.class);
+        verify(transactionCreateService).create(cmd.capture());
+        org.assertj.core.api.Assertions.assertThat(cmd.getValue().setAsideId()).isEqualTo(3L);
+    }
+
+    @Test
+    void patchSetAside_movesAnEntry_andNullMovesItBack() throws Exception {
+        UUID id = UUID.fromString("aaaaaaaa-0000-0000-0000-000000000003");
+        when(setAsideService.assign(id, 3L)).thenReturn(new com.xpsb.eip.setaside.SetAsideService.Assignment(id, 3L, "Phone"));
+        when(setAsideService.assign(id, null)).thenReturn(new com.xpsb.eip.setaside.SetAsideService.Assignment(id, null, null));
+
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/transactions/" + id + "/set-aside")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"setAsideId\":3}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.txnId").value(id.toString()))
+                .andExpect(jsonPath("$.setAsideId").value(3))
+                .andExpect(jsonPath("$.setAsideName").value("Phone"));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/transactions/" + id + "/set-aside")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"setAsideId\":null}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.setAsideId").isEmpty());
     }
 }
