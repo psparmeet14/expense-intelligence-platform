@@ -9,6 +9,7 @@ import com.xpsb.eip.repository.projection.CategoryTotal;
 import com.xpsb.eip.repository.projection.MonthFlowTotal;
 import com.xpsb.eip.repository.projection.MonthTotal;
 import com.xpsb.eip.repository.projection.ReviewQueueProjection;
+import com.xpsb.eip.repository.projection.SetAsidePayment;
 import com.xpsb.eip.repository.projection.SplitRowProjection;
 import com.xpsb.eip.repository.projection.SubcategoryTotal;
 import com.xpsb.eip.repository.projection.TransactionDetailProjection;
@@ -561,4 +562,21 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
             ORDER BY txn_date, txn_id
             """, nativeQuery = true)
     List<ReviewQueueProjection> findSplitReviewQueue();
+
+    /**
+     * Expenses paid from a set-aside (Phase 13.3), dated on or before {@code today}, in the order
+     * they draw the balance down: by date, then by when they were recorded.
+     */
+    @Query(value = """
+            SELECT txn_id       AS txnId,
+                   set_aside_id AS setAsideId,
+                   txn_date     AS txnDate,
+                   amount       AS amount
+            FROM transactions
+            WHERE set_aside_id IS NOT NULL
+              AND txn_type = 'expense'
+              AND txn_date <= :today
+            ORDER BY txn_date, created_at, txn_id
+            """, nativeQuery = true)
+    List<SetAsidePayment> setAsidePayments(@Param("today") LocalDate today);
 }

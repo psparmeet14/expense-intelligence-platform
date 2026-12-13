@@ -45,7 +45,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(controllers = {TransactionController.class, SummaryController.class, ReviewController.class,
         SuggestController.class, SplitReviewController.class, NlQueryController.class, AuthController.class,
         AdvisorController.class, ProfileController.class, BudgetController.class, LedgerController.class,
-        SalaryController.class})
+        SalaryController.class, SetAsideController.class})
 @Import(SecurityConfig.class)
 @TestPropertySource(properties = {
         "eip.security.enabled=true",
@@ -87,6 +87,8 @@ class ApiSecurityEnabledTest {
     private com.xpsb.eip.salary.SalaryService salaryService;
     @MockitoBean
     private com.xpsb.eip.salary.SalaryMonthService salaryMonthService;
+    @MockitoBean
+    private com.xpsb.eip.setaside.SetAsideService setAsideService;
 
     // --- authentication ---------------------------------------------------------
 
@@ -295,6 +297,38 @@ class ApiSecurityEnabledTest {
         mvc.perform(put("/api/salary").with(user("owner").roles("OWNER")).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"salary\":100000}"))
                 .andExpect(status().isOk());
+    }
+
+    // --- Phase 13.3 set-asides: demo reads the list, only the owner changes it -------
+
+    private static final String SET_ASIDE_BODY = "{\"name\":\"Phone\",\"monthlyAmount\":4000}";
+
+    @Test
+    void demoCanReadSetAsides_butEveryWriteIs403() throws Exception {
+        when(setAsideService.overview()).thenReturn(new com.xpsb.eip.setaside.SetAsideService.Overview(
+                java.time.YearMonth.of(2026, 12), java.util.List.of(), java.math.BigDecimal.ZERO, null));
+        mvc.perform(get("/api/set-asides").with(user("demo").roles("DEMO")))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/set-asides").with(user("demo").roles("DEMO")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(SET_ASIDE_BODY))
+                .andExpect(status().isForbidden());
+        mvc.perform(put("/api/set-asides/1").with(user("demo").roles("DEMO")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(SET_ASIDE_BODY))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/set-asides/1/close").with(user("demo").roles("DEMO")).with(csrf()))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void ownerCreatesSetAsides_onlyWithCsrf() throws Exception {
+        when(setAsideService.create(any())).thenReturn(new com.xpsb.eip.setaside.SetAsideService.Overview(
+                java.time.YearMonth.of(2026, 12), java.util.List.of(), java.math.BigDecimal.ZERO, null));
+        mvc.perform(post("/api/set-asides").with(user("owner").roles("OWNER"))
+                        .contentType(MediaType.APPLICATION_JSON).content(SET_ASIDE_BODY))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/set-asides").with(user("owner").roles("OWNER")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(SET_ASIDE_BODY))
+                .andExpect(status().isCreated());
     }
 
     // --- login / logout / me -------------------------------------------------------
