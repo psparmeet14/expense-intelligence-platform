@@ -94,7 +94,8 @@ class SalaryMonthServiceTest {
         assertThat(v.spent()).isEqualByComparingTo("44500");
         assertThat(v.invested()).isEqualByComparingTo("20000");
         assertThat(v.left()).isEqualByComparingTo("35500");
-        assertThat(v.leftPct()).isEqualByComparingTo("35.5");
+        assertThat(v.kept()).isEqualByComparingTo("55500");    // salary − spent: invested + left
+        assertThat(v.keptPct()).isEqualByComparingTo("55.5");
         assertThat(v.daysLeft()).isEqualTo(26);
         assertThat(v.daysInMonth()).isEqualTo(31);
         assertThat(v.committed()).isEqualByComparingTo("0");
@@ -128,10 +129,34 @@ class SalaryMonthServiceTest {
 
         assertThat(v.current()).isFalse();
         assertThat(v.left()).isEqualByComparingTo("30000");   // 100,000 − 50,000 − 20,000
-        assertThat(v.leftPct()).isEqualByComparingTo("30.0");
+        assertThat(v.kept()).isEqualByComparingTo("50000");   // investments count as kept
+        assertThat(v.keptPct()).isEqualByComparingTo("50.0");
         assertThat(v.daysLeft()).isNull();
         assertThat(v.perDay()).isNull();
         assertThat(v.projectedLeft()).isNull();
+    }
+
+    @Test
+    void pastMonth_investedMoreThanWasLeft_stillKeptTheDifference() {
+        when(txns.categoryMonthTotals("expense", "2026-11", "2026-11")).thenReturn(List.of(row("2026-11", "Shopping & Salon", 92000)));
+        when(txns.categoryMonthTotals("investment", "2026-11", "2026-11")).thenReturn(List.of(row("2026-11", "Investment", 15000)));
+
+        SalaryMonthService.MonthView v = service.month(NOV);
+
+        assertThat(v.left()).isEqualByComparingTo("-7000");   // 100,000 − 92,000 − 15,000
+        assertThat(v.kept()).isEqualByComparingTo("8000");
+        assertThat(v.keptPct()).isEqualByComparingTo("8.0");
+    }
+
+    @Test
+    void pastMonth_spentMoreThanTheSalary_keptIsNegative() {
+        when(txns.categoryMonthTotals("expense", "2026-11", "2026-11")).thenReturn(List.of(row("2026-11", "Shopping & Salon", 105000)));
+        when(txns.categoryMonthTotals("investment", "2026-11", "2026-11")).thenReturn(List.of());
+
+        SalaryMonthService.MonthView v = service.month(NOV);
+
+        assertThat(v.kept()).isEqualByComparingTo("-5000");
+        assertThat(v.keptPct()).isEqualByComparingTo("-5.0");
     }
 
     @Test
@@ -142,6 +167,7 @@ class SalaryMonthServiceTest {
 
         assertThat(v.salary()).isNull();
         assertThat(v.left()).isNull();
+        assertThat(v.kept()).isNull();
         assertThat(v.perDay()).isNull();
         assertThat(v.spent()).isEqualByComparingTo("44500");
     }

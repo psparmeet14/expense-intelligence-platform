@@ -81,7 +81,7 @@ public class SalaryMonthService {
      */
     public record MonthView(YearMonth month, boolean current, BigDecimal salary, BigDecimal spent,
                             BigDecimal invested, BigDecimal left, BigDecimal leftPct,
-                            BigDecimal savingsTargetPct, Integer daysLeft, Integer daysInMonth,
+                            BigDecimal kept, BigDecimal keptPct, BigDecimal savingsTargetPct, Integer daysLeft, Integer daysInMonth,
                             BigDecimal committed, List<Committed> committedItems, BigDecimal perDay,
                             BigDecimal typicalMonth, BigDecimal projectedLeft,
                             LocalDate lastEntry, Integer behindDays, boolean behind) {}
@@ -96,13 +96,13 @@ public class SalaryMonthService {
 
         BigDecimal pay = salary.salaryFor(month);
         if (pay == null) {
-            return new MonthView(month, current, null, spent, invested, null, null, target,
+            return new MonthView(month, current, null, spent, invested, null, null, null, null, target,
                     null, null, null, null, null, null, null, null, null, false);
         }
         BigDecimal left = pay.subtract(spent).subtract(invested).setScale(2, RoundingMode.HALF_UP);
         BigDecimal leftPct = left.multiply(HUNDRED).divide(pay, 1, RoundingMode.HALF_UP);
         if (!current) {
-            return new MonthView(month, false, pay, spent, invested, left, leftPct, target,
+            return new MonthView(month, false, pay, spent, invested, left, leftPct, null, null, target,
                     null, null, null, null, null, null, null, null, null, false);
         }
 
@@ -120,7 +120,7 @@ public class SalaryMonthService {
                 .subtract(typical.multiply(BigDecimal.valueOf(daysLeft))
                         .divide(BigDecimal.valueOf(daysInMonth), 2, RoundingMode.HALF_UP));
 
-        return new MonthView(month, true, pay, spent, invested, left, leftPct, target, daysLeft, daysInMonth,
+        return new MonthView(month, true, pay, spent, invested, left, leftPct, null, null, target, daysLeft, daysInMonth,
                 committed, committedItems, perDay, typical, projected,
                 fresh.lastEntry(), fresh.behindDays(), fresh.behind());
     }

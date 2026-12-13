@@ -11,6 +11,7 @@ import com.xpsb.eip.repository.projection.MonthTotal;
 import com.xpsb.eip.salary.SalaryService;
 import com.xpsb.eip.service.SummaryService;
 import com.xpsb.eip.service.model.BudgetVsActualItem;
+import com.xpsb.eip.service.model.CategoryAverages;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -178,6 +179,43 @@ class AdvisorServiceTest {
     }
 
     @Test
+    void savingsHealth_usesEachMonthsOwnSalary_keptOverSalary() {
+        // Phase 13.1: Σ(salary − spent) ÷ Σ salary. A raise mid-window (95k Jan–Mar, 100k
+        // Apr–Jun) with ₹40k spent every month → kept 3×55k + 3×60k = 345k of 585k = 59.0%,
+        // not 60% (today's salary applied to every month).
+        for (int m = 1; m <= 6; m++) {
+            lenient().when(salary.salaryFor(YearMonth.of(2026, m))).thenReturn(bd(m <= 3 ? 95_000 : 100_000));
+        }
+        when(txns.categoryMonthTotals("expense", "2026-01", "2026-06")).thenReturn(List.of(
+                cmt("2026-01", 40_000), cmt("2026-02", 40_000), cmt("2026-03", 40_000),
+                cmt("2026-04", 40_000), cmt("2026-05", 40_000), cmt("2026-06", 40_000)));
+
+        SavingsHealth h = advisor.savingsHealth();
+
+        assertThat(h.profileComplete()).isTrue();
+        assertThat(h.actualSavingsRatePct()).isEqualByComparingTo(new BigDecimal("59.0"));
+    }
+
+    @Test
+    void savingsGapInsight_saysKeptOverTheWindow_investmentsIncluded() {
+        when(profile.getSavingsTargetPct()).thenReturn(bd(70));
+        for (int m = 1; m <= 6; m++) {
+            lenient().when(salary.salaryFor(YearMonth.of(2026, m))).thenReturn(bd(m <= 3 ? 95_000 : 100_000));
+        }
+        when(txns.categoryMonthTotals("expense", "2026-01", "2026-06")).thenReturn(List.of(
+                cmt("2026-01", 40_000), cmt("2026-02", 40_000), cmt("2026-03", 40_000),
+                cmt("2026-04", 40_000), cmt("2026-05", 40_000), cmt("2026-06", 40_000)));
+
+        when(summary.categoryAverages()).thenReturn(new CategoryAverages(null, null, null, List.of(), null));
+
+        Insight gap = advisor.monthlyInsights(null).stream()
+                .filter(i -> i.type().equals("SAVINGS_GAP")).findFirst().orElseThrow();
+
+        assertThat(gap.title()).isEqualTo(
+                "Over the last 6 months you kept 59% of your salary (investments included); your target is 70%.");
+    }
+
+    @Test
     void savingsHealth_incompleteWithoutIncome() {
         when(salary.salaryFor(YearMonth.of(2026, 7))).thenReturn(null);
         when(txns.incomeByMonth(any(), any())).thenReturn(List.of());
@@ -213,6 +251,13 @@ class AdvisorServiceTest {
             public String getSubcategory() { return sub; }
             public BigDecimal getTotal() { return bd(total); }
         };
+    }
+
+    /** Plain data, not a mock (built inside other stubbings). One expense category per month. */
+    private record Cmt(String getYm, String getCategory, BigDecimal getTotal) implements CategoryMonthTotal {}
+
+    private static CategoryMonthTotal cmt(String ym, long total) {
+        return new Cmt(ym, "Groceries", bd(total));
     }
 
     private static MonthTotal month(String ym, long total) {
