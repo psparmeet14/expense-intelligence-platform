@@ -94,6 +94,7 @@ describe('Advisor', () => {
     await screen.findByLabelText('verdict');
     expect(screen.queryByText('₹1,00,000')).toBeNull();                 // income line masked
     expect(screen.getByText('₹30,000')).toBeTruthy();                   // essentials aren't salary
+    expect(screen.getByText('− Essentials, average month')).toBeTruthy(); // "typical" means one figure only
     window.localStorage.clear();
   });
 });

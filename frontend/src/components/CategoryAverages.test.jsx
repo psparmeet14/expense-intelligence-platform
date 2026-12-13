@@ -18,9 +18,9 @@ const data = {
 };
 
 describe('CategoryAverages', () => {
-  test('states the window and the excluded partial month', () => {
+  test('states both windows and the excluded partial month', () => {
     render(<CategoryAverages data={data} />);
-    expect(screen.getByText(/From your last 16 full months/)).toBeTruthy();
+    expect(screen.getByText(/From your last 12 full months · all-time: 16 months/)).toBeTruthy();
     expect(screen.getByText(/Jul 2026 not counted yet/)).toBeTruthy();
   });
 
@@ -46,5 +46,11 @@ describe('CategoryAverages', () => {
   test('renders nothing when there are no complete months', () => {
     const { container } = render(<CategoryAverages data={{ ...data, categories: [] }} />);
     expect(container.firstChild).toBeNull();
+  });
+
+  test("the middle-month column isn't called \"typical\" — that word means the Budgets page's figure", () => {
+    render(<CategoryAverages data={data} />);
+    expect(screen.getByText('Middle month')).toBeTruthy();
+    expect(screen.queryByText('Typical month')).toBeNull();
   });
 });

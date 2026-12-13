@@ -6,11 +6,11 @@ const SETTINGS = {
   month: '2026-12',
   currency: 'INR',
   items: [
-    { category: 'Eat Out/Order', goalType: 'cap', budget: 10000.0, since: '2025-03', typical: 6240.0 },
-    { category: 'Investment', goalType: 'target', budget: 25000.0, since: '2025-03', typical: 15000.0 },
-    { category: 'Bills', goalType: 'cap', budget: 5000.0, since: '2025-03', typical: 430.0 },
-    { category: 'Utilities', goalType: 'cap', budget: null, since: null, typical: null },
-    { category: 'Rent', goalType: 'cap', budget: null, since: null, typical: 12000.0 },
+    { category: 'Eat Out/Order', goalType: 'cap', budget: 10000.0, since: '2025-03', typical: 6240.0, suggested: 7000.0 },
+    { category: 'Investment', goalType: 'target', budget: 25000.0, since: '2025-03', typical: 15000.0, suggested: null },
+    { category: 'Bills', goalType: 'cap', budget: 5000.0, since: '2025-03', typical: 430.0, suggested: 500.0 },
+    { category: 'Utilities', goalType: 'cap', budget: null, since: null, typical: null, suggested: null },
+    { category: 'Rent', goalType: 'cap', budget: null, since: null, typical: 12000.0, suggested: 12000.0 },
   ],
 };
 
@@ -48,14 +48,14 @@ describe('Budgets', () => {
     expect(screen.getByText(/Typical month ₹6,240/)).toBeTruthy();
   });
 
-  it('Fill with my typical redrafts each existing spending budget, rounded up to ₹500 — target and empty boxes stay', async () => {
+  it("Fill with my typical copies the server's suggestion into each existing spending budget — target and empty boxes stay", async () => {
     global.fetch = mockFetch();
     render(<Budgets />);
     await screen.findByLabelText(/Eat Out\/Order/);
 
     fireEvent.click(screen.getByRole('button', { name: 'Fill with my typical' }));
 
-    expect(screen.getByLabelText(/Eat Out\/Order/).value).toBe('6500');
+    expect(screen.getByLabelText(/Eat Out\/Order/).value).toBe('7000');   // the server's figure, not re-derived here
     expect(screen.getByLabelText(/Bills/).value).toBe('500');
     expect(screen.getByLabelText(/Investment/).value).toBe('25000');   // a target, not a cap
     expect(screen.getByLabelText(/Utilities/).value).toBe('');         // no history

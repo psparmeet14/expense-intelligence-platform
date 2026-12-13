@@ -36,6 +36,13 @@ export function fmtDayShort(iso) {
 }
 
 /** True when the given YYYY-MM is the current calendar month (partial data). */
+/**
+ * The month the Overview opens on. Scaffold: the latest month in the list.
+ */
+export function defaultMonth(months, today = new Date()) {
+  return months[months.length - 1];
+}
+
 export function isCurrentMonth(ym) {
   const now = new Date();
   const cur = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;

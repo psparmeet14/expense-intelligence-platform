@@ -48,6 +48,14 @@ describe('SalaryCard', () => {
     expect(await screen.findByText(/As of 6 Dec: ₹35,500 to spend over 25 days → about ₹1,420 a day/)).toBeTruthy();
   });
 
+  it('behind, nothing this month yet: no "as of" a day in the previous month — the whole month is left', async () => {
+    mockMonth({ ...CURRENT, behind: true, lastEntry: '2026-11-28', behindDays: 5, daysLeft: 31, perDay: 1145.16 });
+    renderCard();
+
+    const line = await screen.findByText(/₹35,500 to spend over 31 days → about ₹1,145 a day/);
+    expect(line.textContent).not.toMatch(/As of/);
+  });
+
   const PAST = { ...CURRENT, month: '2026-11', current: false, daysLeft: null, perDay: null, projectedLeft: null };
 
   it('past month: what was kept — invested plus unspent — against the savings target', async () => {

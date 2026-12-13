@@ -8,6 +8,7 @@ import com.xpsb.eip.repository.UserProfileRepository;
 import com.xpsb.eip.repository.projection.CategoryMonthTotal;
 import com.xpsb.eip.repository.projection.CategorySubMonthTotal;
 import com.xpsb.eip.repository.projection.MonthTotal;
+import com.xpsb.eip.service.model.ProjectionMeta;
 import com.xpsb.eip.salary.SalaryService;
 import com.xpsb.eip.service.SummaryService;
 import com.xpsb.eip.service.model.BudgetVsActualItem;
@@ -213,6 +214,94 @@ class AdvisorServiceTest {
 
         assertThat(gap.title()).isEqualTo(
                 "Over the last 6 months you kept 59% of your salary (investments included); your target is 70%.");
+    }
+
+    // --- review fixes: figures and wording agree --------------------------------
+
+    @Test
+    void savingsHealth_countsOnlyMonthsWithASalary_andReportsTheFiguresItUsed() {
+        // Salary on record for May and June only; ₹60k spent every month. The rate covers those
+        // two months — (40k + 40k) ÷ 200k = 40.0% — and says so, with the average salary and
+        // spend it was built from (so the Ask tool's figures reconcile: 1 − 60k/100k = 40%).
+        lenient().when(salary.salaryFor(YearMonth.of(2026, 5))).thenReturn(bd(100_000));
+        lenient().when(salary.salaryFor(YearMonth.of(2026, 6))).thenReturn(bd(100_000));
+        when(txns.categoryMonthTotals("expense", "2026-01", "2026-06")).thenReturn(List.of(
+                cmt("2026-01", 60_000), cmt("2026-02", 60_000), cmt("2026-03", 60_000),
+                cmt("2026-04", 60_000), cmt("2026-05", 60_000), cmt("2026-06", 60_000)));
+
+        SavingsHealth h = advisor.savingsHealth();
+
+        assertThat(h.actualSavingsRatePct()).isEqualByComparingTo(new BigDecimal("40.0"));
+        assertThat(h.windowMonths()).isEqualTo(2);
+        assertThat(h.incomeUsed()).isEqualByComparingTo(bd(100_000));
+        assertThat(h.avgMonthlyExpense()).isEqualByComparingTo(bd(60_000));
+    }
+
+    @Test
+    void savingsHealth_fallbackWithoutMonthlySalaries_claimsNoWindow() {
+        // No complete month has a salary: today's income against the average month (60%). That
+        // isn't "the last 6 months", so the window is left out — label and insight alike.
+        when(profile.getSavingsTargetPct()).thenReturn(bd(70));
+        when(summary.categoryAverages()).thenReturn(new CategoryAverages(null, null, null, List.of(), null));
+
+        SavingsHealth h = advisor.savingsHealth();
+        Insight gap = advisor.monthlyInsights(null).stream()
+                .filter(i -> i.type().equals("SAVINGS_GAP")).findFirst().orElseThrow();
+
+        assertThat(h.windowMonths()).isNull();
+        assertThat(gap.title()).isEqualTo(
+                "You keep about 60% of your salary (investments included); your target is 70%.");
+    }
+
+    @Test
+    void savingsGapInsight_roundsDown_soItNeverReadsAsMeetingTheTarget() {
+        // 19.6% kept against a 20% target: shown as 19%, not "you kept 20%… your target is 20%".
+        for (int m = 1; m <= 6; m++) {
+            lenient().when(salary.salaryFor(YearMonth.of(2026, m))).thenReturn(bd(100_000));
+        }
+        when(txns.categoryMonthTotals("expense", "2026-01", "2026-06")).thenReturn(List.of(
+                cmt("2026-01", 80_400), cmt("2026-02", 80_400), cmt("2026-03", 80_400),
+                cmt("2026-04", 80_400), cmt("2026-05", 80_400), cmt("2026-06", 80_400)));
+        when(summary.categoryAverages()).thenReturn(new CategoryAverages(null, null, null, List.of(), null));
+
+        Insight gap = advisor.monthlyInsights(null).stream()
+                .filter(i -> i.type().equals("SAVINGS_GAP")).findFirst().orElseThrow();
+
+        assertThat(gap.title()).isEqualTo(
+                "Over the last 6 months you kept 19% of your salary (investments included); your target is 20%.");
+    }
+
+    @Test
+    void budgetBreachInsight_roundsThePaceUp_soItStaysAboveTheBudget() {
+        // On pace for ₹8,000.40 against an ₹8,000 budget: "on pace for ₹8001", never "₹8000".
+        when(summary.projectionMeta(any())).thenReturn(new ProjectionMeta(true, 15, 31));
+        when(summary.budgetVsActual(any())).thenReturn(List.of(new BudgetVsActualItem("Eat Out/Order",
+                bd(8_000), new BigDecimal("3871.16"), new BigDecimal("4128.84"), BigDecimal.ZERO, GoalType.CAP,
+                BudgetStatus.UNDER, new BigDecimal("8000.40"), BigDecimal.ZERO, BudgetStatus.OVER)));
+        when(summary.categoryAverages()).thenReturn(new CategoryAverages(null, null, null, List.of(), null));
+
+        Insight breach = advisor.monthlyInsights(null).stream()
+                .filter(i -> i.type().equals("BUDGET_BREACH")).findFirst().orElseThrow();
+
+        assertThat(breach.title()).endsWith("on pace for ₹8001)");
+    }
+
+    @Test
+    void driftInsight_namesTheTwelveMonthAverage_inWholeRupees() {
+        // "typical" now means one thing (the Budgets page's typical month); this baseline is the
+        // 12-month average, so it says that.
+        when(summary.projectionMeta(any())).thenReturn(new ProjectionMeta(true, 15, 31));
+        when(summary.budgetVsActual(any())).thenReturn(List.of(new BudgetVsActualItem("Eat Out/Order",
+                bd(20_000), bd(10_000), bd(10_000), BigDecimal.ZERO, GoalType.CAP,
+                BudgetStatus.UNDER, bd(18_000), BigDecimal.ZERO, BudgetStatus.UNDER)));
+        when(summary.categoryAverages()).thenReturn(new CategoryAverages(null, null, null, List.of(
+                new CategoryAverages.Item("Eat Out/Order", new BigDecimal("7650.40"), null, null, null,
+                        bd(20_000), null, 12)), null));
+
+        Insight drift = advisor.monthlyInsights(null).stream()
+                .filter(i -> i.type().equals("DRIFT")).findFirst().orElseThrow();
+
+        assertThat(drift.title()).isEqualTo("Eat Out/Order is running 31% above your 12-month average ₹7650");
     }
 
     @Test

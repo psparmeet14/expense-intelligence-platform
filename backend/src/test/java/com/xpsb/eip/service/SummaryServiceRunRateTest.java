@@ -297,4 +297,19 @@ class SummaryServiceRunRateTest {
         assertThat(meta.behind()).isTrue();
         assertThat(eat.projectedActual()).isEqualByComparingTo("0.00");
     }
+
+    // ---- Review fix: the month list always offers the current month --------
+
+    @Test
+    void months_alwaysIncludeTheCurrentMonth_evenBeforeAnythingIsRecordedInIt() {
+        // 3 Jan, nothing logged for January yet: the Overview must still be able to open on it
+        // (that's where "behind" is shown). Months with data — future pre-filled ones included —
+        // stay, in order.
+        when(transactions.months()).thenReturn(List.of("2025-11", "2025-12", "2026-02"));
+
+        assertThat(serviceAsOf(LocalDate.of(2026, 1, 3)).months())
+                .containsExactly("2025-11", "2025-12", "2026-01", "2026-02");
+        assertThat(serviceAsOf(LocalDate.of(2025, 12, 20)).months())
+                .containsExactly("2025-11", "2025-12", "2026-02");   // already there: not repeated
+    }
 }

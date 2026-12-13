@@ -37,10 +37,10 @@ class BudgetControllerContractTest {
 
     private static final BudgetService.Settings SETTINGS = new BudgetService.Settings(YearMonth.of(2026, 12), List.of(
             new BudgetService.Setting("Eat Out/Order", GoalType.CAP, new BigDecimal("10000.00"), LocalDate.of(2025, 3, 1),
-                    new BigDecimal("6250.00")),
+                    new BigDecimal("6250.00"), new BigDecimal("6500.00")),
             new BudgetService.Setting("Investment", GoalType.TARGET, new BigDecimal("25000.00"), LocalDate.of(2026, 12, 1),
-                    new BigDecimal("15000.00")),
-            new BudgetService.Setting("Utilities", GoalType.CAP, null, null, null)));
+                    new BigDecimal("15000.00"), null),
+            new BudgetService.Setting("Utilities", GoalType.CAP, null, null, null, null)));
 
     @Autowired
     private MockMvc mvc;
@@ -62,6 +62,8 @@ class BudgetControllerContractTest {
                 .andExpect(jsonPath("$.items[0].since").value("2025-03"))
                 .andExpect(jsonPath("$.items[0].typical").value(6250.00))
                 .andExpect(jsonPath("$.items[2].typical").isEmpty())
+                .andExpect(jsonPath("$.items[0].suggested").value(6500.00))
+                .andExpect(jsonPath("$.items[1].suggested").isEmpty())
                 .andExpect(jsonPath("$.items[1].goalType").value("target"))
                 .andExpect(jsonPath("$.items[2].budget").isEmpty())
                 .andExpect(jsonPath("$.items[2].since").isEmpty());

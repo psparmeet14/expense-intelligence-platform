@@ -112,6 +112,12 @@ class BudgetServiceIntegrationTest {
         assertThat(item(s, "Eat Out/Order").typical()).isEqualByComparingTo("6250");   // (6200 + 6300) / 2
         assertThat(item(s, "Investment").typical()).isEqualByComparingTo("7500");      // 0, 0, 0, 15k, 15k, 15k
         assertThat(item(s, "Groceries").typical()).isNull();                            // no spend in the window
+
+        // Review fix: the server works out what "Fill with my typical" puts in each box —
+        // the typical month rounded up to the next ₹500, for spending budgets only.
+        assertThat(item(s, "Eat Out/Order").suggested()).isEqualByComparingTo("6500");
+        assertThat(item(s, "Investment").suggested()).isNull();                         // a target: not filled
+        assertThat(item(s, "Groceries").suggested()).isNull();                          // no typical month
     }
 
     private static void insert(JdbcTemplate sql, String day, long amount, String category, String type, String ref) {

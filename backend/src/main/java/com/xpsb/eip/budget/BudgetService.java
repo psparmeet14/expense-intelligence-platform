@@ -59,7 +59,8 @@ public class BudgetService {
      * {@code typical} (Phase 13.1) is the category's typical month ({@link TypicalSpend}) —
      * Investment from the investment flow — null without history or spend in the window.
      */
-    public record Setting(String category, GoalType goalType, BigDecimal budget, LocalDate since, BigDecimal typical) {}
+    public record Setting(String category, GoalType goalType, BigDecimal budget, LocalDate since, BigDecimal typical,
+                          BigDecimal suggested) {}
 
     public record Settings(YearMonth month, List<Setting> items) {}
 
@@ -78,7 +79,7 @@ public class BudgetService {
                     GoalType goalType = GoalType.forCategory(category);
                     BigDecimal typical = (goalType == GoalType.TARGET ? investTypical : spendTypical).get(category);
                     return new Setting(category, goalType,
-                            b == null ? null : b.getMonthlyBudget(), b == null ? null : b.getEffectiveFrom(), typical);
+                            b == null ? null : b.getMonthlyBudget(), b == null ? null : b.getEffectiveFrom(), typical, null);
                 })
                 .toList();
         return new Settings(month, items);
