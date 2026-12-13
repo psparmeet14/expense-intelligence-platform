@@ -3,6 +3,7 @@ package com.xpsb.eip.advisor;
 import com.xpsb.eip.domain.BudgetStatus;
 import com.xpsb.eip.domain.GoalType;
 import com.xpsb.eip.domain.UserProfile;
+import com.xpsb.eip.plan.FlexibleMoneyService;
 import com.xpsb.eip.repository.TransactionRepository;
 import com.xpsb.eip.repository.UserProfileRepository;
 import com.xpsb.eip.repository.projection.CategoryMonthTotal;
@@ -13,6 +14,7 @@ import com.xpsb.eip.salary.SalaryService;
 import com.xpsb.eip.service.SummaryService;
 import com.xpsb.eip.service.model.BudgetVsActualItem;
 import com.xpsb.eip.service.model.CategoryAverages;
+import com.xpsb.eip.setaside.SetAsideService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -34,9 +36,13 @@ import static org.mockito.Mockito.when;
 /**
  * Unit tests for the affordability bands + savings health. All collaborators are mocked so
  * the exact numbers are pinned; a fixed clock (2026-07-15) makes "trailing months" and
- * "current month" deterministic. Base scenario: income ₹100,000 · savings target 20% (₹20k)
- * · essential avg ₹30k · discretionary spent this month ₹5k → discretionary budget ₹50k,
- * room-before ₹45k. stretchShare default 0.5 → the STRETCH threshold is ₹22,500.
+ * "current month" deterministic. Savings health: income ₹100,000 · savings target 20% ·
+ * essential avg ₹30k.
+ *
+ * <p>Affordability (Phase 13.3) reads flexible money: salary ₹1,00,000 − commitments ₹52,000 −
+ * set-asides ₹7,000 = ₹41,000 flexible; ₹12,400 spent → room ₹28,600, 17 days left.
+ * stretchShare default 0.5 → the STRETCH threshold is ₹14,300. Set-aside balances: Phone ₹60,000,
+ * Festivals ₹9,000, Trip ₹52,000. All invented.
  */
 class AdvisorServiceTest {
 
@@ -47,7 +53,11 @@ class AdvisorServiceTest {
     private SalaryService salary;
     private NatureClassifier nature;
     private UserProfile profile;
+    private FlexibleMoneyService flexibleMoney;
+    private SetAsideService setAsides;
     private AdvisorService advisor;
+
+    private static final FlexibleMoneyService.FlexibleMonth FLEX = flexMonth(true, new BigDecimal("100000.00"));
 
     @BeforeEach
     void setUp() {
@@ -57,7 +67,14 @@ class AdvisorServiceTest {
         salary = mock(SalaryService.class);
         nature = mock(NatureClassifier.class);
         profile = mock(UserProfile.class);
-        advisor = new AdvisorService(summary, txns, profiles, salary, nature, new AdvisorProps(), clock);
+        flexibleMoney = mock(FlexibleMoneyService.class);
+        setAsides = mock(SetAsideService.class);
+        advisor = new AdvisorService(summary, txns, profiles, salary, nature, new AdvisorProps(), flexibleMoney, setAsides, clock);
+        lenient().when(flexibleMoney.current()).thenReturn(FLEX);
+        SetAsideService.Overview overview = new SetAsideService.Overview(YearMonth.of(2026, 7), List.of(
+                setAside(3L, "Phone", 60_000), setAside(4L, "Festivals", 9_000), setAside(5L, "Trip", 52_000)),
+                bd(7_000), null);
+        lenient().when(setAsides.overview()).thenReturn(overview);
 
         lenient().when(profiles.findById(UserProfileRepository.SINGLETON_ID)).thenReturn(Optional.of(profile));
         lenient().when(profile.getSavingsTargetPct()).thenReturn(bd(20));
@@ -83,40 +100,50 @@ class AdvisorServiceTest {
         lenient().when(txns.categoryMonthTotals(any(), any(), any())).thenReturn(List.of());
     }
 
-    // --- affordability bands ---------------------------------------------------
+    // --- affordability bands (Phase 13.3: on flexible money) -------------------
 
     @Test
-    void comfortable_smallDiscretionaryPurchase() {
-        AffordabilityVerdict v = advisor.affordability(bd(10_000), null);
+    void comfortable_carriesTheFlexibleFigures_andThePerDayAfterIt() {
+        AffordabilityVerdict v = advisor.affordability(bd(8_000), null);
         assertThat(v.band()).isEqualTo(Band.COMFORTABLE);
-        assertThat(v.incomeUsed()).isEqualByComparingTo(bd(100_000));
-        assertThat(v.savingsTargetMonthly()).isEqualByComparingTo(bd(20_000));
-        assertThat(v.essentialAvgMonthly()).isEqualByComparingTo(bd(30_000));
-        assertThat(v.roomBefore()).isEqualByComparingTo(bd(45_000));
-        assertThat(v.roomAfter()).isEqualByComparingTo(bd(35_000));
+        assertThat(v.salary()).isEqualByComparingTo(bd(100_000));
+        assertThat(v.commitments()).isEqualByComparingTo(bd(52_000));
+        assertThat(v.setAsides()).isEqualByComparingTo(bd(7_000));
+        assertThat(v.flexible()).isEqualByComparingTo(bd(41_000));
+        assertThat(v.everydaySpent()).isEqualByComparingTo(bd(12_400));
+        assertThat(v.roomBefore()).isEqualByComparingTo(bd(28_600));
+        assertThat(v.roomAfter()).isEqualByComparingTo(bd(20_600));
+        assertThat(v.daysLeft()).isEqualTo(17);
+        assertThat(v.perDayAfter()).isEqualByComparingTo("1211.76");   // 20,600 / 17
+        assertThat(v.setAside()).isNull();
+        assertThat(v.fromSetAside()).isEqualByComparingTo("0");
+        assertThat(v.couldCover()).isNull();
+        assertThat(v.note()).startsWith("Comfortable — this fits within what's left to spend this month.");
+        assertThat(v.note()).doesNotContain("₹");   // shown while salary figures are hidden
     }
 
     @Test
     void stretchThreshold_boundary_isExclusive() {
-        // Exactly half the room (₹22,500) is still COMFORTABLE; one rupee more is a STRETCH.
-        assertThat(advisor.affordability(bd(22_500), null).band()).isEqualTo(Band.COMFORTABLE);
-        assertThat(advisor.affordability(bd(22_501), null).band()).isEqualTo(Band.STRETCH);
+        // Exactly half the room (₹14,300) is still COMFORTABLE; one rupee more is a STRETCH.
+        assertThat(advisor.affordability(bd(14_300), null).band()).isEqualTo(Band.COMFORTABLE);
+        assertThat(advisor.affordability(bd(14_301), null).band()).isEqualTo(Band.STRETCH);
     }
 
     @Test
     void postpone_boundary_atRoom() {
         // Exactly at the room is affordable (STRETCH, since it eats most of it); one over is POSTPONE.
-        assertThat(advisor.affordability(bd(45_000), null).band()).isEqualTo(Band.STRETCH);
-        assertThat(advisor.affordability(bd(45_001), null).band()).isEqualTo(Band.POSTPONE);
+        assertThat(advisor.affordability(bd(28_600), null).band()).isEqualTo(Band.STRETCH);
+        assertThat(advisor.affordability(bd(28_601), null).band()).isEqualTo(Band.POSTPONE);
     }
 
     @Test
-    void postpone_reportsAffordableNextMonthWhenFreshRoomCovers() {
-        AffordabilityVerdict fits = advisor.affordability(bd(50_000), null);   // == discretionary budget
+    void postpone_saysItFitsFromThe1st_whenAFreshMonthsFlexibleMoneyCovers() {
+        AffordabilityVerdict fits = advisor.affordability(bd(41_000), null);   // == flexible money
         assertThat(fits.band()).isEqualTo(Band.POSTPONE);
         assertThat(fits.affordableNextMonth()).isTrue();
+        assertThat(fits.note()).contains("fits from the 1st");
 
-        AffordabilityVerdict tooBig = advisor.affordability(bd(60_000), null);  // > a full month's room
+        AffordabilityVerdict tooBig = advisor.affordability(bd(41_001), null);
         assertThat(tooBig.band()).isEqualTo(Band.POSTPONE);
         assertThat(tooBig.affordableNextMonth()).isFalse();
     }
@@ -128,6 +155,7 @@ class AdvisorServiceTest {
         AffordabilityVerdict v = advisor.affordability(bd(4_000), "Eat Out/Order");
         assertThat(v.band()).isEqualTo(Band.STRETCH);
         assertThat(v.categoryRoom()).isEqualByComparingTo(bd(3_000));
+        assertThat(v.note()).contains("pushes Eat Out/Order past its budget");
     }
 
     @Test
@@ -138,29 +166,77 @@ class AdvisorServiceTest {
     }
 
     @Test
+    void aSetAsideThatCoversIt_isComfortable_andLeavesTheRoomAlone() {
+        AffordabilityVerdict v = advisor.affordability(bd(55_000), "Shopping & Salon", 3L);
+        assertThat(v.band()).isEqualTo(Band.COMFORTABLE);
+        assertThat(v.setAside().name()).isEqualTo("Phone");
+        assertThat(v.setAside().balance()).isEqualByComparingTo(bd(60_000));
+        assertThat(v.fromSetAside()).isEqualByComparingTo(bd(55_000));
+        assertThat(v.roomAfter()).isEqualByComparingTo(bd(28_600));
+        assertThat(v.note()).startsWith("Comfortable — your Phone set-aside covers it.");
+    }
+
+    @Test
+    void aSetAsideThatCoversPart_leavesTheRestToTheRoom() {
+        AffordabilityVerdict v = advisor.affordability(bd(30_000), null, 4L);   // Festivals: 9,000
+        assertThat(v.fromSetAside()).isEqualByComparingTo(bd(9_000));
+        assertThat(v.roomAfter()).isEqualByComparingTo(bd(7_600));             // 28,600 − 21,000
+        assertThat(v.band()).isEqualTo(Band.STRETCH);                           // 21,000 > half the room
+    }
+
+    @Test
+    void tooLittleRoom_namesTheSmallestSetAsideThatWouldCoverIt() {
+        AffordabilityVerdict v = advisor.affordability(bd(50_000), null);
+        assertThat(v.band()).isEqualTo(Band.POSTPONE);
+        assertThat(v.couldCover().name()).isEqualTo("Trip");                    // 52,000: smallest that covers 50,000
+        assertThat(v.note()).contains("Your Trip set-aside could cover it.");
+
+        assertThat(advisor.affordability(bd(70_000), null).couldCover()).isNull();
+    }
+
+    @Test
+    void anUnknownSetAside_isRejected() {
+        try {
+            advisor.affordability(bd(1_000), null, 99L);
+            throw new AssertionError("expected IllegalArgumentException");
+        } catch (IllegalArgumentException expected) {
+            assertThat(expected.getMessage()).contains("99");
+        }
+    }
+
+    @Test
+    void setAsideNamed_ignoresCase_andListsTheNamesWhenUnknown() {
+        assertThat(advisor.setAsideIdNamed(" phone ")).isEqualTo(3L);
+        try {
+            advisor.setAsideIdNamed("Car");
+            throw new AssertionError("expected IllegalArgumentException");
+        } catch (IllegalArgumentException expected) {
+            assertThat(expected.getMessage()).contains("Car").contains("Phone").contains("Festivals");
+        }
+    }
+
+    @Test
     void unknownCategory_rejected() {
         assertThatThrownByAffordability("Groggeries");
     }
 
-    // --- profile-incomplete + income fallback ----------------------------------
+    // --- not set up yet ----------------------------------------------------------
 
     @Test
-    void profileIncomplete_whenNoIncomeAnywhere() {
-        when(salary.salaryFor(YearMonth.of(2026, 7))).thenReturn(null);
-        when(txns.incomeByMonth(any(), any())).thenReturn(List.of());
+    void profileIncomplete_untilTheCommitmentsAreSet() {
+        when(flexibleMoney.current()).thenReturn(flexMonth(false, new BigDecimal("100000.00")));
         AffordabilityVerdict v = advisor.affordability(bd(10_000), null);
         assertThat(v.band()).isEqualTo(Band.PROFILE_INCOMPLETE);
-        assertThat(v.note()).contains("income");
+        assertThat(v.note()).contains("monthly commitments");
+        assertThat(v.roomBefore()).isNull();
     }
 
     @Test
-    void incomeFallsBackToTrailingIncomeRowsWhenNoSalarySet() {
-        when(salary.salaryFor(YearMonth.of(2026, 7))).thenReturn(null);
-        when(txns.incomeByMonth("2026-01", "2026-06")).thenReturn(List.of(
-                month("2026-05", 100_000), month("2026-06", 100_000)));   // avg 100k
+    void profileIncomplete_withoutASalary() {
+        when(flexibleMoney.current()).thenReturn(flexMonth(true, null));
         AffordabilityVerdict v = advisor.affordability(bd(10_000), null);
-        assertThat(v.band()).isEqualTo(Band.COMFORTABLE);
-        assertThat(v.incomeUsed()).isEqualByComparingTo(bd(100_000));
+        assertThat(v.band()).isEqualTo(Band.PROFILE_INCOMPLETE);
+        assertThat(v.note()).contains("salary");
     }
 
     // --- savings health --------------------------------------------------------
@@ -288,6 +364,21 @@ class AdvisorServiceTest {
     }
 
     @Test
+    void aFixedCategoryOverItsBudget_isOverItsCommitment() {
+        // Phase 13.3: the five fixed categories' budgets are commitments, and say so.
+        when(summary.projectionMeta(any())).thenReturn(new ProjectionMeta(false, 31, 31));
+        when(summary.budgetVsActual(any())).thenReturn(List.of(new BudgetVsActualItem("Utilities",
+                bd(2_000), bd(2_600), bd(-600), BigDecimal.ZERO, GoalType.CAP,
+                BudgetStatus.OVER, bd(2_600), BigDecimal.ZERO, BudgetStatus.OVER)));
+        when(summary.categoryAverages()).thenReturn(new CategoryAverages(null, null, null, List.of(), null));
+
+        Insight breach = advisor.monthlyInsights(YearMonth.of(2026, 6)).stream()
+                .filter(i -> i.type().equals("BUDGET_BREACH")).findFirst().orElseThrow();
+
+        assertThat(breach.title()).isEqualTo("Utilities is over its ₹2000 commitment (₹2600 so far)");
+    }
+
+    @Test
     void driftInsight_namesTheTwelveMonthAverage_inWholeRupees() {
         // "typical" now means one thing (the Budgets page's typical month); this baseline is the
         // 12-month average, so it says that.
@@ -361,6 +452,20 @@ class AdvisorServiceTest {
 
     private static BigDecimal bd(long v) {
         return BigDecimal.valueOf(v);
+    }
+
+    /** July's flexible money; without commitments or a salary the flexible figures are null. */
+    private static FlexibleMoneyService.FlexibleMonth flexMonth(boolean commitmentsSet, BigDecimal salary) {
+        boolean ready = commitmentsSet && salary != null;
+        return new FlexibleMoneyService.FlexibleMonth(YearMonth.of(2026, 7), salary, commitmentsSet,
+                new BigDecimal("52000.00"), List.of(), new BigDecimal("7000.00"), List.of(), BigDecimal.ZERO.setScale(2), List.of(),
+                ready ? new BigDecimal("41000.00") : null, new BigDecimal("12400.00"), ready ? new BigDecimal("28600.00") : null,
+                17, 31, ready ? new BigDecimal("1682.35") : null, null, null,
+                com.xpsb.eip.service.model.Freshness.of(java.time.LocalDate.of(2026, 7, 15), java.time.LocalDate.of(2026, 7, 14)));
+    }
+
+    private static SetAsideService.Item setAside(long id, String name, long balance) {
+        return new SetAsideService.Item(id, name, bd(1_000), null, YearMonth.of(2026, 1), null, bd(balance), bd(0), bd(balance));
     }
 
     private static BudgetVsActualItem capItem(String category, long budget, long actual) {

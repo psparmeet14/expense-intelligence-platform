@@ -41,7 +41,7 @@ public class AdvisorController {
             throw new BadRequestException("amount must be a positive number");
         }
         try {
-            return advisor.affordability(request.amount(), request.category());
+            return advisor.affordability(request.amount(), request.category(), request.setAsideId());
         } catch (IllegalArgumentException e) {
             throw new UnprocessableException(e.getMessage());
         }

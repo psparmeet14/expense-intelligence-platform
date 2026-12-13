@@ -34,16 +34,21 @@ public class AdvisorTools {
 
     @Tool(name = "check_affordability",
             description = "Decide whether the user can afford a purchase. THE VERDICT IS COMPUTED FOR YOU — "
-                    + "state it as-is: COMFORTABLE, STRETCH (affordable but tight), POSTPONE (would dip into their "
-                    + "savings target — do NOT soften this into a yes), or PROFILE_INCOMPLETE (no income on file). "
-                    + "Use for any 'should I buy / can I afford X for ₹N' question. 'category' is optional; give one "
-                    + "of the 11 when the user names what they're buying.")
+                    + "state it as-is: COMFORTABLE, STRETCH (affordable but tight), POSTPONE (more than what's left to "
+                    + "spend this month after their commitments and set-asides — do NOT soften this into a yes), or "
+                    + "PROFILE_INCOMPLETE (salary or monthly commitments not set yet). Use for any 'should I buy / can I "
+                    + "afford X for ₹N' question. 'category' is optional; give one of the 11 when the user names what "
+                    + "they're buying. 'setAside' is optional: the name of a set-aside the user says they'll pay from.")
     public AffordabilityVerdict checkAffordability(
             @ToolParam(description = "the purchase amount in rupees, e.g. 60000") double amount,
-            @ToolParam(description = "optional: one of the 11 categories the purchase falls under", required = false) String category) {
+            @ToolParam(description = "optional: one of the 11 categories the purchase falls under", required = false) String category,
+            @ToolParam(description = "optional: the name of the set-aside to pay from, e.g. Phone", required = false) String setAside) {
+        String cat = blankToNull(category);
+        String setAsideName = blankToNull(setAside);
         invocations.add(new ToolInvocation("check_affordability",
-                params("amount", amount, "category", blankToNull(category))));
-        return advisor.affordability(BigDecimal.valueOf(amount), blankToNull(category));
+                params("amount", amount, "category", cat, "setAside", setAsideName)));
+        Long setAsideId = setAsideName == null ? null : advisor.setAsideIdNamed(setAsideName);
+        return advisor.affordability(BigDecimal.valueOf(amount), cat, setAsideId);
     }
 
     @Tool(name = "savings_health",

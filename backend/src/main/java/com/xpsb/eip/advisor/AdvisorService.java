@@ -3,6 +3,7 @@ package com.xpsb.eip.advisor;
 import com.xpsb.eip.categorization.Categories;
 import com.xpsb.eip.domain.GoalType;
 import com.xpsb.eip.domain.UserProfile;
+import com.xpsb.eip.plan.FlexibleMoneyService;
 import com.xpsb.eip.repository.TransactionRepository;
 import com.xpsb.eip.repository.UserProfileRepository;
 import com.xpsb.eip.repository.projection.CategoryMonthTotal;
@@ -13,6 +14,7 @@ import com.xpsb.eip.service.model.BudgetVsActualItem;
 import com.xpsb.eip.service.model.CategoryAverages;
 import com.xpsb.eip.service.model.ProjectionMeta;
 import com.xpsb.eip.service.model.SubcategorySummary;
+import com.xpsb.eip.setaside.SetAsideService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -52,29 +54,46 @@ public class AdvisorService {
     private final SalaryService salary;
     private final NatureClassifier nature;
     private final AdvisorProps props;
+    private final FlexibleMoneyService flexibleMoney;
+    private final SetAsideService setAsides;
     private final Clock clock;
 
     @Autowired
     public AdvisorService(SummaryService summary, TransactionRepository txns, UserProfileRepository profiles,
-                          SalaryService salary, NatureClassifier nature, AdvisorProps props) {
-        this(summary, txns, profiles, salary, nature, props, Clock.systemDefaultZone());
+                          SalaryService salary, NatureClassifier nature, AdvisorProps props,
+                          FlexibleMoneyService flexibleMoney, SetAsideService setAsides) {
+        this(summary, txns, profiles, salary, nature, props, flexibleMoney, setAsides, Clock.systemDefaultZone());
     }
 
     /** Clock-injecting constructor for deterministic tests. */
     public AdvisorService(SummaryService summary, TransactionRepository txns, UserProfileRepository profiles,
-                          SalaryService salary, NatureClassifier nature, AdvisorProps props, Clock clock) {
+                          SalaryService salary, NatureClassifier nature, AdvisorProps props,
+                          FlexibleMoneyService flexibleMoney, SetAsideService setAsides, Clock clock) {
         this.summary = summary;
         this.txns = txns;
         this.profiles = profiles;
         this.salary = salary;
         this.nature = nature;
         this.props = props;
+        this.flexibleMoney = flexibleMoney;
+        this.setAsides = setAsides;
         this.clock = clock;
     }
 
     // ----------------------------------------------------------------- affordability
 
     public AffordabilityVerdict affordability(BigDecimal amount, String category) {
+        return affordability(amount, category, null);
+    }
+
+    /**
+     * "Can I afford it?" on flexible money (Phase 13.3): the room is what's left to spend this
+     * month, the same figure Home shows. A chosen set-aside covers what its balance can, and the
+     * room is judged against the rest. Bands: Postpone when the rest is more than the room;
+     * Stretch when it takes more than {@code stretchShare} of the room or pushes its category past
+     * its budget; otherwise Comfortable — and Comfortable outright when the set-aside covers it all.
+     */
+    public AffordabilityVerdict affordability(BigDecimal amount, String category, Long setAsideId) {
         if (amount == null || amount.signum() <= 0) {
             throw new IllegalArgumentException("amount must be a positive number");
         }
@@ -82,22 +101,27 @@ public class AdvisorService {
         if (cat != null && !Categories.isValid(cat)) {
             throw new IllegalArgumentException("unknown category: '" + cat + "' — valid: " + Categories.ALL);
         }
-
-        BigDecimal income = resolvedMonthlyIncome();
-        if (income == null) {
-            return new AffordabilityVerdict(Band.PROFILE_INCOMPLETE, scale2(amount), cat,
-                    null, null, null, null, null, null, null, null, null, null,
-                    0, scale2(BigDecimal.ZERO), false,
-                    "Add your monthly income in the profile and I can tell you whether this fits. " + DISCLAIMER);
+        SetAsideService.Item chosen = null;
+        List<SetAsideService.Item> listed = setAsides.overview().items();
+        if (setAsideId != null) {
+            chosen = listed.stream().filter(i -> i.id().equals(setAsideId)).findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException("no set-aside " + setAsideId + " to pay from"));
         }
 
-        BigDecimal targetPct = profile().getSavingsTargetPct();
-        BigDecimal savingsTarget = income.multiply(targetPct).divide(HUNDRED, 2, RoundingMode.HALF_UP);
-        BigDecimal essentialAvg = essentialAvgMonthly();
-        BigDecimal discBudget = income.subtract(essentialAvg).subtract(savingsTarget);
-        BigDecimal discSpent = discretionarySpentThisMonth();
-        BigDecimal roomBefore = discBudget.subtract(discSpent);
-        BigDecimal roomAfter = roomBefore.subtract(amount);
+        FlexibleMoneyService.FlexibleMonth f = flexibleMoney.current();
+        if (!f.ready()) {
+            String missing = f.salary() == null ? "your salary" : "your monthly commitments";
+            return new AffordabilityVerdict(Band.PROFILE_INCOMPLETE, scale2(amount), cat,
+                    null, null, null, null, null, null, null, null, null, null, scale2(BigDecimal.ZERO), null,
+                    null, null, null, 0, scale2(BigDecimal.ZERO), false,
+                    "Set " + missing + " on Plan and I can tell you whether this fits. " + DISCLAIMER);
+        }
+
+        BigDecimal fromSetAside = chosen == null ? BigDecimal.ZERO : amount.min(chosen.balance().max(BigDecimal.ZERO));
+        BigDecimal rest = amount.subtract(fromSetAside);
+        BigDecimal roomBefore = f.flexibleLeft();
+        BigDecimal roomAfter = roomBefore.subtract(rest);
+        BigDecimal perDayAfter = roomAfter.divide(BigDecimal.valueOf(f.daysLeft()), 2, RoundingMode.HALF_UP);
 
         BigDecimal catBudget = null, catActual = null, catRoom = null;
         if (cat != null) {
@@ -125,14 +149,17 @@ public class AdvisorService {
             }
         }
 
-        boolean fitsRoom = amount.compareTo(roomBefore) <= 0;
-        boolean breachesCat = catRoom != null && amount.compareTo(catRoom) > 0;
+        boolean covered = rest.signum() == 0;
+        boolean fitsRoom = rest.compareTo(roomBefore) <= 0;
+        boolean breachesCat = catRoom != null && rest.compareTo(catRoom) > 0;
         boolean eatsMost = roomBefore.signum() > 0
-                && amount.compareTo(roomBefore.multiply(BigDecimal.valueOf(props.getStretchShare()))) > 0;
-        boolean affordableNextMonth = amount.compareTo(discBudget) <= 0;
+                && rest.compareTo(roomBefore.multiply(BigDecimal.valueOf(props.getStretchShare()))) > 0;
+        boolean affordableNextMonth = rest.compareTo(f.flexible()) <= 0;
 
         Band band;
-        if (!fitsRoom) {
+        if (covered) {
+            band = Band.COMFORTABLE;
+        } else if (!fitsRoom) {
             band = Band.POSTPONE;
         } else if (breachesCat || eatsMost) {
             band = Band.STRETCH;
@@ -140,22 +167,49 @@ public class AdvisorService {
             band = Band.COMFORTABLE;
         }
 
+        AffordabilityVerdict.SetAsideRef couldCover = null;
+        if (chosen == null && band == Band.POSTPONE) {
+            couldCover = listed.stream()
+                    .filter(i -> i.balance().compareTo(amount) >= 0)
+                    .min(java.util.Comparator.comparing(SetAsideService.Item::balance))
+                    .map(AdvisorService::ref).orElse(null);
+        }
+
         return new AffordabilityVerdict(band, scale2(amount), cat,
-                scale2(income), savingsTarget, essentialAvg, scale2(discBudget), scale2(discSpent),
-                scale2(roomBefore), scale2(roomAfter),
+                scale2(f.salary()), f.commitments(), f.setAsides(), f.flexible(), f.everydaySpent(),
+                scale2(roomBefore), scale2(roomAfter), f.daysLeft(), perDayAfter,
+                chosen == null ? null : ref(chosen), scale2(fromSetAside), couldCover,
                 catBudget == null ? null : scale2(catBudget),
                 catActual == null ? null : scale2(catActual),
                 catRoom == null ? null : scale2(catRoom),
                 similarMonths, scale2(similarTotal), affordableNextMonth,
-                affordabilityNote(band, cat, affordableNextMonth));
+                affordabilityNote(band, cat, breachesCat, affordableNextMonth, covered ? chosen : null, couldCover));
     }
 
-    private String affordabilityNote(Band band, String cat, boolean nextMonth) {
+    /** The set-aside named {@code name} (any case), for Ask's affordability tool. */
+    public Long setAsideIdNamed(String name) {
+        List<SetAsideService.Item> listed = setAsides.overview().items();
+        return listed.stream().filter(i -> i.name().equalsIgnoreCase(name.strip())).map(SetAsideService.Item::id)
+                .findFirst().orElseThrow(() -> new IllegalArgumentException("no set-aside named '" + name + "' — "
+                        + (listed.isEmpty() ? "there are none" : "there are: "
+                        + listed.stream().map(SetAsideService.Item::name).toList())));
+    }
+
+    private static AffordabilityVerdict.SetAsideRef ref(SetAsideService.Item i) {
+        return new AffordabilityVerdict.SetAsideRef(i.id(), i.name(), i.balance());
+    }
+
+    /** Words only: no salary-derived amounts, so the note can show while salary figures are hidden. */
+    private String affordabilityNote(Band band, String cat, boolean breachesCat, boolean nextMonth,
+                                     SetAsideService.Item coveredBy, AffordabilityVerdict.SetAsideRef couldCover) {
         String head = switch (band) {
-            case COMFORTABLE -> "Comfortable — this fits within what you have left for non-essentials this month.";
-            case STRETCH -> "Affordable, but tight" + (cat == null ? "" : " and it pushes " + cat + " past its budget") + ".";
-            case POSTPONE -> "Hold off — this would eat into your savings target this month."
-                    + (nextMonth ? " A fresh month's room would cover it, so it's affordable from the 1st." : "");
+            case COMFORTABLE -> coveredBy != null
+                    ? "Comfortable — your " + coveredBy.name() + " set-aside covers it."
+                    : "Comfortable — this fits within what's left to spend this month.";
+            case STRETCH -> "Affordable, but tight" + (breachesCat ? " and it pushes " + cat + " past its budget" : "") + ".";
+            case POSTPONE -> "Hold off — this is more than what's left to spend this month."
+                    + (nextMonth ? " A fresh month's flexible money would cover it, so it fits from the 1st." : "")
+                    + (couldCover == null ? "" : " Your " + couldCover.name() + " set-aside could cover it.");
             case PROFILE_INCOMPLETE -> "";
         };
         return head + " " + DISCLAIMER;
@@ -334,7 +388,8 @@ public class AdvisorService {
             if ("OVER".equals(status)) {
                 out.add(new Insight("BUDGET_BREACH", "alert",
                         it.category() + (meta.partialMonth() ? " is heading over" : " is over") + " its ₹"
-                                + plain(it.budget()) + " budget (₹"
+                                + plain(it.budget()) + (Categories.FIXED.contains(it.category()) ? " commitment" : " budget")
+                                + " (₹"
                                 + plain(it.actual()) + " so far" + (meta.partialMonth()
                                 // Rounded up: a pace just over the budget must still read as over it.
                                 ? ", on pace for ₹" + plain(it.projectedActual().setScale(0, RoundingMode.CEILING)) : "") + ")",
@@ -470,14 +525,6 @@ public class AdvisorService {
         BigDecimal sum = txns.expenseByNatureInRange(fmt(ms.get(0)), fmt(ms.get(ms.size() - 1))).stream()
                 .map(CategorySubMonthTotal::getTotal).reduce(BigDecimal.ZERO, BigDecimal::add);
         return sum.divide(BigDecimal.valueOf(ms.size()), 2, RoundingMode.HALF_UP);
-    }
-
-    private BigDecimal discretionarySpentThisMonth() {
-        YearMonth ym = YearMonth.now(clock);
-        BigDecimal sum = txns.expenseByNatureInRange(fmt(ym), fmt(ym)).stream()
-                .filter(r -> !nature.isEssential(r.getCategory(), r.getSubcategory()))
-                .map(CategorySubMonthTotal::getTotal).reduce(BigDecimal.ZERO, BigDecimal::add);
-        return scale2(sum);
     }
 
     /** category -> 12-month monthly average (from the tested category-averages view). */

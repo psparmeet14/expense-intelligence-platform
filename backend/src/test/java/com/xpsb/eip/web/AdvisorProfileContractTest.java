@@ -47,12 +47,35 @@ class AdvisorProfileContractTest {
 
     @Test
     void check_returnsVerdictJson() throws Exception {
-        when(advisor.affordability(any(), any())).thenReturn(verdict(Band.POSTPONE));
+        when(advisor.affordability(any(), any(), any())).thenReturn(verdict(Band.POSTPONE));
         mvc.perform(post("/api/advisor/check").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"amount\":60000,\"category\":\"Shopping & Salon\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.band").value("POSTPONE"))
-                .andExpect(jsonPath("$.amount").value(60000));
+                .andExpect(jsonPath("$.amount").value(60000))
+                .andExpect(jsonPath("$.flexible").value(41000))
+                .andExpect(jsonPath("$.roomBefore").value(28600))
+                .andExpect(jsonPath("$.perDayAfter").value(-1846.15))
+                .andExpect(jsonPath("$.couldCover.name").value("Phone"))
+                .andExpect(jsonPath("$.couldCover.balance").value(60000))
+                .andExpect(jsonPath("$.incomeUsed").doesNotExist());
+    }
+
+    @Test
+    void check_passesTheSetAsideThrough() throws Exception {
+        when(advisor.affordability(any(), any(), any())).thenReturn(verdict(Band.COMFORTABLE));
+        mvc.perform(post("/api/advisor/check").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\":60000,\"setAsideId\":3}"))
+                .andExpect(status().isOk());
+        org.mockito.Mockito.verify(advisor).affordability(BigDecimal.valueOf(60000), null, 3L);
+    }
+
+    @Test
+    void check_unknownSetAside_is422() throws Exception {
+        when(advisor.affordability(any(), any(), any())).thenThrow(new IllegalArgumentException("no set-aside 9 to pay from"));
+        mvc.perform(post("/api/advisor/check").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\":100,\"setAsideId\":9}"))
+                .andExpect(status().isUnprocessableEntity());
     }
 
     @Test
@@ -96,6 +119,9 @@ class AdvisorProfileContractTest {
     private static AffordabilityVerdict verdict(Band band) {
         BigDecimal z = BigDecimal.ZERO;
         return new AffordabilityVerdict(band, BigDecimal.valueOf(60000), "Shopping & Salon",
-                BigDecimal.valueOf(100000), z, z, z, z, z, z, null, null, null, 0, z, false, "note");
+                BigDecimal.valueOf(100000), BigDecimal.valueOf(52000), BigDecimal.valueOf(7000), BigDecimal.valueOf(41000),
+                BigDecimal.valueOf(12400), BigDecimal.valueOf(28600), BigDecimal.valueOf(-31400), 17, new BigDecimal("-1846.15"),
+                null, z, new AffordabilityVerdict.SetAsideRef(3L, "Phone", BigDecimal.valueOf(60000)),
+                null, null, null, 0, z, false, "note");
     }
 }
