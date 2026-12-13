@@ -101,7 +101,7 @@ function CurrentMonth({ data, monthName }) {
       )}
       {projected != null && (
         <div style={{ fontSize: 13, marginTop: 6, color: projected >= 0 ? 'oklch(0.34 0.01 260)' : RED }}
-             title={`A usual month outside rent and home support: ${fmtINR(Number(data.typicalMonth))} (median of each category over your last 6 months)`}>
+             title={`A usual month outside rent and home support: ${fmtINR(Number(data.typicalMonth))} (each category's typical month over your last 6 full months)`}>
           At your usual pace you'll end {monthName} {projected >= 0
             ? <>with about <strong style={{ color: GREEN }}>{fmtINR(projected)}</strong> left</>
             : <>about <strong>{fmtINR(-projected)}</strong> short</>}
