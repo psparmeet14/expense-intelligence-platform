@@ -33,11 +33,16 @@ function looksMultiItem(desc) {
  * Phase 3 entry form — the app's first create path. Live suggest is suggest-only: it
  * pre-selects a strong category or offers ranked chips, always editable, and degrades
  * silently to manual on any LLM failure/timeout. The server re-validates everything.
+ *
+ * Phase 13.3: an expense can be paid from a set-aside ("Pay from", shown once one exists). It
+ * draws that balance down instead of this month's money; what the balance can't cover is
+ * everyday spending, which the server works out.
  */
 export default function AddTransaction({ onCreated, readOnly = false }) {
   const taxonomyRes = useApi('/api/taxonomy');
   const taxonomy = taxonomyRes.data;
   const categories = taxonomy ? Object.keys(taxonomy) : [];
+  const setAsides = useApi('/api/set-asides').data?.items ?? [];
 
   const [date, setDate] = useState(today());
   const [amount, setAmount] = useState('');
@@ -46,6 +51,7 @@ export default function AddTransaction({ onCreated, readOnly = false }) {
   const [category, setCategory] = useState('');
   const [subcategory, setSubcategory] = useState(null);
   const [merchant, setMerchant] = useState('');
+  const [payFrom, setPayFrom] = useState('');                // Phase 13.3: a set-aside id, or '' for this month
   const [acceptedSource, setAcceptedSource] = useState(null);  // origin of an accepted suggestion: 'RULE' | 'LLM' | null (manual)
   const [chips, setChips] = useState([]);                  // ranked options when not pre-selected
   const [splitItems, setSplitItems] = useState(null);      // Phase 5: proposed line items, or null
@@ -128,6 +134,8 @@ export default function AddTransaction({ onCreated, readOnly = false }) {
     && paise(amount) === splitItems.reduce((s, i) => s + paise(i.amount), 0);
   const willSplit = useSplit && splitBalanced;
 
+  const fromSetAside = txnType === 'expense' && payFrom !== '' ? setAsides.find((a) => String(a.id) === payFrom) : null;
+
   async function submit(e) {
     e.preventDefault();
     if (!valid || busy) return;
@@ -147,12 +155,14 @@ export default function AddTransaction({ onCreated, readOnly = false }) {
         items: willSplit
           ? splitItems.map((i) => ({ label: i.label, amount: i.amount, subcategory: i.subcategory ?? null }))
           : undefined,
+        setAsideId: fromSetAside ? fromSetAside.id : null,
       });
-      const note = `Added ₹${Number(amount).toLocaleString('en-IN')} · ${category}${willSplit ? ` · ${splitItems.length} items` : ''}`;
+      const note = `Added ₹${Number(amount).toLocaleString('en-IN')} · ${category}${willSplit ? ` · ${splitItems.length} items` : ''}`
+        + (fromSetAside ? ` · from ${fromSetAside.name}` : '');
       setToast(note);
       // reset for rapid multi-entry; keep date + txnType (usually the same in a session)
       setAmount(''); setDescription(''); setCategory(''); setSubcategory(null);
-      setMerchant(''); setAcceptedSource(null); setChips([]); setSplitItems(null); setUseSplit(true);
+      setMerchant(''); setAcceptedSource(null); setChips([]); setSplitItems(null); setUseSplit(true); setPayFrom('');
       onCreated?.(note);   // the dashboard re-fetches (and the add sheet closes, showing this note)
       setTimeout(() => setToast(null), 2600);
     } catch (err) {
@@ -231,6 +241,18 @@ export default function AddTransaction({ onCreated, readOnly = false }) {
             <input id="merchant" type="text" placeholder="(none)" value={merchant} onChange={(e) => setMerchant(e.target.value)} style={field} />
           </div>
         </div>
+
+        {txnType === 'expense' && setAsides.length > 0 && (
+          <div style={{ marginTop: 14 }}>
+            <label style={label} htmlFor="payFrom">Pay from</label>
+            <select id="payFrom" value={payFrom} onChange={(e) => setPayFrom(e.target.value)} style={field}>
+              <option value="">This month's money</option>
+              {setAsides.map((a) => (
+                <option key={a.id} value={String(a.id)}>{a.name} set-aside (₹{Number(a.balance).toLocaleString('en-IN')} in it)</option>
+              ))}
+            </select>
+          </div>
+        )}
 
         {splitBalanced && (
           <div style={{ marginTop: 14, border: '1px solid oklch(0.88 0.03 255)', background: 'oklch(0.98 0.012 255)', borderRadius: 9, padding: '10px 12px' }}>

@@ -39,7 +39,7 @@ export default function Activity({ refreshKey = 0, readOnly = false }) {
           </div>
         )}
       </section>
-      <Transactions refreshKey={refreshKey} />
+      <Transactions refreshKey={refreshKey} readOnly={readOnly} />
     </>
   );
 }
