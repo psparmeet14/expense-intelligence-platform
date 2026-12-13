@@ -5,7 +5,7 @@ import { PrivacyProvider } from '../lib/privacy.jsx';
 import { routeFetch } from '../testing/routeFetch.js';
 
 const HEALTH = { savings: { profileComplete: true, actualSavingsRatePct: 55, windowMonths: 6, targetSavingsRatePct: 20, benchmarkRatePct: 20, emergencyFundMonths: 4.2 },
-  spending: { essentialTotal: 60000, discretionaryTotal: 40000 } };
+  spending: { essentialTotal: 62000, discretionaryTotal: 38000 } };
 
 const renderHealth = () => render(<PrivacyProvider><FinancialHealth /></PrivacyProvider>);
 

@@ -80,10 +80,10 @@ class SalaryMonthServiceTest {
         lenient().when(setAsides.month(DEC)).thenReturn(decDrawn);
         lenient().when(setAsides.month(NOV)).thenReturn(novDrawn);
 
-        expense("2026-12", row("2026-12", "Home", 30000), row("2026-12", "Rent", 12000),
+        expense("2026-12", row("2026-12", "Home", 29000), row("2026-12", "Rent", 13000),
                 row("2026-12", "Eat Out/Order", 1500), row("2026-12", "Transport", 1000));
         invested("2026-12", 20000);
-        expense("2026-11", row("2026-11", "Home", 30000), row("2026-11", "Rent", 12000), row("2026-11", "Eat Out/Order", 8000));
+        expense("2026-11", row("2026-11", "Home", 29000), row("2026-11", "Rent", 14000), row("2026-11", "Eat Out/Order", 7000));
         invested("2026-11", 18000);
     }
 

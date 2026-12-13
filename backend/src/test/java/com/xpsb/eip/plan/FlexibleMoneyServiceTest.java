@@ -41,7 +41,7 @@ import static org.mockito.Mockito.when;
  *               Shopping 9,000, of which 6,000 paid from Phone
  *  everyday     2,400 + 3,000 + 1,800 + 1,600 + (9,000 − 6,000) + 600                   = 12,400
  *  left         41,000 − 12,400 = 28,600 → per day 28,600 / 26 = 1,100
- *  Jun–Nov      Eat Out 8,000 · Groceries 6,000 · Shopping median 11,000 (Rent, Home left out)
+ *  Jun–Nov      Eat Out 7,500 · Groceries 6,500 · Shopping median 11,000 (Rent, Home left out)
  *  typical      25,000 → month-end 28,600 − 25,000 × 26 / 31                              = 7,632.26
  * </pre>
  */
@@ -103,8 +103,8 @@ class FlexibleMoneyServiceTest {
         for (int i = 0; i < 6; i++) {
             String ym = MONTHS.get(i);
             window.add(row(ym, "Shopping & Salon", shopping[i]));
-            window.add(row(ym, "Eat Out/Order", 8000));
-            window.add(row(ym, "Groceries", 6000));
+            window.add(row(ym, "Eat Out/Order", 7500));
+            window.add(row(ym, "Groceries", 6500));
             window.add(row(ym, "Rent", 12000));
             window.add(row(ym, "Home", 15000));
         }
