@@ -1,4 +1,4 @@
-import { fmtDayMonth, fmtINR, monthLabel } from '../lib/format.js';
+import { fmtDayMonth, fmtINR, inMonth, monthLabel } from '../lib/format.js';
 import { useIsMobile } from '../lib/useIsMobile.js';
 
 // Design's budget-status visual language
@@ -27,6 +27,7 @@ function chipText(item) {
 
 /** Current month: where the category is heading by month-end (projectedStatus + projectedActual). */
 function paceText(item) {
+  if (Number(item.projectedActual) === 0) return 'Nothing yet';   // no pace to speak of
   const to = fmtINR(item.projectedActual);
   switch (item.projectedStatus) {
     case 'UNDER':
@@ -169,7 +170,9 @@ export default function BudgetVsActual({ month, data, loading, error, onSelectRo
         <>
           {data.partialMonth && (
             <div style={{ margin: '14px 0 4px', padding: '10px 14px', background: 'oklch(0.97 0.015 255)', border: '1px solid oklch(0.9 0.02 255)', borderRadius: 9, fontSize: 13, color: 'oklch(0.42 0.04 255)', lineHeight: 1.5 }}>
-              <strong style={{ fontWeight: 700 }}>{label} so far ({data.behind && data.lastEntry ? `to ${fmtDayMonth(data.lastEntry)}` : `day ${data.daysElapsed} of ${data.daysInMonth}`}).</strong> Colours show where each category is heading by month-end at your current pace; fixed costs like rent, bills and investment count once, as paid.
+              {data.behind && data.lastEntry && !inMonth(data.lastEntry, data.month)
+                ? <><strong style={{ fontWeight: 700 }}>{label}: no everyday spending recorded yet.</strong> Fixed costs like rent, bills and investment count once, as paid.</>
+                : <><strong style={{ fontWeight: 700 }}>{label} so far ({data.behind && data.lastEntry ? `to ${fmtDayMonth(data.lastEntry)}` : `day ${data.daysElapsed} of ${data.daysInMonth}`}).</strong> Colours show where each category is heading by month-end at your current pace; fixed costs like rent, bills and investment count once, as paid.</>}
             </div>
           )}
           <div style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 2 }}>

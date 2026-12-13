@@ -17,6 +17,13 @@ public final class Categories {
 
     public static final Set<String> SET = Set.copyOf(ALL);
 
+    /**
+     * Fixed costs: paid once a month at a known amount (Home — household support — lands as one
+     * payment like Rent). Projections count them as recorded, never extrapolated, and since they
+     * can be entered ahead they don't show how current the data is (Phase 13.1 freshness).
+     */
+    public static final Set<String> FIXED = Set.of("Rent", "Home", "Investment", "Utilities", "Bills");
+
     /** Sentinel for a model prediction that isn't one of the 11 categories. */
     public static final String INVALID = "INVALID";
 

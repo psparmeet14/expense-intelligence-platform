@@ -18,6 +18,8 @@ import com.xpsb.eip.service.model.Freshness;
 import com.xpsb.eip.service.model.ProjectionMeta;
 import com.xpsb.eip.service.model.SubcategorySummary;
 import com.xpsb.eip.service.model.TrendPoint;
+import java.util.ArrayList;
+import java.util.Collections;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -52,7 +54,7 @@ public class SummaryService {
      */
     // Home (Phase 12): household support lands as one monthly payment like Rent — extrapolating
     // a day-1 lump from the to-date pace would project it at ~5× its size by day 6.
-    private static final Set<String> FIXED_CATEGORIES = Set.of("Rent", "Home", "Investment", "Utilities", "Bills");
+    private static final Set<String> FIXED_CATEGORIES = Categories.FIXED;
 
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 
@@ -72,8 +74,21 @@ public class SummaryService {
         this.clock = clock;
     }
 
+    /**
+     * Months with data, plus the current month even before anything is recorded in it — the
+     * Overview opens there, which is where "behind" is shown (Phase 13.1 review fix). Future
+     * months with pre-filled rows stay. Ascending.
+     */
     public List<String> months() {
-        return transactions.months();
+        List<String> months = transactions.months();
+        String current = YearMonth.now(clock).toString();
+        if (months.contains(current)) {
+            return months;
+        }
+        List<String> withCurrent = new ArrayList<>(months);
+        withCurrent.add(current);
+        Collections.sort(withCurrent);
+        return withCurrent;
     }
 
     /**

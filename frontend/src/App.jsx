@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useApi } from './api/useApi.js';
 import { fetchMe, logout } from './api/auth.js';
-import { fmtINR } from './lib/format.js';
+import { defaultMonth, fmtINR } from './lib/format.js';
 import { useIsMobile } from './lib/useIsMobile.js';
 import Login from './components/Login.jsx';
 import MonthPicker from './components/MonthPicker.jsx';
@@ -99,9 +99,9 @@ function Dashboard({ auth, onLogout }) {
   // the drawer shows — 'expense' for spend rows, 'investment' for the Investment row.
   const [drilldown, setDrilldown] = useState(null);
 
-  // Default to the latest month once the list arrives.
+  // Open on the current month once the list arrives (the server always lists it).
   useEffect(() => {
-    if (months && months.length && !month) setMonth(months[months.length - 1]);
+    if (months && months.length && !month) setMonth(defaultMonth(months));
   }, [months, month]);
 
   // Close the drill-down when the month changes (its rows would be stale).
@@ -198,7 +198,7 @@ function Dashboard({ auth, onLogout }) {
 
         {view === 'overview' && month && (
           <>
-            <FreshnessBanner data={bva.data} onAdd={readOnly ? undefined : () => setView('add')} />
+            <FreshnessBanner month={month} data={bva.data} onAdd={readOnly ? undefined : () => setView('add')} />
             <SalaryCard month={month} refreshKey={dataVersion} onSetSalary={() => setView('budgets')} />
             <SummaryStrip byCategory={byCat.data} budgetVsActual={bva.data} mobile={isMobile} />
             <BudgetVsActual month={month} data={bva.data} loading={bva.loading} error={bva.error}

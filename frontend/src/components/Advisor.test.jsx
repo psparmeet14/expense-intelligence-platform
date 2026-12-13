@@ -57,6 +57,15 @@ describe('Advisor', () => {
     expect(rate).toMatch(/investments count as kept · target 20%/);
   });
 
+  it('a rate just under the target keeps its decimal, so it never reads as the target', async () => {
+    global.fetch = routeFetch({ '/api/advisor/health': { ...HEALTH, savings: { ...HEALTH.savings, actualSavingsRatePct: 19.6 } },
+      '/api/advisor/insights': [], '/api/taxonomy': TAXONOMY, '/api/profile': PROFILE });
+    render(<Advisor readOnly={false} />);
+    const rate = (await screen.findByText('Savings rate · last 6 months')).parentElement.textContent;
+    expect(rate).toMatch(/19\.6%/);
+    expect(rate).not.toMatch(/^Savings rate · last 6 months20%/);
+  });
+
   it('shows the read-only message and 403 path for a demo user', async () => {
     global.fetch = routeFetch({ '/api/advisor/health': HEALTH, '/api/advisor/insights': [],
       '/api/taxonomy': TAXONOMY, '/api/profile': PROFILE,

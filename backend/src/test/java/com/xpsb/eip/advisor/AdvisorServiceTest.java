@@ -254,8 +254,9 @@ class AdvisorServiceTest {
     }
 
     @Test
-    void savingsGapInsight_roundsDown_soItNeverReadsAsMeetingTheTarget() {
-        // 19.6% kept against a 20% target: shown as 19%, not "you kept 20%… your target is 20%".
+    void savingsGapInsight_keepsTheDecimal_soItNeverReadsAsMeetingTheTarget() {
+        // 19.6% kept against a 20% target: shown as 19.6% (as on the Advisor tile), never
+        // "you kept 20%… your target is 20%".
         for (int m = 1; m <= 6; m++) {
             lenient().when(salary.salaryFor(YearMonth.of(2026, m))).thenReturn(bd(100_000));
         }
@@ -268,7 +269,7 @@ class AdvisorServiceTest {
                 .filter(i -> i.type().equals("SAVINGS_GAP")).findFirst().orElseThrow();
 
         assertThat(gap.title()).isEqualTo(
-                "Over the last 6 months you kept 19% of your salary (investments included); your target is 20%.");
+                "Over the last 6 months you kept 19.6% of your salary (investments included); your target is 20%.");
     }
 
     @Test

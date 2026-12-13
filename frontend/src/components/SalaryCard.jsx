@@ -1,5 +1,5 @@
 import { useApi } from '../api/useApi.js';
-import { fmtDayMonth, fmtINR, monthLabel } from '../lib/format.js';
+import { fmtDayMonth, fmtINR, inMonth, monthLabel } from '../lib/format.js';
 import { usePrivacy } from '../lib/privacy.jsx';
 
 const MUTED = 'oklch(0.52 0.012 260)';
@@ -85,8 +85,9 @@ function CurrentMonth({ data, monthName }) {
   return (
     <div style={{ marginTop: 12, borderTop: '1px solid oklch(0.95 0.004 260)', paddingTop: 10 }}>
       <div style={{ fontSize: 16, fontWeight: 700, color: spendable < 0 ? RED : 'inherit' }}>
-        {/* Behind (Phase 13.1): the server counted the days from the last entry — say so. */}
-        {data.behind && data.lastEntry && <>As of {fmtDayMonth(data.lastEntry)}: </>}
+        {/* Behind (Phase 13.1): the server counted the days from the last entry — say so. A last
+            entry in an earlier month means the whole month is still ahead: no "as of". */}
+        {data.behind && inMonth(data.lastEntry, data.month) && <>As of {fmtDayMonth(data.lastEntry)}: </>}
         {spendable >= 0
           ? data.behind
             ? <>{fmtINR(spendable)} to spend over {data.daysLeft} days → about {fmtINR(Number(data.perDay))} a day</>

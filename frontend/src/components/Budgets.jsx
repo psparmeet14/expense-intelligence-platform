@@ -11,8 +11,6 @@ const field = { width: '100%', padding: '8px 10px', borderRadius: 8, border: '1p
 const parse = (v) => (v === '' ? null : Number(v));
 const invalid = (v) => v !== '' && !(Number(v) > 0);
 const asInput = (budget) => (budget == null ? '' : String(Number(budget)));
-/** A typical month rounded up to the next ₹500 — a little headroom (Phase 13.1). */
-const roundUp500 = (v) => String(Math.ceil(Number(v) / 500) * 500);
 const AMBER = 'oklch(0.5 0.12 75)';
 
 /**
@@ -22,7 +20,8 @@ const AMBER = 'oklch(0.5 0.12 75)';
  *
  * Phase 13.1: each row shows the category's typical month (from the server — the median of the
  * last 6 complete months), flags a spending budget set below it, and "Fill with my typical"
- * redrafts each existing spending budget from it (rounded up to ₹500) for review before Save.
+ * copies the server's suggestion (that figure rounded up to ₹500) into each existing spending
+ * budget for review before Save.
  */
 export default function Budgets({ readOnly = false, onSaved }) {
   const isMobile = useIsMobile();
@@ -45,10 +44,11 @@ export default function Budgets({ readOnly = false, onSaved }) {
     return <div style={{ ...card, color: error ? 'oklch(0.5 0.15 25)' : MUTED }}>{error || 'Loading budgets…'}</div>;
   }
 
-  // Only budgets you already have: an empty box is a choice (Rent and Home usually have none).
-  const fillable = data.items.filter((i) => i.goalType === 'cap' && i.budget != null && Number(i.typical) > 0);
+  // The server's suggestion (typical month rounded up to ₹500), for budgets you already have:
+  // an empty box is a choice (Rent and Home usually have none).
+  const fillable = data.items.filter((i) => i.budget != null && i.suggested != null);
   function fillWithTypical() {
-    setDraft({ ...draft, ...Object.fromEntries(fillable.map((i) => [i.category, roundUp500(i.typical)])) });
+    setDraft({ ...draft, ...Object.fromEntries(fillable.map((i) => [i.category, asInput(i.suggested)])) });
   }
   const changed = data.items.filter((i) => draft[i.category] !== asInput(i.budget));
   const anyInvalid = data.items.some((i) => invalid(draft[i.category]));

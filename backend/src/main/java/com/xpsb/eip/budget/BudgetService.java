@@ -37,6 +37,7 @@ public class BudgetService {
 
     /** DECIMAL(12,2): ten integer digits. */
     private static final BigDecimal MAX_BUDGET = new BigDecimal("9999999999.99");
+    private static final BigDecimal FILL_STEP = BigDecimal.valueOf(500);
 
     private final CategoryBudgetRepository budgets;
     private final TransactionRepository transactions;
@@ -58,6 +59,8 @@ public class BudgetService {
      * One row per category, in taxonomy order; {@code budget}/{@code since} null = no budget.
      * {@code typical} (Phase 13.1) is the category's typical month ({@link TypicalSpend}) —
      * Investment from the investment flow — null without history or spend in the window.
+     * {@code suggested} is what "Fill with my typical" puts in a spending budget's box: the
+     * typical month rounded up to the next ₹500; null for the Investment target and without one.
      */
     public record Setting(String category, GoalType goalType, BigDecimal budget, LocalDate since, BigDecimal typical,
                           BigDecimal suggested) {}
@@ -78,8 +81,10 @@ public class BudgetService {
                     CategoryBudget b = active.get(category);
                     GoalType goalType = GoalType.forCategory(category);
                     BigDecimal typical = (goalType == GoalType.TARGET ? investTypical : spendTypical).get(category);
+                    BigDecimal suggested = goalType == GoalType.CAP ? roundUpToFill(typical) : null;
                     return new Setting(category, goalType,
-                            b == null ? null : b.getMonthlyBudget(), b == null ? null : b.getEffectiveFrom(), typical, null);
+                            b == null ? null : b.getMonthlyBudget(), b == null ? null : b.getEffectiveFrom(),
+                            typical, suggested);
                 })
                 .toList();
         return new Settings(month, items);
@@ -122,6 +127,14 @@ public class BudgetService {
         if (amount != null) {
             budgets.save(new CategoryBudget(category, from, amount));
         }
+    }
+
+    /** "Fill with my typical": the typical month rounded up to the next ₹500 (₹6,240 → ₹6,500); null without one. */
+    static BigDecimal roundUpToFill(BigDecimal typical) {
+        if (typical == null || typical.signum() <= 0) {
+            return null;
+        }
+        return typical.divide(FILL_STEP, 0, RoundingMode.CEILING).multiply(FILL_STEP).setScale(2, RoundingMode.UNNECESSARY);
     }
 
     private static Map<String, BigDecimal> orEmpty(Map<String, BigDecimal> m) {
