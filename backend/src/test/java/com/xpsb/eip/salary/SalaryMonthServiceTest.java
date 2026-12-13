@@ -94,7 +94,8 @@ class SalaryMonthServiceTest {
         assertThat(v.spent()).isEqualByComparingTo("44500");
         assertThat(v.invested()).isEqualByComparingTo("20000");
         assertThat(v.left()).isEqualByComparingTo("35500");
-        assertThat(v.leftPct()).isEqualByComparingTo("35.5");
+        assertThat(v.kept()).isEqualByComparingTo("55500");    // salary − spent: invested + left
+        assertThat(v.keptPct()).isEqualByComparingTo("55.5");
         assertThat(v.daysLeft()).isEqualTo(26);
         assertThat(v.daysInMonth()).isEqualTo(31);
         assertThat(v.committed()).isEqualByComparingTo("0");
@@ -128,10 +129,34 @@ class SalaryMonthServiceTest {
 
         assertThat(v.current()).isFalse();
         assertThat(v.left()).isEqualByComparingTo("30000");   // 100,000 − 50,000 − 20,000
-        assertThat(v.leftPct()).isEqualByComparingTo("30.0");
+        assertThat(v.kept()).isEqualByComparingTo("50000");   // investments count as kept
+        assertThat(v.keptPct()).isEqualByComparingTo("50.0");
         assertThat(v.daysLeft()).isNull();
         assertThat(v.perDay()).isNull();
         assertThat(v.projectedLeft()).isNull();
+    }
+
+    @Test
+    void pastMonth_investedMoreThanWasLeft_stillKeptTheDifference() {
+        when(txns.categoryMonthTotals("expense", "2026-11", "2026-11")).thenReturn(List.of(row("2026-11", "Shopping & Salon", 92000)));
+        when(txns.categoryMonthTotals("investment", "2026-11", "2026-11")).thenReturn(List.of(row("2026-11", "Investment", 15000)));
+
+        SalaryMonthService.MonthView v = service.month(NOV);
+
+        assertThat(v.left()).isEqualByComparingTo("-7000");   // 100,000 − 92,000 − 15,000
+        assertThat(v.kept()).isEqualByComparingTo("8000");
+        assertThat(v.keptPct()).isEqualByComparingTo("8.0");
+    }
+
+    @Test
+    void pastMonth_spentMoreThanTheSalary_keptIsNegative() {
+        when(txns.categoryMonthTotals("expense", "2026-11", "2026-11")).thenReturn(List.of(row("2026-11", "Shopping & Salon", 105000)));
+        when(txns.categoryMonthTotals("investment", "2026-11", "2026-11")).thenReturn(List.of());
+
+        SalaryMonthService.MonthView v = service.month(NOV);
+
+        assertThat(v.kept()).isEqualByComparingTo("-5000");
+        assertThat(v.keptPct()).isEqualByComparingTo("-5.0");
     }
 
     @Test
@@ -142,6 +167,7 @@ class SalaryMonthServiceTest {
 
         assertThat(v.salary()).isNull();
         assertThat(v.left()).isNull();
+        assertThat(v.kept()).isNull();
         assertThat(v.perDay()).isNull();
         assertThat(v.spent()).isEqualByComparingTo("44500");
     }
@@ -157,14 +183,57 @@ class SalaryMonthServiceTest {
         assertThat(v.perDay()).isEqualByComparingTo("1365.38");
     }
 
+    // ---- Phase 13.1 freshness ----------------------------------------------
+
+    private static final LocalDate DEC_6_DATE = LocalDate.of(2026, 12, 6);
+
     @Test
-    void median_ofEvenAndOddCounts() {
-        assertThat(SalaryMonthService.median(List.of(bd(1), bd(2), bd(10)))).isEqualByComparingTo("2");
-        assertThat(SalaryMonthService.median(List.of(bd(1), bd(2), bd(4), bd(10)))).isEqualByComparingTo("3");
+    void lastEntryYesterday_isCurrent_daysLeftCountToday() {
+        when(txns.lastEntryOnOrBefore(DEC_6_DATE)).thenReturn(LocalDate.of(2026, 12, 5));
+
+        SalaryMonthService.MonthView v = service.month(DEC);
+
+        assertThat(v.behind()).isFalse();
+        assertThat(v.behindDays()).isEqualTo(1);
+        assertThat(v.lastEntry()).isEqualTo(LocalDate.of(2026, 12, 5));
+        assertThat(v.daysLeft()).isEqualTo(26);
+        assertThat(v.perDay()).isEqualByComparingTo("1365.38");
     }
 
-    private static BigDecimal bd(long v) {
-        return BigDecimal.valueOf(v);
+    @Test
+    void behind_perDayAndForecastSpreadOverTheDaysAfterTheLastEntry() {
+        // Last entry the 3rd, today the 6th: the 4th–31st are still to be accounted for.
+        when(txns.lastEntryOnOrBefore(DEC_6_DATE)).thenReturn(LocalDate.of(2026, 12, 3));
+
+        SalaryMonthService.MonthView v = service.month(DEC);
+
+        assertThat(v.behind()).isTrue();
+        assertThat(v.behindDays()).isEqualTo(3);
+        assertThat(v.lastEntry()).isEqualTo(LocalDate.of(2026, 12, 3));
+        assertThat(v.daysLeft()).isEqualTo(28);                          // 31 − 3
+        assertThat(v.perDay()).isEqualByComparingTo("1267.86");          // 35,500 / 28
+        assertThat(v.projectedLeft()).isEqualByComparingTo("18338.71");  // 35,500 − 19,000 × 28 / 31
+    }
+
+    @Test
+    void behind_withNoEntryYetThisMonth_theWholeMonthIsLeft() {
+        when(txns.lastEntryOnOrBefore(DEC_6_DATE)).thenReturn(LocalDate.of(2026, 11, 28));
+
+        SalaryMonthService.MonthView v = service.month(DEC);
+
+        assertThat(v.behind()).isTrue();
+        assertThat(v.daysLeft()).isEqualTo(31);
+        assertThat(v.perDay()).isEqualByComparingTo("1145.16");          // 35,500 / 31
+    }
+
+    @Test
+    void pastMonth_carriesNoFreshnessSignal() {
+        when(txns.lastEntryOnOrBefore(DEC_6_DATE)).thenReturn(LocalDate.of(2026, 12, 3));
+
+        SalaryMonthService.MonthView v = service.month(NOV);
+
+        assertThat(v.behind()).isFalse();
+        assertThat(v.lastEntry()).isNull();
     }
 
     /** Plain data, not a mock: rows are built inside other stubbings, where a nested mock would break Mockito. */

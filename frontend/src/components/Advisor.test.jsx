@@ -17,7 +17,7 @@ function routeFetch(map) {
   });
 }
 
-const HEALTH = { savings: { profileComplete: true, actualSavingsRatePct: 55, targetSavingsRatePct: 20, benchmarkRatePct: 20, emergencyFundMonths: 4.2 },
+const HEALTH = { savings: { profileComplete: true, actualSavingsRatePct: 55, windowMonths: 6, targetSavingsRatePct: 20, benchmarkRatePct: 20, emergencyFundMonths: 4.2 },
   spending: { essentialTotal: 60000, discretionaryTotal: 40000 } };
 const PROFILE = { monthlyIncome: 100000, birthYear: 1994, savingsTargetPct: 20, liquidSavings: null, version: 0 };
 const TAXONOMY = { 'Shopping & Salon': ['Apparel'], Groceries: ['Supermarket'] };
@@ -52,7 +52,18 @@ describe('Advisor', () => {
     global.fetch = routeFetch({ '/api/advisor/health': HEALTH, '/api/advisor/insights': [],
       '/api/taxonomy': TAXONOMY, '/api/profile': PROFILE });
     render(<Advisor readOnly={false} />);
-    expect((await screen.findByText('Savings rate')).parentElement.textContent).toMatch(/55%/);
+    const rate = (await screen.findByText('Savings rate · last 6 months')).parentElement.textContent;
+    expect(rate).toMatch(/55%/);
+    expect(rate).toMatch(/investments count as kept · target 20%/);
+  });
+
+  it('a rate just under the target keeps its decimal, so it never reads as the target', async () => {
+    global.fetch = routeFetch({ '/api/advisor/health': { ...HEALTH, savings: { ...HEALTH.savings, actualSavingsRatePct: 19.6 } },
+      '/api/advisor/insights': [], '/api/taxonomy': TAXONOMY, '/api/profile': PROFILE });
+    render(<Advisor readOnly={false} />);
+    const rate = (await screen.findByText('Savings rate · last 6 months')).parentElement.textContent;
+    expect(rate).toMatch(/19\.6%/);
+    expect(rate).not.toMatch(/^Savings rate · last 6 months20%/);
   });
 
   it('shows the read-only message and 403 path for a demo user', async () => {
@@ -92,6 +103,7 @@ describe('Advisor', () => {
     await screen.findByLabelText('verdict');
     expect(screen.queryByText('₹1,00,000')).toBeNull();                 // income line masked
     expect(screen.getByText('₹30,000')).toBeTruthy();                   // essentials aren't salary
+    expect(screen.getByText('− Essentials, average month')).toBeTruthy(); // "typical" means one figure only
     window.localStorage.clear();
   });
 });

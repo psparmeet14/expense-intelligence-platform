@@ -49,7 +49,7 @@ export default function MonthPicker({ months, value, onChange }) {
         >
           {months.map((m) => (
             <option key={m} value={m}>
-              {monthLabel(m)}{isCurrentMonth(m) ? ' · partial' : ''}
+              {monthLabel(m)}{isCurrentMonth(m) ? ' · so far' : ''}
             </option>
           ))}
         </select>
@@ -58,7 +58,7 @@ export default function MonthPicker({ months, value, onChange }) {
       <button onClick={() => step(1)} disabled={idx >= months.length - 1} style={{ ...btn, borderRadius: '0 8px 8px 0' }}>›</button>
       {isCurrentMonth(value) && (
         <span style={{ marginLeft: 4, fontSize: 11, fontWeight: 600, letterSpacing: '.04em', color: 'oklch(0.5 0.03 255)', background: 'oklch(0.95 0.02 255)', border: '1px solid oklch(0.88 0.03 255)', padding: '4px 9px', borderRadius: 999 }}>
-          PARTIAL MONTH
+          IN PROGRESS
         </span>
       )}
     </div>

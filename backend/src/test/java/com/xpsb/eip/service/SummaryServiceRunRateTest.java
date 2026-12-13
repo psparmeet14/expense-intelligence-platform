@@ -226,5 +226,90 @@ class SummaryServiceRunRateTest {
         assertThat(past.partialMonth()).isFalse();
         assertThat(past.daysElapsed()).isEqualTo(31);   // fully elapsed
         assertThat(past.daysInMonth()).isEqualTo(31);
+        assertThat(past.behind()).isFalse();            // freshness is a current-month signal
+        assertThat(past.lastEntry()).isNull();
+    }
+
+    // ---- Phase 13.1 freshness: a behind month is measured to its last entry ----
+
+    private static final LocalDate JUL_13 = LocalDate.of(2026, 7, 13);
+    private static final LocalDate JUL_5 = LocalDate.of(2026, 7, 5);
+
+    @Test
+    void lastEntryYesterday_metaUnchanged_countsToToday() {
+        when(transactions.lastEntryOnOrBefore(JUL_13)).thenReturn(JUL_13.minusDays(1));
+
+        ProjectionMeta meta = serviceAsOf(JUL_13).projectionMeta(YearMonth.of(2026, 7));
+
+        assertThat(meta.daysElapsed()).isEqualTo(13);
+        assertThat(meta.asOf()).isEqualTo(JUL_13);
+        assertThat(meta.behind()).isFalse();
+        assertThat(meta.behindDays()).isEqualTo(1);
+    }
+
+    @Test
+    void behind_metaCountsToTheLastEntry() {
+        when(transactions.lastEntryOnOrBefore(JUL_13)).thenReturn(JUL_5);
+
+        ProjectionMeta meta = serviceAsOf(JUL_13).projectionMeta(YearMonth.of(2026, 7));
+
+        assertThat(meta.partialMonth()).isTrue();
+        assertThat(meta.daysElapsed()).isEqualTo(5);
+        assertThat(meta.asOf()).isEqualTo(JUL_5);
+        assertThat(meta.lastEntry()).isEqualTo(JUL_5);
+        assertThat(meta.behindDays()).isEqualTo(8);
+        assertThat(meta.behind()).isTrue();
+    }
+
+    @Test
+    void behind_paceIsSpendToTheLastEntry_overTheDaysItCovers() {
+        // Eat Out ₹1,000 recorded up to the 5th; today is the 13th. The 6th–13th aren't
+        // recorded yet, so the pace is 1,000 / 5 days — not 1,000 / 13 (which would read as
+        // a slow month just because nothing was entered).
+        when(transactions.lastEntryOnOrBefore(JUL_13)).thenReturn(JUL_5);
+        givenBudgets(budget("Eat Out/Order", 8000), budget("Rent", 23000));
+        givenFullMonth(total("Eat Out/Order", "1000.00"), total("Rent", "23000.00"));
+        when(transactions.categoryTotalsToDate("2026-07", JUL_5))
+                .thenReturn(List.of(total("Eat Out/Order", "1000.00"), total("Rent", "23000.00")));
+
+        SummaryService service = serviceAsOf(JUL_13);
+        var eat = item(service, YearMonth.of(2026, 7), "Eat Out/Order");
+        var rent = item(service, YearMonth.of(2026, 7), "Rent");
+
+        assertThat(eat.actual()).isEqualByComparingTo("1000.00");
+        assertThat(eat.projectedActual()).isEqualByComparingTo("6200.00");   // 1000/5×31
+        assertThat(rent.projectedActual()).isEqualByComparingTo("23000.00"); // lump: face value
+    }
+
+    @Test
+    void behind_withNoEntryYetThisMonth_projectsActualOnly() {
+        LocalDate aug3 = LocalDate.of(2026, 8, 3);
+        when(transactions.lastEntryOnOrBefore(aug3)).thenReturn(LocalDate.of(2026, 7, 29));
+        givenBudgets(budget("Eat Out/Order", 8000));
+        givenFullMonth();
+        givenToDate();
+
+        SummaryService service = serviceAsOf(aug3);
+        ProjectionMeta meta = service.projectionMeta(YearMonth.of(2026, 8));
+        var eat = item(service, YearMonth.of(2026, 8), "Eat Out/Order");
+
+        assertThat(meta.daysElapsed()).isZero();
+        assertThat(meta.behind()).isTrue();
+        assertThat(eat.projectedActual()).isEqualByComparingTo("0.00");
+    }
+
+    // ---- Review fix: the month list always offers the current month --------
+
+    @Test
+    void months_alwaysIncludeTheCurrentMonth_evenBeforeAnythingIsRecordedInIt() {
+        // 3 Jan, nothing logged for January yet: the Overview must still be able to open on it
+        // (that's where "behind" is shown). Months with data — future pre-filled ones included —
+        // stay, in order.
+        when(transactions.months()).thenReturn(List.of("2025-11", "2025-12", "2026-02"));
+
+        assertThat(serviceAsOf(LocalDate.of(2026, 1, 3)).months())
+                .containsExactly("2025-11", "2025-12", "2026-01", "2026-02");
+        assertThat(serviceAsOf(LocalDate.of(2025, 12, 20)).months())
+                .containsExactly("2025-11", "2025-12", "2026-02");   // already there: not repeated
     }
 }

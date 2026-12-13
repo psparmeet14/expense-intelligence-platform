@@ -5,7 +5,7 @@ import { PrivacyProvider } from '../lib/privacy.jsx';
 
 const CURRENT = {
   month: '2026-12', current: true, currency: 'INR', salary: 100000, spent: 44500, invested: 20000,
-  left: 35500, leftPct: 35.5, savingsTargetPct: 20, daysLeft: 26, daysInMonth: 31,
+  left: 35500, kept: 55500, keptPct: 55.5, savingsTargetPct: 20, daysLeft: 26, daysInMonth: 31,
   committed: 0, committedItems: [], perDay: 1365.38, typicalMonth: 19000, projectedLeft: 19564.52,
 };
 
@@ -41,17 +41,51 @@ describe('SalaryCard', () => {
     expect(screen.getByText(/usual pace/).textContent).toMatch(/end Dec about ₹2,500 short/);
   });
 
-  it('past month: what was saved against the savings target', async () => {
-    mockMonth({ ...CURRENT, month: '2026-11', current: false, left: 21000, leftPct: 17.5, daysLeft: null, perDay: null, projectedLeft: null });
+  it('behind: the figures are labelled as of the last entry, spread over the days after it', async () => {
+    mockMonth({ ...CURRENT, behind: true, lastEntry: '2026-12-06', behindDays: 3, daysLeft: 25, perDay: 1420 });
+    renderCard();
+
+    expect(await screen.findByText(/As of 6 Dec: ₹35,500 to spend over 25 days → about ₹1,420 a day/)).toBeTruthy();
+  });
+
+  it('behind, nothing this month yet: no "as of" a day in the previous month — the whole month is left', async () => {
+    mockMonth({ ...CURRENT, behind: true, lastEntry: '2026-11-28', behindDays: 5, daysLeft: 31, perDay: 1145.16 });
+    renderCard();
+
+    const line = await screen.findByText(/₹35,500 to spend over 31 days → about ₹1,145 a day/);
+    expect(line.textContent).not.toMatch(/As of/);
+  });
+
+  const PAST = { ...CURRENT, month: '2026-11', current: false, daysLeft: null, perDay: null, projectedLeft: null };
+
+  it('past month: what was kept — invested plus unspent — against the savings target', async () => {
+    mockMonth({ ...PAST, salary: 100000, spent: 62000, invested: 15000, left: 23000, kept: 38000, keptPct: 38 });
     renderCard({ month: '2026-11' });
 
-    expect(await screen.findByText('Saved ₹21,000')).toBeTruthy();
-    expect(screen.getByText('(17.5% of salary)')).toBeTruthy();
+    expect(await screen.findByText('Kept ₹38,000')).toBeTruthy();
+    expect(screen.getByText('(38% of salary)')).toBeTruthy();
+    expect(screen.getByText(': ₹15,000 invested + ₹23,000 unspent')).toBeTruthy();
+    expect(screen.getByText('✓ met your 20% target')).toBeTruthy();
+  });
+
+  it('past month: invested more than was left — kept the difference, the rest from savings', async () => {
+    mockMonth({ ...PAST, spent: 92000, invested: 15000, left: -7000, kept: 8000, keptPct: 8 });
+    renderCard({ month: '2026-11' });
+
+    expect(await screen.findByText('Kept ₹8,000')).toBeTruthy();
+    expect(screen.getByText(': invested ₹15,000, ₹7,000 of it from earlier savings')).toBeTruthy();
     expect(screen.getByText('below your 20% target')).toBeTruthy();
   });
 
+  it('past month: spent more than the salary', async () => {
+    mockMonth({ ...PAST, spent: 105000, invested: 0, left: -5000, kept: -5000, keptPct: -5 });
+    renderCard({ month: '2026-11' });
+
+    expect(await screen.findByText('Spent ₹5,000 more than your salary')).toBeTruthy();
+  });
+
   it('no salary yet: invites setting one', async () => {
-    mockMonth({ ...CURRENT, salary: null, left: null, leftPct: null });
+    mockMonth({ ...CURRENT, salary: null, left: null, kept: null, keptPct: null });
     const onSetSalary = vi.fn();
     renderCard({ onSetSalary });
 

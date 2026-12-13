@@ -29,9 +29,31 @@ export function fmtDayLong(iso) {
   return `${DAY_NAMES[new Date(y, m - 1, d).getDay()]}, ${d} ${MONTH_NAMES[m]} ${y}`;
 }
 
+/** '2026-12-05' → 'Sat, 5 Dec' — fmtDayLong without the year. */
+export function fmtDayShort(iso) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return `${DAY_NAMES[new Date(y, m - 1, d).getDay()]}, ${d} ${MONTH_NAMES[m]}`;
+}
+
 /** True when the given YYYY-MM is the current calendar month (partial data). */
+const ymOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+
+/**
+ * The month the Overview opens on: the current month (the server always lists it), else the
+ * latest month up to today — never a later month that only has pre-filled entries — else the
+ * first on the list. `months` is ascending YYYY-MM.
+ */
+export function defaultMonth(months, today = new Date()) {
+  const cur = ymOf(today);
+  const upToNow = months.filter((m) => m <= cur);
+  return upToNow.length ? upToNow[upToNow.length - 1] : months[0];
+}
+
+/** Whether a YYYY-MM-DD date falls in the YYYY-MM month (e.g. the last entry vs the month shown). */
+export function inMonth(day, ym) {
+  return !!day && day.slice(0, 7) === ym;
+}
+
 export function isCurrentMonth(ym) {
-  const now = new Date();
-  const cur = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-  return ym === cur;
+  return ym === ymOf(new Date());
 }

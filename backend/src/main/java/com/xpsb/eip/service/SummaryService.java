@@ -14,9 +14,12 @@ import com.xpsb.eip.service.model.BudgetVsActualItem;
 import com.xpsb.eip.service.model.CategoryAverages;
 import com.xpsb.eip.service.model.CategorySummary;
 import com.xpsb.eip.service.model.CategoryTotals;
+import com.xpsb.eip.service.model.Freshness;
 import com.xpsb.eip.service.model.ProjectionMeta;
 import com.xpsb.eip.service.model.SubcategorySummary;
 import com.xpsb.eip.service.model.TrendPoint;
+import java.util.ArrayList;
+import java.util.Collections;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -51,7 +54,7 @@ public class SummaryService {
      */
     // Home (Phase 12): household support lands as one monthly payment like Rent — extrapolating
     // a day-1 lump from the to-date pace would project it at ~5× its size by day 6.
-    private static final Set<String> FIXED_CATEGORIES = Set.of("Rent", "Home", "Investment", "Utilities", "Bills");
+    private static final Set<String> FIXED_CATEGORIES = Categories.FIXED;
 
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 
@@ -71,20 +74,41 @@ public class SummaryService {
         this.clock = clock;
     }
 
+    /**
+     * Months with data, plus the current month even before anything is recorded in it — the
+     * Overview opens there, which is where "behind" is shown (Phase 13.1 review fix). Future
+     * months with pre-filled rows stay. Ascending.
+     */
     public List<String> months() {
-        return transactions.months();
+        List<String> months = transactions.months();
+        String current = YearMonth.now(clock).toString();
+        if (months.contains(current)) {
+            return months;
+        }
+        List<String> withCurrent = new ArrayList<>(months);
+        withCurrent.add(current);
+        Collections.sort(withCurrent);
+        return withCurrent;
     }
 
     /**
      * Month-level run-rate context (spec §1.1). partialMonth is true only for the
-     * current calendar month (server clock); daysElapsed is the day-of-month
-     * to-date, daysInMonth the real calendar length. Complete month → fully elapsed.
+     * current calendar month (server clock); daysInMonth is the real calendar length.
+     * Complete month → fully elapsed.
+     *
+     * <p>Current month (Phase 13.1): measured to {@code asOf} — today, or the last entry when
+     * the data is behind ({@link Freshness}). daysElapsed is asOf's day of the month, 0 when
+     * the last entry is before this month (the projection guard then returns actual).
      */
     public ProjectionMeta projectionMeta(YearMonth month) {
-        boolean partial = month.equals(YearMonth.now(clock));
         int daysInMonth = month.lengthOfMonth();
-        int daysElapsed = partial ? LocalDate.now(clock).getDayOfMonth() : daysInMonth;
-        return new ProjectionMeta(partial, daysElapsed, daysInMonth);
+        if (!month.equals(YearMonth.now(clock))) {
+            return new ProjectionMeta(false, daysInMonth, daysInMonth);
+        }
+        LocalDate today = LocalDate.now(clock);
+        Freshness f = Freshness.of(today, transactions.lastEntryOnOrBefore(today));
+        int daysElapsed = YearMonth.from(f.asOf()).equals(month) ? f.asOf().getDayOfMonth() : 0;
+        return new ProjectionMeta(true, daysElapsed, daysInMonth, f.asOf(), f.lastEntry(), f.behindDays(), f.behind());
     }
 
     /**
@@ -105,7 +129,7 @@ public class SummaryService {
                 transactions.categoryTotalsForMonth(format(month)));
         // Complete month: to-date == full month, so skip the extra query.
         Map<String, BigDecimal> toDate = meta.partialMonth()
-                ? totalsByCategory(transactions.categoryTotalsToDate(format(month), LocalDate.now(clock)))
+                ? totalsByCategory(transactions.categoryTotalsToDate(format(month), meta.asOf()))
                 : fullMonth;
 
         return active.stream()
@@ -146,9 +170,9 @@ public class SummaryService {
      * FIXED category → its full recorded amount (pre-filled future rows counted at
      * face value, never extrapolated). VARIABLE → to-date pace × month length.
      *
-     * Package-private so the daysElapsed=0 divide guard (spec §6) is unit-testable
-     * directly — it can't be reached through budgetVsActual, where daysElapsed is
-     * the day-of-month (always ≥ 1).
+     * The daysElapsed=0 divide guard (spec §6) is reached when the data is behind and
+     * nothing is recorded yet this month (Phase 13.1); package-private so it is also
+     * unit-testable directly.
      */
     BigDecimal project(String category, BigDecimal actualToDate,
                        BigDecimal recordedFullMonth, ProjectionMeta meta) {

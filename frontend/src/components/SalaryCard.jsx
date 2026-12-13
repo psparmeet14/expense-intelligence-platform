@@ -1,5 +1,5 @@
 import { useApi } from '../api/useApi.js';
-import { fmtINR, monthLabel } from '../lib/format.js';
+import { fmtDayMonth, fmtINR, inMonth, monthLabel } from '../lib/format.js';
 import { usePrivacy } from '../lib/privacy.jsx';
 
 const MUTED = 'oklch(0.52 0.012 260)';
@@ -85,8 +85,13 @@ function CurrentMonth({ data, monthName }) {
   return (
     <div style={{ marginTop: 12, borderTop: '1px solid oklch(0.95 0.004 260)', paddingTop: 10 }}>
       <div style={{ fontSize: 16, fontWeight: 700, color: spendable < 0 ? RED : 'inherit' }}>
+        {/* Behind (Phase 13.1): the server counted the days from the last entry — say so. A last
+            entry in an earlier month means the whole month is still ahead: no "as of". */}
+        {data.behind && inMonth(data.lastEntry, data.month) && <>As of {fmtDayMonth(data.lastEntry)}: </>}
         {spendable >= 0
-          ? <>{fmtINR(spendable)} to spend · {data.daysLeft} {data.daysLeft === 1 ? 'day' : 'days'} to go → about {fmtINR(Number(data.perDay))} a day</>
+          ? data.behind
+            ? <>{fmtINR(spendable)} to spend over {data.daysLeft} days → about {fmtINR(Number(data.perDay))} a day</>
+            : <>{fmtINR(spendable)} to spend · {data.daysLeft} {data.daysLeft === 1 ? 'day' : 'days'} to go → about {fmtINR(Number(data.perDay))} a day</>
           : <>Nothing left to spend — {fmtINR(-spendable)} over</>}
       </div>
       {committed > 0 && (
@@ -97,7 +102,7 @@ function CurrentMonth({ data, monthName }) {
       )}
       {projected != null && (
         <div style={{ fontSize: 13, marginTop: 6, color: projected >= 0 ? 'oklch(0.34 0.01 260)' : RED }}
-             title={`A usual month outside rent and home support: ${fmtINR(Number(data.typicalMonth))} (median of each category over your last 6 months)`}>
+             title={`A usual month outside rent and home support: ${fmtINR(Number(data.typicalMonth))} (each category's typical month over your last 6 full months)`}>
           At your usual pace you'll end {monthName} {projected >= 0
             ? <>with about <strong style={{ color: GREEN }}>{fmtINR(projected)}</strong> left</>
             : <>about <strong>{fmtINR(-projected)}</strong> short</>}
@@ -107,16 +112,27 @@ function CurrentMonth({ data, monthName }) {
   );
 }
 
+/**
+ * Past month (Phase 13.1): what was KEPT — salary minus spending, investments included — the
+ * one savings measure, checked against the savings target.
+ */
 function PastMonth({ data }) {
+  const kept = Number(data.kept);
+  const pct = Number(data.keptPct);
+  const invested = Number(data.invested);
   const left = Number(data.left);
-  const pct = Number(data.leftPct);
   const target = data.savingsTargetPct == null ? null : Number(data.savingsTargetPct);
-  if (left < 0) {
-    return <div style={{ marginTop: 12, fontSize: 14, fontWeight: 600, color: RED }}>Overspent by {fmtINR(-left)}</div>;
+  if (kept < 0) {
+    return <div style={{ marginTop: 12, fontSize: 14, fontWeight: 600, color: RED }}>Spent {fmtINR(-kept)} more than your salary</div>;
   }
   return (
     <div style={{ marginTop: 12, fontSize: 14 }}>
-      <strong>Saved {fmtINR(left)}</strong> <span style={{ color: MUTED }}>({pct}% of salary)</span>
+      <strong>Kept {fmtINR(kept)}</strong> <span style={{ color: MUTED }}>({pct}% of salary)</span>
+      <span style={{ color: MUTED }}>
+        {left >= 0
+          ? `: ${fmtINR(invested)} invested + ${fmtINR(left)} unspent`
+          : `: invested ${fmtINR(invested)}, ${fmtINR(-left)} of it from earlier savings`}
+      </span>
       {target != null && (
         <span style={{ marginLeft: 8, fontSize: 12.5, fontWeight: 600, color: pct >= target ? GREEN : 'oklch(0.5 0.12 75)' }}>
           {pct >= target ? `✓ met your ${target}% target` : `below your ${target}% target`}

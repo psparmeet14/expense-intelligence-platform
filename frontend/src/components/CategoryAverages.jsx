@@ -29,7 +29,7 @@ function Row({ item, emphasise }) {
     <tr style={emphasise ? { background: 'oklch(0.975 0.012 255)' } : undefined}>
       <td style={{ ...td, textAlign: 'left', fontWeight: emphasise ? 700 : 500 }}>
         {item.category}
-        {spiky(item.avg12, item.median12) && <span title="Mean sits well above the median — a few big months pull the average up" style={badge('oklch(0.95 0.05 60)', 'oklch(0.45 0.12 60)')}>spiky</span>}
+        {spiky(item.avg12, item.median12) && <span title="A few big months pull the average well above the middle month" style={badge('oklch(0.95 0.05 60)', 'oklch(0.45 0.12 60)')}>spiky</span>}
         {item.activeMonths12 <= SPARSE && <span title="Few months with any spend, so the average is less reliable" style={badge('oklch(0.94 0.01 260)', MUTED)}>sparse</span>}
       </td>
       <td style={{ ...td, fontWeight: 600 }}>{fmtINR(item.avg12)}</td>
@@ -38,7 +38,7 @@ function Row({ item, emphasise }) {
         {pct == null ? '—' : `${pct > 0 ? '+' : ''}${pct}%`}
       </td>
       <td style={td}>{fmtINR(item.avgAll)}</td>
-      <td style={{ ...td, color: d.color, fontWeight: 700, width: 24 }} title={`trailing-12 vs all-time (±${DRIFT * 100}%)`}>{d.arrow}</td>
+      <td style={{ ...td, color: d.color, fontWeight: 700, width: 24 }} title={`last 12 months vs all-time (±${DRIFT * 100}%)`}>{d.arrow}</td>
     </tr>
   );
 }
@@ -54,7 +54,7 @@ export default function CategoryAverages({ data, loading, error }) {
     return <div style={{ ...card, marginTop: 20, height: 120, animation: 'shimmer 1.2s infinite linear',
       background: 'linear-gradient(100deg, #fff 40%, oklch(0.97 0.004 260) 50%, #fff 60%)', backgroundSize: '460px 100%' }} />;
   }
-  const { windowAll, excludedPartialMonth, categories, investment } = data;
+  const { window12, windowAll, excludedPartialMonth, categories, investment } = data;
   if (!categories?.length) return null;
 
   return (
@@ -62,7 +62,7 @@ export default function CategoryAverages({ data, loading, error }) {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', gap: 8 }}>
         <div style={{ fontSize: 15, fontWeight: 700 }}>What a normal month costs</div>
         <div style={{ fontSize: 12, color: MUTED }}>
-          Based on {windowAll.months} complete months{excludedPartialMonth ? ` · excl. ${monthLabel(excludedPartialMonth)}` : ''} · trailing-12 headline
+          From your last {window12.months} full months · all-time: {windowAll.months} months{excludedPartialMonth ? ` (${monthLabel(excludedPartialMonth)} not counted yet)` : ''}
         </div>
       </div>
       <div style={{ overflowX: 'auto', marginTop: 10 }}>
@@ -70,9 +70,9 @@ export default function CategoryAverages({ data, loading, error }) {
           <thead>
             <tr style={{ borderBottom: '1px solid oklch(0.92 0.004 260)' }}>
               <th style={{ ...th, textAlign: 'left' }}>Category</th>
-              <th style={th} title="Average monthly spend over the last 12 complete months">Avg/mo (12m)</th>
-              <th style={th} title="The typical month — half were higher, half lower. Ignores one-off spikes.">Median</th>
-              <th style={th} title="The 12-month average vs your budget for this category (— if it has no budget)">vs Budget</th>
+              <th style={th} title="Average monthly spend over the last 12 complete months">12-month average</th>
+              <th style={th} title="Half of the last 12 months were higher, half lower, so one-off spikes don't move it">Middle month</th>
+              <th style={th} title="The 12-month average vs your budget for this category (— if it has no budget)">vs budget</th>
               <th style={th} title="Average over every complete month on record, not just the last 12">All-time</th>
               <th style={{ ...th, width: 24 }} title="Trend: recent 12 months vs all-time (↑ >10% higher, ↓ >10% lower, → steady)">Δ</th>
             </tr>

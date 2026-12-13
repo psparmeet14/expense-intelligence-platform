@@ -23,9 +23,8 @@ export default function CategoryBreakdown({ month, data, loading, error, onSelec
 
   return (
     <div style={{ background: '#fff', border: '1px solid oklch(0.92 0.004 260)', borderRadius: 14, padding: '22px 24px 24px', boxShadow: '0 1px 2px oklch(0.6 0.01 260 / 0.04)' }}>
-      <div style={{ fontSize: 12, fontWeight: 600, letterSpacing: '.1em', textTransform: 'uppercase', color: 'oklch(0.6 0.012 260)' }}>View 2</div>
-      <h2 style={{ margin: '3px 0 0', fontSize: 18, fontWeight: 700, letterSpacing: '-0.01em' }}>Where it went — {label}</h2>
-      <div style={{ fontSize: 12.5, color: MUTED, marginTop: 2 }}>Spending by category · investment excluded</div>
+      <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, letterSpacing: '-0.01em' }}>Where it went — {label}</h2>
+      <div style={{ fontSize: 12.5, color: MUTED, marginTop: 2 }}>Spending by category (investments not included)</div>
 
       {loading && (
         <div style={{ display: 'flex', justifyContent: 'center', padding: '24px 0' }}>

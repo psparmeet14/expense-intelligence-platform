@@ -173,15 +173,33 @@ public class AdvisorService {
 
         BigDecimal income = resolvedMonthlyIncome();
         if (income == null) {
-            return new SavingsHealth(false, null, null, null, targetPct, age, bracket, benchmark,
+            return new SavingsHealth(false, null, null, null, null, targetPct, age, bracket, benchmark,
                     essentialAvg, null,
                     "Add your monthly income in the profile to see your savings rate. " + DISCLAIMER);
         }
 
-        BigDecimal avgExpense = avgMonthlyExpense();
-        BigDecimal savings = income.subtract(avgExpense);
-        BigDecimal ratePct = income.signum() == 0 ? BigDecimal.ZERO
-                : savings.multiply(HUNDRED).divide(income, 1, RoundingMode.HALF_UP);
+        // The rate and the figures reported with it come from the same months, so they reconcile
+        // (rate = 1 − avg spent ÷ avg salary) for the Ask tool as well as on screen.
+        Kept kept = keptRate(trailingCompleteMonths(props.getSavingsWindowMonths()));
+        BigDecimal incomeUsed;
+        BigDecimal avgExpense;
+        BigDecimal ratePct;
+        Integer windowMonths;
+        if (kept != null) {
+            incomeUsed = kept.avgSalary();
+            avgExpense = kept.avgSpent();
+            ratePct = kept.ratePct();
+            windowMonths = kept.months();
+        } else {
+            // No complete month has a salary on record (income-row fallback, or no history yet):
+            // today's income against the average month — no window to claim.
+            incomeUsed = scale2(income);
+            avgExpense = avgMonthlyExpense();
+            BigDecimal savings = income.subtract(avgExpense);
+            ratePct = income.signum() == 0 ? BigDecimal.ZERO
+                    : savings.multiply(HUNDRED).divide(income, 1, RoundingMode.HALF_UP);
+            windowMonths = null;
+        }
         BigDecimal emergencyMonths = (p.getLiquidSavings() != null && essentialAvg.signum() > 0)
                 ? p.getLiquidSavings().divide(essentialAvg, 1, RoundingMode.HALF_UP) : null;
 
@@ -189,8 +207,44 @@ public class AdvisorService {
                 + " is saving around " + benchmark.stripTrailingZeros().toPlainString() + "% of income. ")
                 + "Investments count toward this rate. " + DISCLAIMER;
 
-        return new SavingsHealth(true, scale2(income), avgExpense, ratePct, targetPct, age, bracket, benchmark,
+        return new SavingsHealth(true, incomeUsed, avgExpense, ratePct, windowMonths, targetPct, age, bracket, benchmark,
                 essentialAvg, emergencyMonths, note);
+    }
+
+    /** Share of salary kept, the months it covers, and the average salary and spend behind it. */
+    private record Kept(BigDecimal ratePct, int months, BigDecimal avgSalary, BigDecimal avgSpent) {}
+
+    /**
+     * Share of salary kept over the given complete months: Σ(salary − spent) ÷ Σ salary, each
+     * month with its own salary (a raise doesn't rewrite earlier months). Investments count as
+     * kept. Months without a salary are skipped (and not counted); null when none has one.
+     */
+    private Kept keptRate(List<YearMonth> months) {
+        if (months.isEmpty()) {
+            return null;
+        }
+        Map<String, BigDecimal> spentByMonth = new LinkedHashMap<>();
+        for (CategoryMonthTotal r : txns.categoryMonthTotals("expense",
+                fmt(months.get(0)), fmt(months.get(months.size() - 1)))) {
+            spentByMonth.merge(r.getYm(), r.getTotal(), BigDecimal::add);
+        }
+        BigDecimal paid = BigDecimal.ZERO;
+        BigDecimal spent = BigDecimal.ZERO;
+        int counted = 0;
+        for (YearMonth m : months) {
+            BigDecimal pay = salary.salaryFor(m);
+            if (pay != null) {
+                paid = paid.add(pay);
+                spent = spent.add(spentByMonth.getOrDefault(fmt(m), BigDecimal.ZERO));
+                counted++;
+            }
+        }
+        if (paid.signum() == 0) {
+            return null;
+        }
+        BigDecimal n = BigDecimal.valueOf(counted);
+        return new Kept(paid.subtract(spent).multiply(HUNDRED).divide(paid, 1, RoundingMode.HALF_UP), counted,
+                paid.divide(n, 2, RoundingMode.HALF_UP), spent.divide(n, 2, RoundingMode.HALF_UP));
     }
 
     // ----------------------------------------------------------------- budget health
@@ -198,7 +252,7 @@ public class AdvisorService {
     public BudgetHealth budgetHealth(YearMonth month) {
         YearMonth ym = month == null ? YearMonth.now(clock) : month;
         ProjectionMeta meta = summary.projectionMeta(ym);
-        Map<String, BigDecimal> typical = typicalByCategory();
+        Map<String, BigDecimal> typical = avg12ByCategory();
 
         List<BudgetHealth.CategoryStatus> categories = new ArrayList<>();
         for (BudgetVsActualItem it : summary.budgetVsActual(ym)) {
@@ -269,7 +323,7 @@ public class AdvisorService {
     public List<Insight> monthlyInsights(YearMonth month) {
         YearMonth ym = month == null ? YearMonth.now(clock) : month;
         ProjectionMeta meta = summary.projectionMeta(ym);
-        Map<String, BigDecimal> typical = typicalByCategory();
+        Map<String, BigDecimal> typical = avg12ByCategory();
         List<Insight> out = new ArrayList<>();
 
         for (BudgetVsActualItem it : summary.budgetVsActual(ym)) {
@@ -279,9 +333,11 @@ public class AdvisorService {
             String status = (meta.partialMonth() ? it.projectedStatus() : it.status()).name();
             if ("OVER".equals(status)) {
                 out.add(new Insight("BUDGET_BREACH", "alert",
-                        it.category() + " is over its ₹" + plain(it.budget()) + " budget (₹"
+                        it.category() + (meta.partialMonth() ? " is heading over" : " is over") + " its ₹"
+                                + plain(it.budget()) + " budget (₹"
                                 + plain(it.actual()) + " so far" + (meta.partialMonth()
-                                ? ", projected ₹" + plain(it.projectedActual()) : "") + ")",
+                                // Rounded up: a pace just over the budget must still read as over it.
+                                ? ", on pace for ₹" + plain(it.projectedActual().setScale(0, RoundingMode.CEILING)) : "") + ")",
                         Map.of("category", it.category(), "budget", it.budget(),
                                 "actual", it.actual(), "projected", it.projectedActual())));
             } else {
@@ -291,11 +347,12 @@ public class AdvisorService {
                     if (it.actual().compareTo(ceiling) > 0) {
                         BigDecimal driftPct = it.actual().subtract(typicalAvg).multiply(HUNDRED)
                                 .divide(typicalAvg, 0, RoundingMode.HALF_UP);
+                        // "Typical month" is the Budgets page's figure; this baseline is the average.
                         out.add(new Insight("DRIFT", "warn",
-                                it.category() + " is running " + plain(driftPct) + "% above your typical ₹"
-                                        + plain(scale2(typicalAvg)),
+                                it.category() + " is running " + plain(driftPct) + "% above your 12-month average ₹"
+                                        + plain(typicalAvg.setScale(0, RoundingMode.HALF_UP)),
                                 Map.of("category", it.category(), "actual", it.actual(),
-                                        "typical", scale2(typicalAvg), "driftPct", driftPct)));
+                                        "avg12", scale2(typicalAvg), "driftPct", driftPct)));
                     }
                 }
             }
@@ -305,9 +362,15 @@ public class AdvisorService {
 
         SavingsHealth sh = savingsHealth();
         if (sh.profileComplete() && sh.actualSavingsRatePct().compareTo(sh.targetSavingsRatePct()) < 0) {
+            // To one decimal, as the Advisor tile shows it: rounding 19.6% to a whole number
+            // would read as meeting a 20% target.
+            String keptPct = plain(sh.actualSavingsRatePct());
+            String rest = "% of your salary (investments included); your target is " + plain(sh.targetSavingsRatePct()) + "%.";
             out.add(new Insight("SAVINGS_GAP", "warn",
-                    "You're saving " + plain(sh.actualSavingsRatePct()) + "% vs your "
-                            + plain(sh.targetSavingsRatePct()) + "% goal",
+                    sh.windowMonths() == null
+                            ? "You keep about " + keptPct + rest
+                            : "Over the last " + sh.windowMonths() + (sh.windowMonths() == 1 ? " month" : " months")
+                                    + " you kept " + keptPct + rest,
                     Map.of("actualPct", sh.actualSavingsRatePct(), "targetPct", sh.targetSavingsRatePct())));
         }
         return out;
@@ -405,8 +468,8 @@ public class AdvisorService {
         return scale2(sum);
     }
 
-    /** category -> trailing-12 monthly average (from the tested category-averages view). */
-    private Map<String, BigDecimal> typicalByCategory() {
+    /** category -> 12-month monthly average (from the tested category-averages view). */
+    private Map<String, BigDecimal> avg12ByCategory() {
         CategoryAverages avgs = summary.categoryAverages();
         Map<String, BigDecimal> m = avgs.categories().stream()
                 .collect(Collectors.toMap(CategoryAverages.Item::category, CategoryAverages.Item::avg12));

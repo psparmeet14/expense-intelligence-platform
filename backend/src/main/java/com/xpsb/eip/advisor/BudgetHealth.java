@@ -15,8 +15,8 @@ public record BudgetHealth(String month, List<CategoryStatus> categories, String
             BigDecimal actual,
             BigDecimal budget,
             BigDecimal projected,
-            BigDecimal typicalAvg,         // trailing-12 monthly average
-            BigDecimal driftPct,           // nullable — actual vs typical, % (positive = above)
+            BigDecimal avg12,              // 12-month monthly average (not the Budgets page's typical month)
+            BigDecimal driftPct,           // nullable — actual vs avg12, % (positive = above)
             List<TopContributor> topContributors) {
     }
 

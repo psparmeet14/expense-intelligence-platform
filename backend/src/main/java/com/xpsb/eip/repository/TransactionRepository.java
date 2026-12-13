@@ -1,5 +1,6 @@
 package com.xpsb.eip.repository;
 
+import com.xpsb.eip.categorization.Categories;
 import com.xpsb.eip.domain.Transaction;
 import com.xpsb.eip.repository.projection.AuditRowProjection;
 import com.xpsb.eip.repository.projection.CategoryMonthTotal;
@@ -19,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
@@ -35,6 +37,20 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
             ORDER BY 1
             """, nativeQuery = true)
     List<String> months();
+
+    /**
+     * The latest everyday expense dated on or before {@code today} — how current the data is
+     * (Phase 13.1 freshness). Fixed costs ({@link Categories#FIXED}) can be entered ahead and
+     * transfers and investments aren't day-to-day spending, so none of them count; nor do
+     * future-dated rows. Null when nothing qualifies.
+     */
+    default LocalDate lastEntryOnOrBefore(LocalDate today) {
+        return lastExpenseOnOrBefore(today, Categories.FIXED);
+    }
+
+    @Query("SELECT MAX(t.txnDate) FROM Transaction t WHERE t.txnDate <= :today"
+            + " AND t.txnType = 'expense' AND t.category NOT IN :excluded")
+    LocalDate lastExpenseOnOrBefore(@Param("today") LocalDate today, @Param("excluded") Collection<String> excluded);
 
     /**
      * Per-category totals for one month across expense + investment flows.

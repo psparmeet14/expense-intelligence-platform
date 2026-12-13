@@ -1,10 +1,10 @@
-import { fmtINR, monthLabel } from '../lib/format.js';
+import { fmtDayMonth, fmtINR, inMonth, monthLabel } from '../lib/format.js';
 import { useIsMobile } from '../lib/useIsMobile.js';
 
 // Design's budget-status visual language
 const GREEN = 'oklch(0.60 0.12 152)';
 const RED = 'oklch(0.58 0.15 27)';
-const GREEN_LIGHT = 'oklch(0.60 0.12 152 / 0.28)';   // faded projected extension
+const GREEN_LIGHT = 'oklch(0.60 0.12 152 / 0.28)';   // light extension: expected by month-end
 const RED_LIGHT = 'oklch(0.58 0.15 27 / 0.28)';
 const MUTED = 'oklch(0.52 0.012 260)';
 const chipBase = { display: 'inline-block', marginTop: 5, fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 999, letterSpacing: '.03em' };
@@ -13,15 +13,28 @@ const chipRed = { ...chipBase, color: 'oklch(0.5 0.14 27)', background: 'oklch(0
 
 const GOOD = new Set(['UNDER', 'MET']);
 
-/** Chip text like "UNDER · ₹1,800 left" — pure formatting of the API's status+delta. */
+/** Complete month, e.g. "₹1,800 under" — pure formatting of the API's status+delta. */
 function chipText(item) {
   const abs = fmtINR(Math.abs(item.delta));
   switch (item.status) {
-    case 'UNDER': return `UNDER · ${abs} left`;
-    case 'OVER': return `OVER · ${abs} over`;
-    case 'MET': return item.delta > 0 ? `MET · ${abs} ahead` : 'MET · on target';
-    case 'SHORT': return `SHORT · ${abs} short`;
+    case 'UNDER': return `${abs} under`;
+    case 'OVER': return `${abs} over`;
+    case 'MET': return item.delta > 0 ? `Target met · ${abs} ahead` : 'Target met';
+    case 'SHORT': return `${abs} short`;
     default: return item.status;
+  }
+}
+
+/** Current month: where the category is heading by month-end (projectedStatus + projectedActual). */
+function paceText(item) {
+  if (Number(item.projectedActual) === 0) return 'Nothing yet';   // no pace to speak of
+  const to = fmtINR(item.projectedActual);
+  switch (item.projectedStatus) {
+    case 'UNDER':
+    case 'MET': return `On track · heading for ${to}`;
+    case 'OVER': return `Heading over · ${to}`;
+    case 'SHORT': return `Heading short · ${to}`;
+    default: return to;
   }
 }
 
@@ -67,7 +80,7 @@ function Row({ item, partial, onSelect, mobile }) {
     </div>
   );
   const chip = partial
-    ? <div style={good ? chipGreen : chipRed}>{status} · proj ~{fmtINR(item.projectedActual)}</div>
+    ? <div style={good ? chipGreen : chipRed}>{paceText(item)}</div>
     : <div style={GOOD.has(item.status) ? chipGreen : chipRed}>{chipText(item)}</div>;
 
   const base = { padding: '11px 0', width: '100%', border: 'none', borderBottom: '1px solid oklch(0.955 0.003 260)', background: 'none', cursor: 'pointer', textAlign: 'left', font: 'inherit', color: 'inherit' };
@@ -124,13 +137,12 @@ export default function BudgetVsActual({ month, data, loading, error, onSelectRo
     <div style={{ background: '#fff', border: '1px solid oklch(0.92 0.004 260)', borderRadius: 14, padding: mobile ? '18px 16px' : '22px 24px 24px', marginBottom: 20, boxShadow: '0 1px 2px oklch(0.6 0.01 260 / 0.04)' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 16, marginBottom: 4, flexWrap: 'wrap' }}>
         <div>
-          <div style={{ fontSize: 12, fontWeight: 600, letterSpacing: '.1em', textTransform: 'uppercase', color: 'oklch(0.6 0.012 260)' }}>View 1</div>
-          <h2 style={{ margin: '3px 0 0', fontSize: 18, fontWeight: 700, letterSpacing: '-0.01em' }}>Budget vs Actual — {label}</h2>
+          <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, letterSpacing: '-0.01em' }}>Spending vs budget — {label}</h2>
         </div>
         <div style={{ fontSize: 12.5, color: MUTED, textAlign: mobile ? 'left' : 'right', maxWidth: 300 }}>
           {data && data.partialMonth
-            ? 'Solid = spent so far · faded = projected · line = budget'
-            : 'Bar = actual · line = monthly budget'}
+            ? 'Dark = spent so far · light = expected by month-end · line = budget'
+            : 'Bar = spent · line = budget'}
         </div>
       </div>
 
@@ -158,7 +170,9 @@ export default function BudgetVsActual({ month, data, loading, error, onSelectRo
         <>
           {data.partialMonth && (
             <div style={{ margin: '14px 0 4px', padding: '10px 14px', background: 'oklch(0.97 0.015 255)', border: '1px solid oklch(0.9 0.02 255)', borderRadius: 9, fontSize: 13, color: 'oklch(0.42 0.04 255)', lineHeight: 1.5 }}>
-              <strong style={{ fontWeight: 700 }}>{label} — day {data.daysElapsed} of {data.daysInMonth}.</strong> Bars are colored by <em>projected</em> month-end status. Fixed costs (rent, bills, investment) count at face value; variable spend is extrapolated from the current pace.
+              {data.behind && data.lastEntry && !inMonth(data.lastEntry, data.month)
+                ? <><strong style={{ fontWeight: 700 }}>{label}: no everyday spending recorded yet.</strong> Fixed costs like rent, bills and investment count once, as paid.</>
+                : <><strong style={{ fontWeight: 700 }}>{label} so far ({data.behind && data.lastEntry ? `to ${fmtDayMonth(data.lastEntry)}` : `day ${data.daysElapsed} of ${data.daysInMonth}`}).</strong> Colours show where each category is heading by month-end at your current pace; fixed costs like rent, bills and investment count once, as paid.</>}
             </div>
           )}
           <div style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 2 }}>

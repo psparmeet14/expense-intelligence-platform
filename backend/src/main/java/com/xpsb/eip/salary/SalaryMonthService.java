@@ -3,6 +3,8 @@ package com.xpsb.eip.salary;
 import com.xpsb.eip.repository.TransactionRepository;
 import com.xpsb.eip.repository.UserProfileRepository;
 import com.xpsb.eip.repository.projection.CategoryMonthTotal;
+import com.xpsb.eip.service.TypicalSpend;
+import com.xpsb.eip.service.model.Freshness;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,10 +16,8 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * The Overview's salary card (Phase 12): how much of a month's salary is left, and — for the
@@ -31,10 +31,12 @@ import java.util.Set;
  *       last month's amount isn't recorded yet this month is held back, so "left" isn't
  *       inflated before rent is paid.</li>
  *   <li>{@code typicalMonth}: a usual month outside those lumps — the SUM OF PER-CATEGORY
- *       MEDIANS over the last {@value #TYPICAL_WINDOW} complete months with data (a month
+ *       MEDIANS over the last {@value TypicalSpend#WINDOW} complete months with data (a month
  *       without spend in a category counts 0). Medians shrug off one-offs: one big purchase
  *       doesn't make every month look expensive.</li>
  *   <li>{@code projectedLeft = left − committed − typicalMonth × daysLeft / daysInMonth}.</li>
+ *   <li>{@code kept = salary − spent} (invested + left) and {@code keptPct} — the one savings
+ *       measure (Phase 13.1); the Advisor's rate is the same thing over several months.</li>
  * </ul>
  */
 @Service
@@ -44,7 +46,6 @@ public class SalaryMonthService {
     /** Expense categories paid as one monthly lump (Investment is the investment-flow lump). */
     static final List<String> MONTHLY_LUMPS = List.of("Home", "Rent");
     static final String INVESTMENT = "Investment";
-    static final int TYPICAL_WINDOW = 6;
 
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
     private static final BigDecimal ZERO = BigDecimal.ZERO.setScale(2);
@@ -71,15 +72,19 @@ public class SalaryMonthService {
     public record Committed(String category, BigDecimal amount) {}
 
     /**
-     * {@code salary}, {@code left} and {@code leftPct} are null when no salary is set; the
+     * {@code salary}, {@code left}, {@code kept} and {@code keptPct} are null when no salary is set; the
      * current-month fields ({@code daysLeft} onward) are null for any other month, and
      * {@code typicalMonth}/{@code projectedLeft} also when there is no history to go on.
+     * {@code lastEntry}/{@code behindDays}/{@code behind} (Phase 13.1 freshness) are set for
+     * the current month only; when behind, the days left and everything from them are
+     * counted from the last entry.
      */
     public record MonthView(YearMonth month, boolean current, BigDecimal salary, BigDecimal spent,
-                            BigDecimal invested, BigDecimal left, BigDecimal leftPct,
-                            BigDecimal savingsTargetPct, Integer daysLeft, Integer daysInMonth,
+                            BigDecimal invested, BigDecimal left,
+                            BigDecimal kept, BigDecimal keptPct, BigDecimal savingsTargetPct, Integer daysLeft, Integer daysInMonth,
                             BigDecimal committed, List<Committed> committedItems, BigDecimal perDay,
-                            BigDecimal typicalMonth, BigDecimal projectedLeft) {}
+                            BigDecimal typicalMonth, BigDecimal projectedLeft,
+                            LocalDate lastEntry, Integer behindDays, boolean behind) {}
 
     public MonthView month(YearMonth month) {
         boolean current = month.equals(YearMonth.now(clock));
@@ -91,18 +96,22 @@ public class SalaryMonthService {
 
         BigDecimal pay = salary.salaryFor(month);
         if (pay == null) {
-            return new MonthView(month, current, null, spent, invested, null, null, target,
-                    null, null, null, null, null, null, null);
+            return new MonthView(month, current, null, spent, invested, null, null, null, target,
+                    null, null, null, null, null, null, null, null, null, false);
         }
         BigDecimal left = pay.subtract(spent).subtract(invested).setScale(2, RoundingMode.HALF_UP);
-        BigDecimal leftPct = left.multiply(HUNDRED).divide(pay, 1, RoundingMode.HALF_UP);
+        // Kept (Phase 13.1): what didn't go on spending — invested + left. The one savings measure.
+        BigDecimal kept = pay.subtract(spent).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal keptPct = kept.multiply(HUNDRED).divide(pay, 1, RoundingMode.HALF_UP);
         if (!current) {
-            return new MonthView(month, false, pay, spent, invested, left, leftPct, target,
-                    null, null, null, null, null, null, null);
+            return new MonthView(month, false, pay, spent, invested, left, kept, keptPct, target,
+                    null, null, null, null, null, null, null, null, null, false);
         }
 
         int daysInMonth = month.lengthOfMonth();
-        int daysLeft = daysInMonth - LocalDate.now(clock).getDayOfMonth() + 1;
+        LocalDate today = LocalDate.now(clock);
+        Freshness fresh = Freshness.of(today, transactions.lastEntryOnOrBefore(today));
+        int daysLeft = daysLeft(month, today, fresh);
 
         List<Committed> committedItems = committed(month, spentBy, invested);
         BigDecimal committed = sum(committedItems.stream().map(Committed::amount).toList());
@@ -113,8 +122,24 @@ public class SalaryMonthService {
                 .subtract(typical.multiply(BigDecimal.valueOf(daysLeft))
                         .divide(BigDecimal.valueOf(daysInMonth), 2, RoundingMode.HALF_UP));
 
-        return new MonthView(month, true, pay, spent, invested, left, leftPct, target, daysLeft, daysInMonth,
-                committed, committedItems, perDay, typical, projected);
+        return new MonthView(month, true, pay, spent, invested, left, kept, keptPct, target, daysLeft, daysInMonth,
+                committed, committedItems, perDay, typical, projected,
+                fresh.lastEntry(), fresh.behindDays(), fresh.behind());
+    }
+
+    /**
+     * Days still to spend, today included. When the data is behind (Phase 13.1) the days after
+     * the last entry are still unaccounted for, so they count as left — the card labels the
+     * figures "as of" that entry; a last entry before this month leaves the whole month.
+     */
+    private static int daysLeft(YearMonth month, LocalDate today, Freshness fresh) {
+        int daysInMonth = month.lengthOfMonth();
+        if (!fresh.behind()) {
+            return daysInMonth - today.getDayOfMonth() + 1;
+        }
+        return YearMonth.from(fresh.lastEntry()).equals(month)
+                ? daysInMonth - fresh.lastEntry().getDayOfMonth()
+                : daysInMonth;
     }
 
     /** Last month's lumps not yet recorded this month (a partly-paid lump holds back the rest). */
@@ -136,38 +161,19 @@ public class SalaryMonthService {
         return out;
     }
 
-    /** Sum of per-category medians over the last complete months that have data; null if none. */
+    /** Sum of the per-category typical months ({@link TypicalSpend}) outside Rent/Home; null without history. */
     private BigDecimal typicalMonth(YearMonth month) {
-        YearMonth from = month.minusMonths(TYPICAL_WINDOW);
-        YearMonth to = month.minusMonths(1);
-        Set<String> dataMonths = new HashSet<>();
-        for (String m : transactions.months()) {
-            YearMonth ym = YearMonth.parse(m);
-            if (!ym.isBefore(from) && !ym.isAfter(to)) {
-                dataMonths.add(m);
-            }
-        }
-        if (dataMonths.isEmpty()) {
+        Map<String, BigDecimal> medians = TypicalSpend.medians(transactions, "expense", month);
+        if (medians == null) {
             return null;
         }
-        Map<String, Map<String, BigDecimal>> byCategory = new HashMap<>();
-        for (CategoryMonthTotal row : transactions.categoryMonthTotals("expense", from.toString(), to.toString())) {
-            if (!MONTHLY_LUMPS.contains(row.getCategory())) {
-                byCategory.computeIfAbsent(row.getCategory(), c -> new HashMap<>()).put(row.getYm(), row.getTotal());
+        BigDecimal typical = ZERO;
+        for (Map.Entry<String, BigDecimal> e : medians.entrySet()) {
+            if (!MONTHLY_LUMPS.contains(e.getKey())) {
+                typical = typical.add(e.getValue());
             }
         }
-        BigDecimal typical = ZERO;
-        for (Map<String, BigDecimal> perMonth : byCategory.values()) {
-            List<BigDecimal> values = dataMonths.stream().map(m -> perMonth.getOrDefault(m, BigDecimal.ZERO)).sorted().toList();
-            typical = typical.add(median(values));
-        }
         return typical.setScale(2, RoundingMode.HALF_UP);
-    }
-
-    static BigDecimal median(List<BigDecimal> sorted) {
-        int n = sorted.size();
-        return n % 2 == 1 ? sorted.get(n / 2)
-                : sorted.get(n / 2 - 1).add(sorted.get(n / 2)).divide(BigDecimal.valueOf(2), 2, RoundingMode.HALF_UP);
     }
 
     private Map<String, BigDecimal> totals(String txnType, YearMonth from, YearMonth to) {

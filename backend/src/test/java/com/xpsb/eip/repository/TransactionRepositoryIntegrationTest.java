@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
@@ -136,6 +137,28 @@ class TransactionRepositoryIntegrationTest {
     @Test
     void monthsListsDistinctMonthsAscending() {
         assertThat(transactions.months()).containsExactly("2025-01", "2025-02");
+    }
+
+    @Test
+    void lastEntryOnOrBefore_ignoresRowsDatedAfterToday() {
+        // "Today" the 10th of Feb: the 15 Feb row is a pre-filled future entry and doesn't count.
+        assertThat(transactions.lastEntryOnOrBefore(LocalDate.of(2025, 2, 10))).isEqualTo(LocalDate.of(2025, 2, 8));
+        assertThat(transactions.lastEntryOnOrBefore(LocalDate.of(2025, 2, 15))).isEqualTo(LocalDate.of(2025, 2, 15));
+        assertThat(transactions.lastEntryOnOrBefore(LocalDate.of(2024, 12, 31))).isNull();   // nothing yet
+    }
+
+    @Test
+    void lastEntryOnOrBefore_countsOnlyEverydaySpending() {
+        // Review fix: fixed costs (rent, bills, investment…) can be entered ahead, and transfers
+        // aren't spending — a Bills row on the 12th, an Investment on the 13th and a transfer on
+        // the 14th must not make the data look current. The last everyday expense is the 8th.
+        JdbcTemplate sql = new JdbcTemplate(dataSource);   // joins the test's transaction (rolled back)
+        sql.update("INSERT INTO transactions (txn_date, amount, category, txn_type, source) VALUES "
+                + "(DATE '2025-02-12', 900.00, 'Bills', 'expense', 'manual'),"
+                + "(DATE '2025-02-13', 700.00, 'Investment', 'investment', 'manual'),"
+                + "(DATE '2025-02-14', 500.00, 'Transport', 'transfer', 'manual')");
+
+        assertThat(transactions.lastEntryOnOrBefore(LocalDate.of(2025, 2, 14))).isEqualTo(LocalDate.of(2025, 2, 8));
     }
 
     @Test

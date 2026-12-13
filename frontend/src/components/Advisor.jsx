@@ -21,7 +21,8 @@ const BAND = {
   PROFILE_INCOMPLETE: { bg: 'oklch(0.95 0.01 260)', fg: 'oklch(0.45 0.012 260)', text: 'Set your salary' },
 };
 
-function pct(v) { return v == null ? '—' : `${Number(v).toFixed(0)}%`; }
+/** Up to one decimal, as the server sends it (19.6%, 20%) — rounding 19.6 to "20%" would read as the target. */
+function pct(v) { return v == null ? '—' : `${Number(Number(v).toFixed(1))}%`; }
 
 export default function Advisor({ readOnly = false, onSaved }) {
   const [version, setVersion] = useState(0);   // bump to refetch health/insights after a profile save
@@ -65,9 +66,10 @@ function HealthHeader({ data, loading }) {
       <h2 style={{ margin: '0 0 12px', fontSize: 18, fontWeight: 700 }}>Financial health</h2>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14 }}>
         {s?.profileComplete
-          ? stat('Savings rate', salaryHidden ? '•••' : pct(s.actualSavingsRatePct),
+          ? stat(s.windowMonths ? `Savings rate · last ${s.windowMonths} ${s.windowMonths === 1 ? 'month' : 'months'}` : 'Savings rate',
+              salaryHidden ? '•••' : pct(s.actualSavingsRatePct),
               salaryHidden ? 'hidden with your salary'
-                : `target ${pct(s.targetSavingsRatePct)}${s.benchmarkRatePct != null ? ` · guideline ~${pct(s.benchmarkRatePct)}` : ''}`)
+                : `investments count as kept · target ${pct(s.targetSavingsRatePct)}${s.benchmarkRatePct != null ? ` · guideline ~${pct(s.benchmarkRatePct)}` : ''}`)
           : stat('Savings rate', '—', 'set your salary on Salary & budgets')}
         {stat('Emergency fund', s?.emergencyFundMonths != null ? `${Number(s.emergencyFundMonths).toFixed(1)} mo` : '—',
           s?.emergencyFundMonths != null ? 'of essential spending covered' : 'add liquid savings to see this')}
@@ -157,7 +159,7 @@ function AffordabilityWidget({ categories }) {
           {verdict.band !== 'PROFILE_INCOMPLETE' && (
             <div style={{ marginTop: 12, fontSize: 13, color: 'oklch(0.34 0.01 260)', lineHeight: 1.7 }}>
               <Row k="Income" v={money(verdict.incomeUsed)} />
-              <Row k="− Typical essentials" v={fmtINR(verdict.essentialAvgMonthly)} />
+              <Row k="− Essentials, average month" v={fmtINR(verdict.essentialAvgMonthly)} />
               <Row k="− Savings target" v={money(verdict.savingsTargetMonthly)} />
               <Row k="− Already spent (non-essential, this month)" v={fmtINR(verdict.discretionarySpentThisMonth)} />
               <Row k="= Room left this month" v={money(verdict.roomBefore)} strong />
