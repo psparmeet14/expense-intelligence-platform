@@ -1,4 +1,5 @@
 import { useApi } from '../api/useApi.js';
+import { isCurrentMonth } from '../lib/format.js';
 import { usePrivacy } from '../lib/privacy.jsx';
 
 const MUTED = 'oklch(0.52 0.012 260)';
@@ -23,11 +24,12 @@ export default function WhatToWatch({ month, refreshKey = 0 }) {
   const { data } = useApi(`/api/advisor/insights${month ? `?month=${month}` : ''}`, refreshKey);
   const { salaryHidden } = usePrivacy();
   if (!data) return null;
+  const current = !month || isCurrentMonth(month);
   return (
     <section aria-label="What to watch">
-      <h2 style={{ margin: '0 0 12px', fontSize: 18, fontWeight: 700 }}>This month — what to watch</h2>
+      <h2 style={{ margin: '0 0 12px', fontSize: 18, fontWeight: 700 }}>What to watch</h2>
       {data.length === 0 ? (
-        <div style={{ ...card, color: MUTED }}>Nothing flagged — you're on track this month. 🎉</div>
+        <div style={{ ...card, color: MUTED }}>{current ? "Nothing flagged — you're on track this month." : 'Nothing was flagged this month.'}</div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {data.map((it, i) => {

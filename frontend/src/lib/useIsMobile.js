@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 /** Single source of truth for the mobile layout fork. */
-export const MOBILE_BP = 640;
+export const MOBILE_BP = 767;   // phones and portrait tablets (Phase 13.2: the tab bar starts below 768 px)
 
 const QUERY = `(max-width: ${MOBILE_BP}px)`;
 

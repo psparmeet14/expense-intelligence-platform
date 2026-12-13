@@ -14,7 +14,7 @@ const smallBtn = {
 };
 
 /**
- * The Overview's salary card (Phase 12): how the month's salary split into spent, invested and
+ * The salary card (Phase 12; on Insights since 13.2): how the month's salary split into spent, invested and
  * left — and for the current month what's still spendable per day and where the month is
  * heading. Every figure comes from /api/salary/month; this only formats. Hidden by the salary
  * privacy switch, bar included (its proportions would reveal the salary).
@@ -49,9 +49,6 @@ export default function SalaryCard({ month, refreshKey = 0, onSetSalary }) {
   const spent = Number(data.spent);
   const invested = Number(data.invested);
   const left = Number(data.left);
-  // Over budget: scale the outflows to fill the bar instead of letting it overflow.
-  const scale = Math.max(salary, spent + invested);
-  const width = (v) => `${Math.max(0, (v / scale) * 100)}%`;
   const monthName = monthLabel(data.month).split(' ')[0];
 
   return (
@@ -61,12 +58,7 @@ export default function SalaryCard({ month, refreshKey = 0, onSetSalary }) {
         <div style={{ fontSize: 14, fontWeight: 600 }}>{fmtINR(salary)}</div>
       </div>
 
-      <div role="img" aria-label={`spent ${fmtINR(spent)}, invested ${fmtINR(invested)}, left ${fmtINR(left)}`}
-           style={{ display: 'flex', height: 12, borderRadius: 99, overflow: 'hidden', background: 'oklch(0.95 0.004 260)', margin: '10px 0 8px' }}>
-        <div style={{ width: width(spent), background: SEG.spent }} />
-        <div style={{ width: width(invested), background: SEG.invested }} />
-        {left > 0 && <div style={{ width: width(left), background: SEG.left }} />}
-      </div>
+      <SalaryBar data={data} />
       <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', fontSize: 12.5, color: MUTED }}>
         <Legend color={SEG.spent} text={`Spent ${fmtINR(spent)}`} />
         <Legend color={SEG.invested} text={`Invested ${fmtINR(invested)}`} />
@@ -75,6 +67,27 @@ export default function SalaryCard({ month, refreshKey = 0, onSetSalary }) {
 
       {data.current ? <CurrentMonth data={data} monthName={monthName} /> : <PastMonth data={data} />}
     </section>
+  );
+}
+
+/**
+ * How the month's salary split: spent · invested · left. Over budget, the outflows scale to fill
+ * the bar instead of overflowing it. Its proportions reveal the salary, so callers hide it with it.
+ */
+export function SalaryBar({ data, height = 12, margin = '10px 0 8px' }) {
+  const salary = Number(data.salary);
+  const spent = Number(data.spent);
+  const invested = Number(data.invested);
+  const left = Number(data.left);
+  const scale = Math.max(salary, spent + invested);
+  const width = (v) => `${Math.max(0, (v / scale) * 100)}%`;
+  return (
+    <div role="img" aria-label={`spent ${fmtINR(spent)}, invested ${fmtINR(invested)}, left ${fmtINR(left)}`}
+         style={{ display: 'flex', height, borderRadius: 99, overflow: 'hidden', background: 'oklch(0.95 0.004 260)', margin }}>
+      <div style={{ width: width(spent), background: SEG.spent }} />
+      <div style={{ width: width(invested), background: SEG.invested }} />
+      {left > 0 && <div style={{ width: width(left), background: SEG.left }} />}
+    </div>
   );
 }
 

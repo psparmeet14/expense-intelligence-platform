@@ -6,9 +6,10 @@ import { fmtINR } from '../lib/format.js';
 import { MASK, usePrivacy } from '../lib/privacy.jsx';
 
 const MUTED = 'oklch(0.52 0.012 260)';
-const card = { background: '#fff', border: '1px solid oklch(0.92 0.004 260)', borderRadius: 12, padding: '16px 18px' };
+const card = { background: '#fff', border: '1px solid oklch(0.92 0.004 260)', borderRadius: 12, padding: '14px 16px' };
 const field = { width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid oklch(0.88 0.006 260)', fontSize: 14, boxSizing: 'border-box', background: '#fff' };
-const label = { display: 'block', fontSize: 11, fontWeight: 600, letterSpacing: '.05em', textTransform: 'uppercase', color: MUTED, marginBottom: 5 };
+// Labels stay for screen readers; the placeholders say the same on screen, so the form is one row.
+const srOnly = { position: 'absolute', width: 1, height: 1, padding: 0, margin: -1, overflow: 'hidden', clip: 'rect(0,0,0,0)', whiteSpace: 'nowrap', border: 0 };
 const linkBtn = {
   padding: '6px 12px', borderRadius: 8, fontSize: 12.5, fontWeight: 600, cursor: 'pointer',
   border: '1px solid oklch(0.88 0.006 260)', background: '#fff', color: 'oklch(0.4 0.012 260)',
@@ -75,22 +76,22 @@ export default function AffordCheck() {
 
   return (
     <section aria-label="Can I afford it?" style={card}>
-      <h2 style={{ margin: '0 0 10px', fontSize: 16, fontWeight: 700 }}>Can I afford it?</h2>
-      <form onSubmit={check} style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-        <div style={{ flex: '1 1 110px' }}>
-          <label style={label} htmlFor="adv-amount">Amount (₹)</label>
-          <input id="adv-amount" type="number" inputMode="numeric" min="0" step="1" value={amount} placeholder="e.g. 4500"
+      <h2 style={{ margin: '0 0 8px', fontSize: 16, fontWeight: 700 }}>Can I afford it?</h2>
+      <form onSubmit={check} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <div style={{ flex: '1 1 0', minWidth: 0 }}>
+          <label style={srOnly} htmlFor="adv-amount">Amount (₹)</label>
+          <input id="adv-amount" type="number" inputMode="numeric" min="0" step="1" value={amount} placeholder="Amount ₹"
                  onChange={(e) => setAmount(e.target.value)} style={field} />
         </div>
-        <div style={{ flex: '1 1 140px' }}>
-          <label style={label} htmlFor="adv-cat">Category (optional)</label>
+        <div style={{ flex: '1.7 1 0', minWidth: 0 }}>
+          <label style={srOnly} htmlFor="adv-cat">Category (optional)</label>
           <select id="adv-cat" value={category} onChange={(e) => setCategory(e.target.value)} style={field}>
-            <option value="">— any —</option>
+            <option value="">Any category</option>
             {categories.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
         </div>
         <button type="submit" disabled={!(Number(amount) > 0) || busy}
-                style={{ padding: '9px 18px', borderRadius: 9, border: 'none', fontSize: 14, fontWeight: 600,
+                style={{ flex: 'none', padding: '9px 14px', borderRadius: 9, border: 'none', fontSize: 14, fontWeight: 600,
                          cursor: 'pointer', background: 'oklch(0.28 0.02 260)', color: '#fff',
                          opacity: !(Number(amount) > 0) || busy ? 0.5 : 1 }}>
           {busy ? 'Checking…' : 'Check'}

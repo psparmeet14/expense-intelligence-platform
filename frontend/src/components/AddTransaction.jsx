@@ -148,11 +148,12 @@ export default function AddTransaction({ onCreated, readOnly = false }) {
           ? splitItems.map((i) => ({ label: i.label, amount: i.amount, subcategory: i.subcategory ?? null }))
           : undefined,
       });
-      setToast(`Added ₹${Number(amount).toLocaleString('en-IN')} · ${category}${willSplit ? ` · ${splitItems.length} items` : ''}`);
+      const note = `Added ₹${Number(amount).toLocaleString('en-IN')} · ${category}${willSplit ? ` · ${splitItems.length} items` : ''}`;
+      setToast(note);
       // reset for rapid multi-entry; keep date + txnType (usually the same in a session)
       setAmount(''); setDescription(''); setCategory(''); setSubcategory(null);
       setMerchant(''); setAcceptedSource(null); setChips([]); setSplitItems(null); setUseSplit(true);
-      onCreated?.();   // tell the dashboard to re-fetch so the new row shows without a reload
+      onCreated?.(note);   // the dashboard re-fetches (and the add sheet closes, showing this note)
       setTimeout(() => setToast(null), 2600);
     } catch (err) {
       // 403 = the demo role hit the server-side write gate (the disabled UI is advisory only).
