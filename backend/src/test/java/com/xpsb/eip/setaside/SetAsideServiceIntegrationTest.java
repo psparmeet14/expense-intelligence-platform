@@ -280,6 +280,11 @@ class SetAsideServiceIntegrationTest {
 
         java.util.UUID june = entry("2026-06-02", "expense", "3000");     // the month it started: fine
         assertThat(service.assign(june, id).setAsideId()).isEqualTo(id);
+
+        // The add form's check says the same, in words the screen can show.
+        assertThatThrownBy(() -> service.requirePayable("expense", LocalDate.of(2026, 5, 28), id))
+                .isInstanceOf(UnprocessableException.class)
+                .hasMessage("Your Phone set-aside started in Jun 2026, after this entry's month, so it can't pay for it.");
     }
 
     @Test

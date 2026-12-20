@@ -74,6 +74,11 @@ public class SummaryService {
         this.clock = clock;
     }
 
+    /** The current month by the server's clock. */
+    public YearMonth currentMonth() {
+        return YearMonth.now(clock);
+    }
+
     /**
      * Months with data, plus the current month even before anything is recorded in it — the
      * Overview opens there, which is where "behind" is shown (Phase 13.1 review fix). Future

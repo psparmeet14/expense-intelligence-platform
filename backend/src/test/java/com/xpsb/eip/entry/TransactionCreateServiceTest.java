@@ -213,14 +213,14 @@ class TransactionCreateServiceTest {
         CreatedTransaction created = service.create(new CreateTransactionCommand(TODAY, new BigDecimal("6000"), "expense",
                 "Shopping & Salon", null, null, "phone case", null, null, 3L));
 
-        verify(setAsides).requirePayable("expense", 3L);
+        verify(setAsides).requirePayable("expense", TODAY, 3L);   // with the date: a set-aside pays only from its first month
         verify(repo).assignSetAside(created.id().toString(), 3L);
     }
 
     @Test
     void aSetAsideThatCantBePaidFrom_writesNothing() {
         org.mockito.Mockito.doThrow(new UnprocessableException("only an expense can be paid from a set-aside"))
-                .when(setAsides).requirePayable("investment", 3L);
+                .when(setAsides).requirePayable("investment", TODAY, 3L);
 
         assertThatThrownBy(() -> service.create(new CreateTransactionCommand(TODAY, new BigDecimal("6000"), "investment",
                 "Investment", null, null, "sip", null, null, 3L)))

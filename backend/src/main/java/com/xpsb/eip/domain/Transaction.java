@@ -68,8 +68,12 @@ public class Transaction {
     @Column(name = "split_status")
     private String splitStatus;
 
-    /** Paid from this set-aside (V7, Phase 13.3); null = from the month's own money. */
-    @Column(name = "set_aside_id")
+    /**
+     * Paid from this set-aside (V7, Phase 13.3); null = from the month's own money. Written only by
+     * {@code TransactionRepository.assignSetAside}, so a review or split save of a copy loaded
+     * before a move can't write the old value back.
+     */
+    @Column(name = "set_aside_id", insertable = false, updatable = false)
     private Long setAsideId;
 
     @Column(name = "updated_at")

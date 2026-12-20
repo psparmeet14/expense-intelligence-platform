@@ -113,9 +113,6 @@ public class BudgetService {
     @Transactional
     public Settings update(List<Change> changes, boolean commitments) {
         validate(changes);
-        if (commitments) {
-            profiles.findById(UserProfileRepository.SINGLETON_ID).ifPresent(p -> p.setCommitmentsSet(true));
-        }
         LocalDate from = YearMonth.now(clock).atDay(1);
         Map<String, CategoryBudget> active = activeOn(from);
         for (Change change : changes) {
@@ -123,6 +120,11 @@ public class BudgetService {
             apply(change.category(), amount, active.get(change.category()), from);
         }
         budgets.flush();
+        if (commitments) {
+            // A direct update, so the profile's version stays put: Plan's profile form read it when
+            // the tab opened, and saving the commitments mustn't turn its next save into a 409.
+            profiles.markCommitmentsSet();
+        }
         return current();
     }
 

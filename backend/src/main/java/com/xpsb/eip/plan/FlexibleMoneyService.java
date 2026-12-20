@@ -186,6 +186,12 @@ public class FlexibleMoneyService {
             return new PlanSummary(month, null, commitmentsSet, commitments, setAsideTotal, null, null,
                     keeps, null, target, everydayBudgets, null);
         }
+        if (!commitmentsSet) {
+            // As in current(): until the commitments are saved once, there's no flexible figure and
+            // nothing kept to judge — the fixed budgets on file may leave out the rent.
+            return new PlanSummary(month, pay, false, commitments, setAsideTotal, null, null,
+                    null, null, target, everydayBudgets, null);
+        }
         BigDecimal flexible = pay.subtract(commitments).subtract(setAsideTotal).setScale(2, RoundingMode.HALF_UP);
         BigDecimal perDay = flexible.divide(BigDecimal.valueOf(month.lengthOfMonth()), 2, RoundingMode.HALF_UP);
         BigDecimal keepsPct = keeps.multiply(HUNDRED).divide(pay, 1, RoundingMode.HALF_UP);

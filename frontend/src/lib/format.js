@@ -54,7 +54,7 @@ export function inMonth(day, ym) {
   return !!day && day.slice(0, 7) === ym;
 }
 
-/** The current month as YYYY-MM (Home shows only this one). */
+/** The browser's current month as YYYY-MM. Home asks the server instead, whose clock decides. */
 export function currentMonth(today = new Date()) {
   return ymOf(today);
 }

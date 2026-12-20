@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { useApi } from '../api/useApi.js';
-import { currentMonth } from '../lib/format.js';
 import AffordCheck from './AffordCheck.jsx';
 import FreshnessBanner from './FreshnessBanner.jsx';
 import NeedsAttention from './NeedsAttention.jsx';
@@ -12,15 +11,17 @@ import TransactionDrawer from './TransactionDrawer.jsx';
  * this, and what needs my attention — on the first screen of a phone. Past months are in Insights.
  */
 export default function Home({ refreshKey = 0, mobile = false, onAdd, onGo }) {
-  const month = currentMonth();
-  const bva = useApi(`/api/summary/budget-vs-actual?month=${month}`, refreshKey);
-  const salary = useApi(`/api/salary/month?month=${month}`, refreshKey);
+  // No month in the asks: the server's clock decides what "this month" is (UTC on the demo, so
+  // the browser can be a month ahead of it just after midnight on the 1st).
+  const bva = useApi('/api/summary/budget-vs-actual', refreshKey);
+  const salary = useApi('/api/salary/month', refreshKey);
+  const month = bva.data?.month ?? salary.data?.month;
   const insights = useApi('/api/advisor/insights', refreshKey);
   const [drilldown, setDrilldown] = useState(null);
 
   return (
     <>
-      <FreshnessBanner month={month} data={bva.data} onAdd={onAdd} compact />
+      {month && <FreshnessBanner month={month} data={bva.data} onAdd={onAdd} compact />}
       <div style={{ display: 'grid', gridTemplateColumns: mobile ? 'minmax(0,1fr)' : 'minmax(0,1fr) minmax(0,1fr)', gap: 12, alignItems: 'start' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
           <SafeToSpend data={salary.data} onSetSalary={() => onGo('plan')} />
@@ -34,7 +35,7 @@ export default function Home({ refreshKey = 0, mobile = false, onAdd, onGo }) {
           This month in detail →
         </button>
       </div>
-      {drilldown && (
+      {drilldown && month && (
         <TransactionDrawer month={month} category={drilldown} txnType="expense" onClose={() => setDrilldown(null)} />
       )}
     </>

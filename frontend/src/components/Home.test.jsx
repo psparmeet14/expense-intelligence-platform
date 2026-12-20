@@ -43,8 +43,6 @@ describe('Home', () => {
     expect(screen.getByText('From ₹41,000 of flexible money, after commitments and set-asides')).toBeTruthy();
     expect(screen.queryByText(/set aside for Rent/)).toBeNull();          // commitments count in full now
     expect(screen.getByText(/usual pace/).textContent).toMatch(/with about ₹9,000 of flexible money left\./);
-    expect(String(global.fetch.mock.calls.find(([u]) => String(u).includes('/api/salary/month'))[0]))
-      .toContain(`month=${MONTH}`);
   });
 
   it("asks the server for its current month instead of naming one from the browser's clock", async () => {

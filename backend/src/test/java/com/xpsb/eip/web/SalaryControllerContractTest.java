@@ -124,8 +124,19 @@ class SalaryControllerContractTest {
     }
 
     @Test
-    void month_isRequiredAndValidated() throws Exception {
-        mvc.perform(get("/api/salary/month")).andExpect(status().isBadRequest());
+    void month_withoutOne_isTheServersCurrentMonth_andAMalformedOneIs400() throws Exception {
+        // Review fix: Home asks without a month, so the server's clock decides what "this month" is.
+        when(months.currentMonth()).thenReturn(DEC);
+        when(months.month(DEC)).thenReturn(new SalaryMonthService.MonthView(DEC, true, new BigDecimal("100000.00"),
+                new BigDecimal("44500.00"), new BigDecimal("20000.00"), new BigDecimal("35500.00"),
+                new BigDecimal("55500.00"), new BigDecimal("55.5"), new BigDecimal("20.00"), 26, 31, false,
+                new BigDecimal("52000.00"), List.of(), new BigDecimal("0.00"), List.of(), new BigDecimal("0.00"), List.of(),
+                null, null, null, null, null, null, LocalDate.of(2026, 12, 3), 3, true));
+
+        mvc.perform(get("/api/salary/month"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.month").value("2026-12"))
+                .andExpect(jsonPath("$.current").value(true));
         mvc.perform(get("/api/salary/month").param("month", "2026-13")).andExpect(status().isBadRequest());
     }
 }

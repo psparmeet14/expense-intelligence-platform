@@ -171,8 +171,18 @@ class SummaryControllerContractTest {
     }
 
     @Test
-    void budgetVsActual_missingMonthParamIs400() throws Exception {
-        mvc.perform(get("/api/summary/budget-vs-actual")).andExpect(status().isBadRequest());
+    void budgetVsActual_withoutAMonth_isTheServersCurrentMonth() throws Exception {
+        // Review fix: Home asks without a month, so the server's clock decides what "this month" is.
+        when(summaryService.currentMonth()).thenReturn(YearMonth.of(2026, 7));
+        when(summaryService.projectionMeta(YearMonth.of(2026, 7))).thenReturn(new ProjectionMeta(true, 5, 31,
+                LocalDate.of(2026, 7, 5), LocalDate.of(2026, 7, 5), 8, true));
+        when(summaryService.budgetVsActual(YearMonth.of(2026, 7))).thenReturn(List.of());
+
+        mvc.perform(get("/api/summary/budget-vs-actual"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.month").value("2026-07"))
+                .andExpect(jsonPath("$.partialMonth").value(true));
+        mvc.perform(get("/api/summary/budget-vs-actual").param("month", "2026-13")).andExpect(status().isBadRequest());
     }
 
     // ---- GET /api/summary/trend ------------------------------------------

@@ -83,9 +83,10 @@ public class TransactionCreateService {
                     "subcategory '" + subcategory + "' is not valid for category '" + cmd.category() + "'");
         }
 
-        // Paid from a set-aside (Phase 13.3): an expense, and a set-aside that's still listed.
+        // Paid from a set-aside (Phase 13.3): an expense, a set-aside that's still listed, and one
+        // that had started by the entry's month.
         if (cmd.setAsideId() != null) {
-            setAsides.requirePayable(txnType, cmd.setAsideId());
+            setAsides.requirePayable(txnType, cmd.date(), cmd.setAsideId());
         }
 
         // Confirmed line items (Phase 5 fast-follow), if the user accepted the entry-time

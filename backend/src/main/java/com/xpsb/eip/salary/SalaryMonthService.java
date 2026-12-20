@@ -84,6 +84,11 @@ public class SalaryMonthService {
                             BigDecimal perDay, BigDecimal typicalMonth, BigDecimal projectedLeft,
                             LocalDate lastEntry, Integer behindDays, boolean behind) {}
 
+    /** The current month by the server's clock. */
+    public YearMonth currentMonth() {
+        return YearMonth.now(clock);
+    }
+
     public MonthView month(YearMonth month) {
         boolean current = month.equals(YearMonth.now(clock));
         BigDecimal spent = total("expense", month);

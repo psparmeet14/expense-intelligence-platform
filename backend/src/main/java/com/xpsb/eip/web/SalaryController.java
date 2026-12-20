@@ -43,7 +43,9 @@ public class SalaryController {
 
     /** The Overview's salary card for one month: what's left, and for the current month what's spendable. */
     @GetMapping("/month")
-    public SalaryMonthResponse month(@RequestParam("month") YearMonth month) {
-        return SalaryMonthResponse.of(months.month(month));
+    public SalaryMonthResponse month(@RequestParam(value = "month", required = false) YearMonth month) {
+        // No month: the server's current month. Home asks this way, because the server's clock
+        // (UTC on the demo) decides what "this month" is, not the browser's.
+        return SalaryMonthResponse.of(months.month(month == null ? months.currentMonth() : month));
     }
 }
