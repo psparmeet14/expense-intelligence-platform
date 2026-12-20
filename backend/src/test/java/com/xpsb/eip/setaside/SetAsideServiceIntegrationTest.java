@@ -267,6 +267,38 @@ class SetAsideServiceIntegrationTest {
     }
 
     @Test
+    void assign_refusesAnEntryFromBeforeTheSetAsideStarted() {
+        // Review fix: nothing was put aside before June, so a May entry can't be paid from Phone.
+        // It used to be tagged "from Phone" while its month still counted all of it.
+        Long id = phone();
+        java.util.UUID may = entry("2026-05-28", "expense", "3000");
+
+        assertThatThrownBy(() -> service.assign(may, id))
+                .isInstanceOf(UnprocessableException.class).hasMessageContaining("Phone");
+        assertThat(jdbc.queryForObject("SELECT set_aside_id FROM transactions WHERE txn_id = ?", Long.class, may))
+                .isNull();
+
+        java.util.UUID june = entry("2026-06-02", "expense", "3000");     // the month it started: fine
+        assertThat(service.assign(june, id).setAsideId()).isEqualTo(id);
+    }
+
+    @Test
+    void aMove_survivesASaveOfTheSameEntryLoadedBeforeIt() {
+        // Review fix: the review and split flows save the whole entry. A copy loaded before a
+        // move must not write the old set-aside back.
+        Long id = phone();
+        java.util.UUID txn = entry("2026-12-02", "expense", "6000");
+        com.xpsb.eip.domain.Transaction loaded = transactions.findById(txn).orElseThrow();
+
+        service.assign(txn, id);
+        loaded.setMerchant("Corner shop");
+        transactions.saveAndFlush(loaded);
+
+        assertThat(jdbc.queryForObject("SELECT set_aside_id FROM transactions WHERE txn_id = ?", Long.class, txn))
+                .isEqualTo(id);
+    }
+
+    @Test
     void assign_onlyAnExpense_onlyAListedSetAside_onlyAKnownEntry() {
         Long id = phone();
         java.util.UUID sip = entry("2026-12-02", "investment", "6000");

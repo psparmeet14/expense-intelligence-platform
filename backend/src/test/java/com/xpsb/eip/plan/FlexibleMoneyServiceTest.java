@@ -292,6 +292,24 @@ class FlexibleMoneyServiceTest {
         assertThat(p.keeps()).isEqualByComparingTo("27000");
     }
 
+    @Test
+    void plan_untilTheCommitmentsAreSet_hasNoFlexibleFigure() {
+        // Review fix: before the commitments were saved, the plan still worked out flexible money
+        // from whatever fixed budgets existed (rent missing) — the same rule as current() now.
+        when(profile.isCommitmentsSet()).thenReturn(false);
+
+        FlexibleMoneyService.PlanSummary p = service.plan();
+
+        assertThat(p.commitmentsSet()).isFalse();
+        assertThat(p.salary()).isEqualByComparingTo("100000");
+        assertThat(p.flexible()).isNull();
+        assertThat(p.flexiblePerDay()).isNull();
+        assertThat(p.keeps()).isNull();
+        assertThat(p.keepsPct()).isNull();
+        assertThat(p.everydayOver()).isNull();
+        assertThat(p.everydayBudgets()).isEqualByComparingTo("44000");
+    }
+
     private static CategoryBudget budget(String category, long amount) {
         return new CategoryBudget(category, LocalDate.of(2026, 1, 1), BigDecimal.valueOf(amount).setScale(2));
     }

@@ -47,6 +47,18 @@ describe('Home', () => {
       .toContain(`month=${MONTH}`);
   });
 
+  it("asks the server for its current month instead of naming one from the browser's clock", async () => {
+    // Review fix: the server's clock decides the current month (UTC on the demo). Just after
+    // midnight on the 1st in India the browser is a month ahead, and Home asked for a month the
+    // server didn't treat as current, so it showed "Set your monthly commitments".
+    global.fetch = api();
+    renderHome();
+    await screen.findByText('₹1,200 a day');
+    const urls = global.fetch.mock.calls.map(([u]) => String(u));
+    expect(urls.find((u) => u.includes('/api/salary/month'))).not.toMatch(/month=/);
+    expect(urls.find((u) => u.includes('/api/summary/budget-vs-actual'))).not.toMatch(/month=/);
+  });
+
   it('behind: the figures are said to be as of the last entry', async () => {
     global.fetch = api({ salary: { ...SALARY, behind: true, lastEntry: `${MONTH}-05`, daysLeft: 28, perDay: 1114.29 } });
     renderHome();

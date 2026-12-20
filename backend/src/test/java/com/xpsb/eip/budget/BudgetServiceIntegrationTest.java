@@ -137,6 +137,23 @@ class BudgetServiceIntegrationTest {
         assertThat(service.current().commitmentsSet()).isTrue();
     }
 
+    @Test
+    void savingTheCommitments_leavesTheProfileVersionAlone_soAnOpenProfileFormStillSaves() {
+        // Review fix: Plan's profile form reads the version once, when the tab opens. Saving the
+        // commitments on the same tab must not make that version stale (409 on the next save).
+        com.xpsb.eip.profile.ProfileService profileService = new com.xpsb.eip.profile.ProfileService(profiles);
+        com.xpsb.eip.domain.UserProfile opened = profileService.get();
+        Long version = opened.getVersion();
+        BigDecimal target = opened.getSavingsTargetPct();
+
+        service.update(List.of(new BudgetService.Change("Rent", new BigDecimal("12000"))), true);
+
+        com.xpsb.eip.domain.UserProfile saved = profileService.update(
+                new com.xpsb.eip.web.dto.ProfileUpdateRequest(1990, target, null, null, version));
+        assertThat(saved.getBirthYear()).isEqualTo(1990);
+        assertThat(service.current().commitmentsSet()).isTrue();
+    }
+
     private static void insert(JdbcTemplate sql, String day, long amount, String category, String type, String ref) {
         sql.update("INSERT INTO transactions (txn_date, amount, category, txn_type, source, raw_ref) "
                 + "VALUES (CAST(? AS date), ?, ?, ?, 'import', ?)", day, amount, category, type, ref);
