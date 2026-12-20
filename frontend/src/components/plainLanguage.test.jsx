@@ -199,7 +199,7 @@ describe('plain language on every tab (13.2)', () => {
     global.fetch = routeFetch({ ...apiRoutes(), 'POST /api/advisor/check': {
       band: 'STRETCH', amount: 20000, category: 'Shopping & Salon', salary: 100000, commitments: 52000, setAsides: 7000,
       flexible: 41000, everydaySpent: 12400, roomBefore: 28600, roomAfter: 12600, daysLeft: 26, perDayAfter: 484.62,
-      setAside: { id: 4, name: 'Trip', balance: 4000 }, fromSetAside: 4000, couldCover: null, categoryBudget: 12500,
+      setAside: { id: 4, name: 'Trip', balance: 4000 }, fromSetAside: 4000, rest: 16000, coveredBySetAside: false, couldCover: null, categoryBudget: 12500,
       categoryActual: 3100, categoryRoom: 9400, similarMonths: 3, similarTotal: 21500, affordableNextMonth: true,
       note: 'Affordable, but tight and it pushes Shopping & Salon past its budget.' } });
     const { container } = render(<PrivacyProvider><AffordCheck /></PrivacyProvider>);

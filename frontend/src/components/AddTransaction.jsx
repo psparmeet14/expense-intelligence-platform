@@ -3,6 +3,7 @@ import { useApi } from '../api/useApi.js';
 import { createTransaction, suggestCategory } from '../api/entry.js';
 import { suggestSplit } from '../api/split.js';
 import SubcategorySelect from './SubcategorySelect.jsx';
+import { fmtINR } from '../lib/format.js';
 
 const MUTED = 'oklch(0.52 0.012 260)';
 const TXN_TYPES = ['expense', 'income', 'investment', 'transfer'];
@@ -248,7 +249,7 @@ export default function AddTransaction({ onCreated, readOnly = false }) {
             <select id="payFrom" value={payFrom} onChange={(e) => setPayFrom(e.target.value)} style={field}>
               <option value="">This month's money</option>
               {setAsides.map((a) => (
-                <option key={a.id} value={String(a.id)}>{a.name} set-aside (₹{Number(a.balance).toLocaleString('en-IN')} in it)</option>
+                <option key={a.id} value={String(a.id)}>{a.name} set-aside ({fmtINR(Number(a.balance))} in it)</option>
               ))}
             </select>
           </div>

@@ -155,7 +155,7 @@ export default function AffordCheck() {
                 {verdict.setAside && (
                   <Row k={`From your ${verdict.setAside.name} set-aside`} v={fmtINR(verdict.fromSetAside)} />
                 )}
-                <Row k="− This purchase" v={fmtINR(Number(verdict.amount) - Number(verdict.fromSetAside || 0))} />
+                <Row k="− This purchase" v={fmtINR(Number(verdict.rest))} />
                 <Row k="= After it" v={money(verdict.roomAfter)} strong />
                 {verdict.categoryRoom != null && <Row k={`${verdict.category} budget left`} v={fmtINR(verdict.categoryRoom)} />}
                 {verdict.similarMonths > 0 && (
@@ -188,8 +188,7 @@ export default function AffordCheck() {
 function roomLine(verdict, money) {
   const after = Number(verdict.roomAfter);
   const sa = verdict.setAside;
-  const covered = sa && Number(verdict.fromSetAside) >= Number(verdict.amount);
-  if (covered) return <>Your {sa.name} set-aside ({fmtINR(Number(sa.balance))}) covers it.</>;
+  if (sa && verdict.coveredBySetAside) return <>Your {sa.name} set-aside ({fmtINR(Number(sa.balance))}) covers it.</>;
   const days = `${verdict.daysLeft} ${verdict.daysLeft === 1 ? 'day' : 'days'}`;
   const part = sa && Number(verdict.fromSetAside) > 0 ? <>{fmtINR(Number(verdict.fromSetAside))} from {sa.name}; </> : null;
   return after >= 0

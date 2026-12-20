@@ -172,6 +172,8 @@ class AdvisorServiceTest {
         assertThat(v.setAside().name()).isEqualTo("Phone");
         assertThat(v.setAside().balance()).isEqualByComparingTo(bd(60_000));
         assertThat(v.fromSetAside()).isEqualByComparingTo(bd(55_000));
+        assertThat(v.rest()).isEqualByComparingTo("0");
+        assertThat(v.coveredBySetAside()).isTrue();
         assertThat(v.roomAfter()).isEqualByComparingTo(bd(28_600));
         assertThat(v.note()).startsWith("Comfortable — your Phone set-aside covers it.");
     }
@@ -180,6 +182,8 @@ class AdvisorServiceTest {
     void aSetAsideThatCoversPart_leavesTheRestToTheRoom() {
         AffordabilityVerdict v = advisor.affordability(bd(30_000), null, 4L);   // Festivals: 9,000
         assertThat(v.fromSetAside()).isEqualByComparingTo(bd(9_000));
+        assertThat(v.rest()).isEqualByComparingTo(bd(21_000));                 // the server's figure, not the client's
+        assertThat(v.coveredBySetAside()).isFalse();
         assertThat(v.roomAfter()).isEqualByComparingTo(bd(7_600));             // 28,600 − 21,000
         assertThat(v.band()).isEqualTo(Band.STRETCH);                           // 21,000 > half the room
     }

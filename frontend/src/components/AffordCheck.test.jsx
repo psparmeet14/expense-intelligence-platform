@@ -8,7 +8,7 @@ const TAXONOMY = { 'Shopping & Salon': ['Apparel'], Groceries: ['Supermarket'] }
 // The spec's invented example: ₹8,000 headphones against ₹28,600 left for 26 days.
 const VERDICT = { band: 'COMFORTABLE', amount: 8000, category: null, salary: 100000, commitments: 52000,
   setAsides: 7000, flexible: 41000, everydaySpent: 12400, roomBefore: 28600, roomAfter: 20600, daysLeft: 26,
-  perDayAfter: 792.31, setAside: null, fromSetAside: 0, couldCover: null, categoryBudget: null,
+  perDayAfter: 792.31, setAside: null, fromSetAside: 0, rest: 8000, coveredBySetAside: false, couldCover: null, categoryBudget: null,
   categoryActual: null, categoryRoom: null, similarMonths: 0, similarTotal: 0, affordableNextMonth: true,
   note: 'Comfortable — this fits within what\'s left to spend this month.' };
 const PHONE = { id: 3, name: 'Phone', monthlyAmount: 4000, target: 60000, since: '2026-04', closedFrom: null,
@@ -30,7 +30,7 @@ describe('AffordCheck', () => {
   it('shows the verdict from the server band, with one line of why in place', async () => {
     // The server says POSTPONE; even if narration later said "yes", the chip must show Postpone.
     global.fetch = routeFetch({ '/api/taxonomy': TAXONOMY,
-      'POST /api/advisor/check': { ...VERDICT, band: 'POSTPONE', amount: 43600, roomAfter: -15000, perDayAfter: -576.92 } });
+      'POST /api/advisor/check': { ...VERDICT, band: 'POSTPONE', amount: 43600, rest: 43600, roomAfter: -15000, perDayAfter: -576.92 } });
     renderCheck();
 
     expect((await check(43600)).textContent).toBe('Postpone');
@@ -56,6 +56,7 @@ describe('AffordCheck', () => {
     rows.forEach((r) => expect(screen.getByText(r)).toBeTruthy());
     expect(screen.getByText('₹41,000')).toBeTruthy();
     expect(screen.getByText('₹20,600')).toBeTruthy();
+    expect(screen.getByText('− This purchase').parentElement.textContent).toContain('₹8,000');   // the server's rest
     expect(screen.queryByText(/Savings target/)).toBeNull();          // the plan carries the target now
     expect(screen.getByText(/this fits within what's left/)).toBeTruthy();
     expect(screen.getByRole('button', { name: /explain in words/i })).toBeTruthy();
@@ -67,7 +68,7 @@ describe('AffordCheck', () => {
   it('pays from a chosen set-aside, which covers it', async () => {
     global.fetch = routeFetch({ '/api/taxonomy': TAXONOMY, '/api/set-asides': SET_ASIDES,
       'POST /api/advisor/check': { ...VERDICT, amount: 31000, setAside: { id: 3, name: 'Phone', balance: 36000 },
-                                   fromSetAside: 31000, roomAfter: 28600, perDayAfter: 1100 } });
+                                   fromSetAside: 31000, rest: 0, coveredBySetAside: true, roomAfter: 28600, perDayAfter: 1100 } });
     renderCheck();
     fireEvent.change(await screen.findByLabelText('Pay from'), { target: { value: '3' } });
     await check(31000);
@@ -89,8 +90,9 @@ describe('AffordCheck', () => {
       if (opts?.method === 'POST') {
         n += 1;
         return ok(n === 1
-          ? { ...VERDICT, band: 'POSTPONE', amount: 32000, roomAfter: -3400, couldCover: { id: 3, name: 'Phone', balance: 36000 } }
-          : { ...VERDICT, amount: 32000, setAside: { id: 3, name: 'Phone', balance: 36000 }, fromSetAside: 32000, roomAfter: 28600 });
+          ? { ...VERDICT, band: 'POSTPONE', amount: 32000, rest: 32000, roomAfter: -3400, couldCover: { id: 3, name: 'Phone', balance: 36000 } }
+          : { ...VERDICT, amount: 32000, setAside: { id: 3, name: 'Phone', balance: 36000 }, fromSetAside: 32000, rest: 0,
+              coveredBySetAside: true, roomAfter: 28600 });
       }
       return ok({});
     });

@@ -25,7 +25,7 @@ class AdvisorToolsTest {
 
     private static final AffordabilityVerdict VERDICT = new AffordabilityVerdict(Band.COMFORTABLE,
             BigDecimal.valueOf(55000), "Shopping & Salon", null, null, null, null, null, null, null, null, null,
-            null, BigDecimal.valueOf(55000), null, null, null, null, 0, BigDecimal.ZERO, false, "note");
+            null, BigDecimal.valueOf(55000), BigDecimal.ZERO, true, null, null, null, null, 0, BigDecimal.ZERO, false, "note");
 
     @Test
     void aNamedSetAside_isLookedUp_andTheVerdictComesBackAsIs() {

@@ -9,7 +9,8 @@ import java.math.BigDecimal;
  *
  * <p>Salary-derived figures are null when the band is {@link Band#PROFILE_INCOMPLETE}.
  * {@code fromSetAside} is what the chosen set-aside covers (zero without one); the room is
- * judged against the rest ({@code amount − fromSetAside}). {@code couldCover}: with no set-aside
+ * judged against {@code rest} ({@code amount − fromSetAside}), what this month's money pays.
+ * {@code coveredBySetAside}: the set-aside covers all of it. {@code couldCover}: with no set-aside
  * chosen and too little room, one whose balance would cover the whole amount.
  */
 public record AffordabilityVerdict(
@@ -27,6 +28,8 @@ public record AffordabilityVerdict(
         BigDecimal perDayAfter,                // roomAfter ÷ daysLeft
         SetAsideRef setAside,                  // nullable: the set-aside chosen to pay from
         BigDecimal fromSetAside,
+        BigDecimal rest,                       // amount − fromSetAside: what this month's money pays
+        boolean coveredBySetAside,             // rest is zero
         SetAsideRef couldCover,                // nullable
         BigDecimal categoryBudget,             // nullable (unbudgeted / no category)
         BigDecimal categoryActual,             // nullable
