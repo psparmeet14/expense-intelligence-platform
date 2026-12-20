@@ -57,7 +57,9 @@ public class QueryTools {
     @Tool(name = "budget_vs_actual",
             description = "Budget vs actual for one month. Per budgeted category: the budget, actual-to-date, "
                     + "delta (money left for caps / surplus for the Investment target), %used, status, and the "
-                    + "month-end projection. All amounts are already computed — quote them verbatim, never add them.")
+                    + "month-end projection. Spending paid from a set-aside is left out of actual (planned for, not "
+                    + "overspending); fromSetAsides says how much. All amounts are already computed — quote them "
+                    + "verbatim, never add them.")
     public List<BudgetVsActualItem> budgetVsActual(
             @ToolParam(description = "month as YYYY-MM, e.g. 2026-05") String month) {
         YearMonth ym = requireMonth(month);

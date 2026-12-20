@@ -61,6 +61,12 @@ function Row({ item, partial, onSelect, mobile }) {
           {item.goalType === 'target' ? (item.commitment ? 'commitment · target' : 'investment · target') : 'commitment'}
         </div>
       )}
+      {/* Phase 13.3 review: what set-asides paid was planned for, so the server leaves it out. */}
+      {Number(item.fromSetAsides) > 0 && (
+        <div style={{ fontSize: 11, color: 'oklch(0.55 0.012 260)', marginTop: 1 }}>
+          {fmtINR(Number(item.fromSetAsides))} paid from set-asides not counted
+        </div>
+      )}
     </div>
   );
   const bar = (

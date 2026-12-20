@@ -14,6 +14,10 @@ import java.math.BigDecimal;
  * their full recorded amount and variable categories extrapolate the to-date
  * pace; for a complete month projection == actual.
  *
+ * Phase 13.3 review: spending paid from a set-aside is left out of {@code actual} and the
+ * projection — it was planned for, so it isn't overspending. {@code fromSetAsides} says how much
+ * was left out, so the bar still adds up with Activity.
+ *
  * Sign convention for {@code delta}: negative = bad, positive = good.
  *   cap    → budget − actual  (money left; negative means overspent)
  *   target → actual − budget  (surplus; negative means short of target)
@@ -28,5 +32,14 @@ public record BudgetVsActualItem(
         BudgetStatus status,
         BigDecimal projectedActual,
         BigDecimal projectedPctUsed,
-        BudgetStatus projectedStatus) {
+        BudgetStatus projectedStatus,
+        BigDecimal fromSetAsides) {
+
+    /** An item with nothing paid from set-asides. */
+    public BudgetVsActualItem(String category, BigDecimal budget, BigDecimal actual, BigDecimal delta,
+                              BigDecimal pctUsed, GoalType goalType, BudgetStatus status,
+                              BigDecimal projectedActual, BigDecimal projectedPctUsed, BudgetStatus projectedStatus) {
+        this(category, budget, actual, delta, pctUsed, goalType, status, projectedActual, projectedPctUsed,
+                projectedStatus, BigDecimal.ZERO.setScale(2));
+    }
 }

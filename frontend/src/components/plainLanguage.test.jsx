@@ -45,7 +45,7 @@ const item = (over) => ({
 const BVA = {
   month: CUR, currency: 'INR', partialMonth: true, daysElapsed: 5, daysInMonth: 31,
   lastEntry: `${CUR}-05`, behindDays: 8, behind: true,
-  items: [item(), item({ category: 'Groceries', projectedStatus: 'UNDER', projectedActual: 3500 }),
+  items: [item(), item({ category: 'Groceries', projectedStatus: 'UNDER', projectedActual: 3500, fromSetAsides: 1800 }),
     item({ category: 'Investment', goalType: 'target', status: 'SHORT', projectedStatus: 'MET', delta: -5000, commitment: true }),
     item({ category: 'Utilities', budget: 2500, actual: 1200, delta: 1300, projectedActual: 2300, projectedStatus: 'UNDER', commitment: true })],
 };

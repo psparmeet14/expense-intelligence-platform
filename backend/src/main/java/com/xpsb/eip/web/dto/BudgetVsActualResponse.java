@@ -20,7 +20,8 @@ import java.util.List;
  * figures and {@code daysElapsed} are measured to that entry, not today.
  *
  * Phase 13.3: an item's {@code commitment} marks the five fixed categories, whose budget is a
- * monthly commitment rather than a limit.
+ * monthly commitment rather than a limit. {@code fromSetAsides}: what set-asides paid in that
+ * category, left out of {@code actual}.
  */
 public record BudgetVsActualResponse(
         String month,
@@ -44,6 +45,7 @@ public record BudgetVsActualResponse(
             BigDecimal projectedActual,
             BigDecimal projectedPctUsed,
             BudgetStatus projectedStatus,
-            boolean commitment) {
+            boolean commitment,
+            BigDecimal fromSetAsides) {
     }
 }

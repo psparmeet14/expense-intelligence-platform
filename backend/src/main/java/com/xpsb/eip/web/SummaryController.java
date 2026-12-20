@@ -44,7 +44,7 @@ public class SummaryController {
                         i.category(), i.budget(), i.actual(), i.delta(),
                         i.pctUsed(), i.goalType(), i.status(),
                         i.projectedActual(), i.projectedPctUsed(), i.projectedStatus(),
-                        Categories.FIXED.contains(i.category())))
+                        Categories.FIXED.contains(i.category()), i.fromSetAsides()))
                 .toList();
         return new BudgetVsActualResponse(month.toString(), CURRENCY,
                 meta.partialMonth(), meta.daysElapsed(), meta.daysInMonth(),

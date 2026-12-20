@@ -19,4 +19,13 @@ describe('BudgetVsActual', () => {
     expect(screen.getByText('commitment · target')).toBeTruthy();    // Investment
     expect(screen.getAllByText(/commitment/)).toHaveLength(2);       // not Eat Out
   });
+
+  it('says how much set-asides paid in a category, which its bar leaves out (Phase 13.3 review)', () => {
+    const data = { ...DATA, items: [item({ category: 'Shopping & Salon', budget: 12000, actual: 3900, fromSetAsides: 17000 }),
+      item({ fromSetAsides: 0 })] };
+    render(<BudgetVsActual month="2026-11" data={data} onSelectRow={() => {}} />);
+
+    expect(screen.getByText('₹17,000 paid from set-asides not counted')).toBeTruthy();
+    expect(screen.getAllByText(/paid from set-asides/)).toHaveLength(1);   // not Eat Out
+  });
 });

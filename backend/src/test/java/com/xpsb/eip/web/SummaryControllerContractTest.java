@@ -103,7 +103,7 @@ class SummaryControllerContractTest {
         when(summaryService.budgetVsActual(YearMonth.of(2026, 5))).thenReturn(List.of(
                 new BudgetVsActualItem("Groceries", new BigDecimal("5000.00"), new BigDecimal("5380.00"),
                         new BigDecimal("-380.00"), new BigDecimal("107.6"), GoalType.CAP, BudgetStatus.OVER,
-                        new BigDecimal("5380.00"), new BigDecimal("107.6"), BudgetStatus.OVER),
+                        new BigDecimal("5380.00"), new BigDecimal("107.6"), BudgetStatus.OVER, new BigDecimal("1500.00")),
                 new BudgetVsActualItem("Investment", new BigDecimal("23000.00"), new BigDecimal("23000.00"),
                         new BigDecimal("0.00"), new BigDecimal("100.0"), GoalType.TARGET, BudgetStatus.MET,
                         new BigDecimal("23000.00"), new BigDecimal("100.0"), BudgetStatus.MET)));
@@ -120,6 +120,8 @@ class SummaryControllerContractTest {
                 .andExpect(jsonPath("$.items[0].category").value("Groceries"))
                 .andExpect(jsonPath("$.items[0].budget").isNumber())
                 .andExpect(jsonPath("$.items[0].budget").value(5000.00))
+                .andExpect(jsonPath("$.items[0].fromSetAsides").value(1500.00))   // left out of actual
+                .andExpect(jsonPath("$.items[1].fromSetAsides").value(0.00))
                 .andExpect(jsonPath("$.items[0].actual").value(5380.00))
                 .andExpect(jsonPath("$.items[0].delta").isNumber())
                 .andExpect(jsonPath("$.items[0].delta").value(-380.00))

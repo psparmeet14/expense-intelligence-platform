@@ -60,6 +60,8 @@ class SetAsideServiceIntegrationTest {
     @Autowired
     private TransactionRepository transactions;
     @Autowired
+    private com.xpsb.eip.repository.CategoryBudgetRepository budgets;
+    @Autowired
     private DataSource dataSource;
 
     private JdbcTemplate jdbc;
@@ -264,6 +266,37 @@ class SetAsideServiceIntegrationTest {
         SetAsideService.Assignment back = service.assign(txn, null);
         assertThat(back.setAsideId()).isNull();
         assertThat(item("Phone").paid()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void budgetVsActual_leavesOutWhatSetAsidesPaid_andSaysHowMuch() {
+        // The owner's call on the PR review: a purchase paid from a set-aside was planned for, so
+        // it doesn't count against its category's budget — in the bars, the warnings or the
+        // afford check. Shopping & Salon's seeded budget is 12,000.
+        Long id = phone();
+        expense("2026-11-20", "Shopping & Salon", "29000", id);   // balance then 27,000: 2,000 not covered
+        expense("2026-11-21", "Shopping & Salon", "900", null);
+        expense("2026-12-02", "Shopping & Salon", "6000", id);    // December's 5,000 covers 5,000 of it
+        expense("2026-12-06", "Shopping & Salon", "1200", null);
+        com.xpsb.eip.service.SummaryService summary = new com.xpsb.eip.service.SummaryService(
+                transactions, budgets, service, Clock.fixed(TODAY.atStartOfDay(IST).toInstant(), IST));
+
+        com.xpsb.eip.service.model.BudgetVsActualItem nov = shopping(summary, YearMonth.of(2026, 11));
+        assertThat(nov.fromSetAsides()).isEqualByComparingTo("27000");
+        assertThat(nov.actual()).isEqualByComparingTo("2900");             // 29,900 − 27,000
+        assertThat(nov.status().name()).isEqualTo("UNDER");
+
+        com.xpsb.eip.service.model.BudgetVsActualItem dec = shopping(summary, YearMonth.of(2026, 12));
+        assertThat(dec.fromSetAsides()).isEqualByComparingTo("5000");
+        assertThat(dec.actual()).isEqualByComparingTo("2200");             // 7,200 − 5,000
+        assertThat(dec.projectedActual()).isEqualByComparingTo("11366.67"); // 2,200 over 6 days, for 31
+        assertThat(dec.projectedStatus().name()).isEqualTo("UNDER");
+    }
+
+    private static com.xpsb.eip.service.model.BudgetVsActualItem shopping(com.xpsb.eip.service.SummaryService summary,
+                                                                          YearMonth month) {
+        return summary.budgetVsActual(month).stream()
+                .filter(i -> i.category().equals("Shopping & Salon")).findFirst().orElseThrow();
     }
 
     @Test
