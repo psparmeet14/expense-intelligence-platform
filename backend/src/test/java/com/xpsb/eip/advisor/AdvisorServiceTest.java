@@ -180,12 +180,12 @@ class AdvisorServiceTest {
 
     @Test
     void aSetAsideThatCoversPart_leavesTheRestToTheRoom() {
-        AffordabilityVerdict v = advisor.affordability(bd(30_000), null, 4L);   // Festivals: 9,000
+        AffordabilityVerdict v = advisor.affordability(bd(31_000), null, 4L);   // Festivals: 9,000
         assertThat(v.fromSetAside()).isEqualByComparingTo(bd(9_000));
-        assertThat(v.rest()).isEqualByComparingTo(bd(21_000));                 // the server's figure, not the client's
+        assertThat(v.rest()).isEqualByComparingTo(bd(22_000));                 // the server's figure, not the client's
         assertThat(v.coveredBySetAside()).isFalse();
-        assertThat(v.roomAfter()).isEqualByComparingTo(bd(7_600));             // 28,600 − 21,000
-        assertThat(v.band()).isEqualTo(Band.STRETCH);                           // 21,000 > half the room
+        assertThat(v.roomAfter()).isEqualByComparingTo(bd(6_600));             // 28,600 − 22,000
+        assertThat(v.band()).isEqualTo(Band.STRETCH);                           // 22,000 > half the room
     }
 
     @Test
@@ -410,7 +410,7 @@ class AdvisorServiceTest {
                         GoalType.CAP, BudgetStatus.UNDER, bd(18_000), BigDecimal.ZERO, BudgetStatus.UNDER),
                 new BudgetVsActualItem("Groceries", bd(20_000), bd(10_000), bd(10_000), BigDecimal.ZERO,
                         GoalType.CAP, BudgetStatus.UNDER, bd(18_000), BigDecimal.ZERO, BudgetStatus.UNDER),
-                new BudgetVsActualItem("Eat Out/Order", bd(8_000), bd(6_000), bd(2_000), BigDecimal.ZERO,
+                new BudgetVsActualItem("Eat Out/Order", bd(8_500), bd(6_000), bd(2_500), BigDecimal.ZERO,
                         GoalType.CAP, BudgetStatus.UNDER, bd(9_500), BigDecimal.ZERO, BudgetStatus.OVER)));
         when(summary.categoryAverages()).thenReturn(new CategoryAverages(null, null, null, List.of(
                 new CategoryAverages.Item("Shopping & Salon", new BigDecimal("7650.40"), null, null, null,
@@ -421,8 +421,8 @@ class AdvisorServiceTest {
             lenient().when(salary.salaryFor(YearMonth.of(2026, m))).thenReturn(bd(100_000));
         }
         when(txns.categoryMonthTotals("expense", "2026-01", "2026-06")).thenReturn(List.of(
-                cmt("2026-01", 90_000), cmt("2026-02", 90_000), cmt("2026-03", 90_000),
-                cmt("2026-04", 90_000), cmt("2026-05", 90_000), cmt("2026-06", 90_000)));
+                cmt("2026-01", 95_000), cmt("2026-02", 95_000), cmt("2026-03", 95_000),
+                cmt("2026-04", 95_000), cmt("2026-05", 95_000), cmt("2026-06", 95_000)));
 
         List<Insight> insights = advisor.monthlyInsights(null);
 
