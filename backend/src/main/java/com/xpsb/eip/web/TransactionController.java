@@ -5,10 +5,14 @@ import com.xpsb.eip.entry.CreatedTransaction;
 import com.xpsb.eip.entry.TransactionCreateService;
 import com.xpsb.eip.service.TransactionQueryService;
 import com.xpsb.eip.service.model.CategoryTransactions;
+import com.xpsb.eip.setaside.SetAsideService;
 import com.xpsb.eip.web.dto.CreateTransactionRequest;
+import com.xpsb.eip.web.dto.SetAsideAssignRequest;
 import com.xpsb.eip.web.dto.TransactionsResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -17,6 +21,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.YearMonth;
+import java.util.UUID;
 
 /**
  * Adapter-in for row-level reads (drill-down) and the Phase 3 create path. Thin: parses
@@ -34,9 +39,11 @@ public class TransactionController {
 
     private final TransactionQueryService transactionQueryService;
     private final TransactionCreateService transactionCreateService;
+    private final SetAsideService setAsides;
 
     public TransactionController(TransactionQueryService transactionQueryService,
-                                 TransactionCreateService transactionCreateService) {
+                                 TransactionCreateService transactionCreateService, SetAsideService setAsides) {
+        this.setAsides = setAsides;
         this.transactionQueryService = transactionQueryService;
         this.transactionCreateService = transactionCreateService;
     }
@@ -72,6 +79,16 @@ public class TransactionController {
         return transactionCreateService.create(new CreateTransactionCommand(
                 request.date(), request.amount(), request.txnType(), request.category(),
                 request.subcategory(), request.merchant(), request.description(),
-                request.suggestionSource(), items));
+                request.suggestionSource(), items, request.setAsideId()));
+    }
+
+    /**
+     * Pay an entry from a set-aside, or from the month again ({@code setAsideId} null) — Phase
+     * 13.3. Owner-only (SecurityConfig); PATCH is already in CorsConfig.
+     */
+    @PatchMapping("/transactions/{id}/set-aside")
+    public SetAsideService.Assignment assignSetAside(@PathVariable("id") UUID id,
+                                                     @RequestBody SetAsideAssignRequest request) {
+        return setAsides.assign(id, request.setAsideId());
     }
 }

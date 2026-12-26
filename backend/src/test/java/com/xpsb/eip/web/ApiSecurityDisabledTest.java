@@ -43,6 +43,8 @@ class ApiSecurityDisabledTest {
     @MockitoBean
     private TransactionCreateService transactionCreateService;
     @MockitoBean
+    private com.xpsb.eip.setaside.SetAsideService setAsideService;
+    @MockitoBean
     private SummaryService summaryService;
 
     @Test

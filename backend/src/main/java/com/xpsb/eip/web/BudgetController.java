@@ -35,6 +35,6 @@ public class BudgetController {
         List<BudgetService.Change> changes = request.budgets() == null ? null : request.budgets().stream()
                 .map(i -> new BudgetService.Change(i.category(), i.budget()))
                 .toList();
-        return BudgetSettingsResponse.of(budgets.update(changes));
+        return BudgetSettingsResponse.of(budgets.update(changes, Boolean.TRUE.equals(request.commitments())));
     }
 }

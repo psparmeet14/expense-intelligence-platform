@@ -24,11 +24,17 @@ const PAGE_1 = {
   ],
 };
 
-function mockFetch(ledgerFor = (params) => (params.get('page') === '1' ? PAGE_1 : PAGE_0)) {
-  return vi.fn((url) => {
+function mockFetch(ledgerFor = (params) => (params.get('page') === '1' ? PAGE_1 : PAGE_0), setAsides = { items: [] }) {
+  return vi.fn((url, opts) => {
     const u = new URL(String(url));
     const ok = (body) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
     if (u.pathname === '/api/ledger') return ok(ledgerFor(u.searchParams));
+    if (u.pathname === '/api/set-asides') return ok(setAsides);
+    const assign = u.pathname.match(/^\/api\/transactions\/(.+)\/set-aside$/);
+    if (assign && opts?.method === 'PATCH') {
+      const id = JSON.parse(opts.body).setAsideId;
+      return ok({ txnId: assign[1], setAsideId: id, setAsideName: id == null ? null : 'Phone' });
+    }
     if (u.pathname === '/api/months') return ok(['2026-11', '2026-12']);
     if (u.pathname === '/api/taxonomy') return ok({ Bills: [], 'Eat Out/Order': [] });
     return ok({});
@@ -86,5 +92,59 @@ describe('Transactions', () => {
     render(<Transactions />);
 
     expect(await screen.findByText(/No transactions match/)).toBeTruthy();
+  });
+
+  describe('paid from a set-aside (Phase 13.3)', () => {
+    const SET_ASIDES = { items: [{ id: 3, name: 'Phone', balance: 36000 }] };
+    // One split entry: both items share the transaction.
+    const PAGE = { ...PAGE_0, hasMore: false, lines: [...PAGE_0.lines.map((l) => ({ ...l, txnId: 't-i1' })),
+      line('t5', '2026-12-06', 'phone case', 900, { category: 'Shopping & Salon', setAsideId: 3, setAsideName: 'Phone' }),
+      line('t6', '2026-12-06', 'salary', 50, { txnType: 'income', category: 'Income' })] };
+
+    it('tags an expense paid from a set-aside', async () => {
+      global.fetch = mockFetch(() => PAGE, SET_ASIDES);
+      render(<Transactions />);
+      const tag = await screen.findByText('from Phone');
+      expect(tag.getAttribute('title')).toMatch(/isn't this month's everyday spending/);
+    });
+
+    it('the owner moves an expense to a set-aside, and a split entry moves as a whole', async () => {
+      global.fetch = mockFetch(() => PAGE, SET_ASIDES);
+      render(<Transactions />);
+      await screen.findByText('from Phone');
+      expect(screen.queryByRole('button', { name: 'Pay salary from…' })).toBeNull();   // income: not an expense
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Pay sandwich from…' }));
+      expect(screen.getByText('Moves the whole entry.')).toBeTruthy();
+      fireEvent.change(screen.getByLabelText('Pay from'), { target: { value: '3' } });
+
+      await waitFor(() => expect(screen.getAllByText('from Phone')).toHaveLength(3));   // both split items + the case
+      const patch = global.fetch.mock.calls.find(([, o]) => o?.method === 'PATCH');
+      expect(String(patch[0])).toMatch(/\/api\/transactions\/t-i1\/set-aside$/);
+      expect(JSON.parse(patch[1].body)).toEqual({ setAsideId: 3 });
+    });
+
+    it('moves one back to this month', async () => {
+      global.fetch = mockFetch(() => PAGE, SET_ASIDES);
+      render(<Transactions />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Pay phone case from…' }));
+      fireEvent.change(screen.getByLabelText('Pay from'), { target: { value: '' } });
+
+      await waitFor(() => expect(screen.queryByText('from Phone')).toBeNull());
+      expect(JSON.parse(global.fetch.mock.calls.find(([, o]) => o?.method === 'PATCH')[1].body)).toEqual({ setAsideId: null });
+    });
+
+    it('offers no move for the demo, or before any set-aside exists', async () => {
+      global.fetch = mockFetch(() => PAGE, SET_ASIDES);
+      const { unmount } = render(<Transactions readOnly />);
+      await screen.findByText('from Phone');
+      expect(screen.queryByRole('button', { name: /^Pay .* from…$/ })).toBeNull();
+      unmount();
+
+      global.fetch = mockFetch(() => PAGE);
+      render(<Transactions />);
+      await screen.findByText('Sandwich');
+      expect(screen.queryByRole('button', { name: /^Pay .* from…$/ })).toBeNull();
+    });
   });
 });

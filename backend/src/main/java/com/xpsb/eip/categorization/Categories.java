@@ -24,6 +24,9 @@ public final class Categories {
      */
     public static final Set<String> FIXED = Set.of("Rent", "Home", "Investment", "Utilities", "Bills");
 
+    /** The one category recorded as the investment flow rather than spending. */
+    public static final String INVESTMENT = "Investment";
+
     /** Sentinel for a model prediction that isn't one of the 11 categories. */
     public static final String INVALID = "INVALID";
 

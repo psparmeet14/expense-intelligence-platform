@@ -13,6 +13,19 @@ const invalid = (v) => v !== '' && !(Number(v) > 0);
 const asInput = (budget) => (budget == null ? '' : String(Number(budget)));
 const AMBER = 'oklch(0.5 0.12 75)';
 
+const COPY = {
+  commitments: {
+    title: 'Monthly commitments',
+    intro: 'What leaves your salary every month: rent, home, investment, utilities and bills. Count the full amount, even when it goes out later in the month.',
+    fillHint: 'Sets each commitment to your typical month, rounded up to the next ₹500. Review, then save.',
+  },
+  everyday: {
+    title: 'Everyday budgets',
+    intro: 'Limits for day-to-day spending, paid from your flexible money.',
+    fillHint: 'Sets each spending budget you have to your typical month, rounded up to the next ₹500. Review, then save.',
+  },
+};
+
 /**
  * Budget settings (Phase 10). One row per category with this month's budget; a change applies
  * from the current month onward (the server keeps past months' budgets). Only changed rows are
@@ -22,8 +35,15 @@ const AMBER = 'oklch(0.5 0.12 75)';
  * last 6 complete months), flags a spending budget set below it, and "Fill with my typical"
  * copies the server's suggestion (that figure rounded up to ₹500) into each existing spending
  * budget for review before Save.
+ *
+ * Phase 13.3: Plan shows two of these. `kind="commitments"` lists the five fixed categories (the
+ * server's `commitment` flag) and saves with `commitments: true`; until commitments are set it
+ * sends every row, so saving them as they are counts too, and Fill also fills an empty box.
+ * `kind="everyday"` lists the rest.
  */
-export default function Budgets({ readOnly = false, onSaved }) {
+export default function Budgets({ kind = 'everyday', readOnly = false, onSaved }) {
+  const commitments = kind === 'commitments';
+  const copy = COPY[commitments ? 'commitments' : 'everyday'];
   const isMobile = useIsMobile();
   const [data, setData] = useState(null);
   const [draft, setDraft] = useState({});
@@ -44,21 +64,25 @@ export default function Budgets({ readOnly = false, onSaved }) {
     return <div style={{ ...card, color: error ? 'oklch(0.5 0.15 25)' : MUTED }}>{error || 'Loading budgets…'}</div>;
   }
 
-  // The server's suggestion (typical month rounded up to ₹500), for budgets you already have:
-  // an empty box is a choice (Rent and Home usually have none).
-  const fillable = data.items.filter((i) => i.budget != null && i.suggested != null);
+  const items = data.items.filter((i) => Boolean(i.commitment) === commitments);
+  // The server's suggestion (typical month rounded up to ₹500). An empty everyday box is a choice,
+  // so Fill leaves it; a commitment is filled even when empty.
+  const fillable = items.filter((i) => i.suggested != null && (commitments || i.budget != null));
   function fillWithTypical() {
     setDraft({ ...draft, ...Object.fromEntries(fillable.map((i) => [i.category, asInput(i.suggested)])) });
   }
-  const changed = data.items.filter((i) => draft[i.category] !== asInput(i.budget));
-  const anyInvalid = data.items.some((i) => invalid(draft[i.category]));
+  const changed = items.filter((i) => draft[i.category] !== asInput(i.budget));
+  const anyInvalid = items.some((i) => invalid(draft[i.category]));
+  const confirming = commitments && !data.commitmentsSet;   // the first save sets them, changed or not
+  const toSend = confirming ? items : changed;
+  const canSave = !readOnly && !busy && toSend.length > 0 && !anyInvalid;
 
   async function save(e) {
     e.preventDefault();
-    if (readOnly || busy || !changed.length || anyInvalid) return;
+    if (!canSave) return;
     setBusy(true); setError(null); setMsg(null);
     try {
-      load(await saveBudgets(changed.map((i) => ({ category: i.category, budget: parse(draft[i.category]) }))));
+      load(await saveBudgets(toSend.map((i) => ({ category: i.category, budget: parse(draft[i.category]) })), commitments));
       setMsg(`Saved — applies from ${monthLabel(data.month)}.`);
       onSaved?.();
       setTimeout(() => setMsg(null), 3000);
@@ -71,11 +95,16 @@ export default function Budgets({ readOnly = false, onSaved }) {
 
   return (
     <form onSubmit={save} style={card}>
-      <h2 style={{ margin: '0 0 4px', fontSize: 18, fontWeight: 700 }}>Monthly budgets</h2>
+      <h2 style={{ margin: '0 0 4px', fontSize: 18, fontWeight: 700 }}>{copy.title}</h2>
       <div style={{ fontSize: 13, color: MUTED, marginBottom: 14 }}>
-        Changes apply from <strong>{monthLabel(data.month)}</strong> onward — earlier months keep the
-        budgets they had. Leave a box empty for no budget.
+        {copy.intro} Changes apply from <strong>{monthLabel(data.month)}</strong> onward — earlier months
+        keep what they had. Leave a box empty for none.
       </div>
+      {confirming && (
+        <div style={{ fontSize: 13, fontWeight: 600, color: AMBER, marginBottom: 12 }}>
+          Check these and save, even if they're right, to see what's safe to spend each day.
+        </div>
+      )}
       {!readOnly && fillable.length > 0 && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
           <button type="button" onClick={fillWithTypical}
@@ -83,14 +112,12 @@ export default function Budgets({ readOnly = false, onSaved }) {
                            border: '1px solid oklch(0.88 0.006 260)', background: '#fff', color: 'oklch(0.35 0.015 260)' }}>
             Fill with my typical
           </button>
-          <span style={{ fontSize: 12.5, color: MUTED }}>
-            Sets each spending budget you have to your typical month, rounded up to the next ₹500. Review, then save.
-          </span>
+          <span style={{ fontSize: 12.5, color: MUTED }}>{copy.fillHint}</span>
         </div>
       )}
 
       <div style={{ display: 'flex', flexDirection: 'column' }}>
-        {data.items.map((item) => {
+        {items.map((item) => {
           const value = draft[item.category];
           const isChanged = value !== asInput(item.budget);
           const bad = invalid(value);
@@ -133,12 +160,12 @@ export default function Budgets({ readOnly = false, onSaved }) {
       </div>
 
       <div style={{ marginTop: 14, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-        <button type="submit" disabled={readOnly || busy || !changed.length || anyInvalid}
+        <button type="submit" disabled={!canSave}
                 style={{ padding: '9px 18px', borderRadius: 9, border: 'none', fontSize: 14, fontWeight: 600,
-                         cursor: readOnly || busy || !changed.length || anyInvalid ? 'default' : 'pointer',
-                         background: readOnly || !changed.length || anyInvalid ? 'oklch(0.9 0.01 150)' : 'oklch(0.55 0.12 150)',
-                         color: readOnly || !changed.length || anyInvalid ? 'oklch(0.6 0.02 150)' : '#fff' }}>
-          {busy ? 'Saving…' : changed.length > 1 ? `Save ${changed.length} changes` : 'Save'}
+                         cursor: canSave ? 'pointer' : 'default',
+                         background: canSave || busy ? 'oklch(0.55 0.12 150)' : 'oklch(0.9 0.01 150)',
+                         color: canSave || busy ? '#fff' : 'oklch(0.6 0.02 150)' }}>
+          {busy ? 'Saving…' : confirming ? 'Save commitments' : changed.length > 1 ? `Save ${changed.length} changes` : 'Save'}
         </button>
         {changed.length > 0 && !busy && (
           <button type="button" onClick={() => load(data)}

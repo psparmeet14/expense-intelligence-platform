@@ -13,6 +13,9 @@ import java.util.List;
  *
  * <p>{@code items} (Phase 5 fast-follow): a confirmed line-item split accepted at entry.
  * Omitted/empty for a plain row; when present the server re-runs the exact-sum gate.
+ *
+ * <p>{@code setAsideId} (Phase 13.3): an expense paid from that set-aside; omitted/null = from
+ * the month's own money.
  */
 public record CreateTransactionRequest(
         LocalDate date,
@@ -23,7 +26,8 @@ public record CreateTransactionRequest(
         String merchant,
         String description,
         String suggestionSource,
-        List<Item> items) {
+        List<Item> items,
+        Long setAsideId) {
 
     public record Item(String label, BigDecimal amount, String subcategory) {
     }

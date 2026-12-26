@@ -5,8 +5,9 @@ import { apiFetch } from './http.js';
  * demo role can call them and they cost no tokens). The optional plain-language narration is a
  * separate askQuery() to /api/query.
  */
-export const checkAffordability = (amount, category) =>
-  apiFetch('/api/advisor/check', { method: 'POST', body: { amount, category: category || null } });
+/** Phase 13.3: `setAsideId` (optional) pays from that set-aside; the rest is judged against this month's room. */
+export const checkAffordability = (amount, category, setAsideId = null) =>
+  apiFetch('/api/advisor/check', { method: 'POST', body: { amount, category: category || null, setAsideId: setAsideId || null } });
 
 export const getHealth = () => apiFetch('/api/advisor/health');
 

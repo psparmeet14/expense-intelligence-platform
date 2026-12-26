@@ -18,6 +18,7 @@ import java.sql.ResultSet;
 import java.sql.Statement;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Flyway migration tests (spec Task 2 §Testing) — the part the spec flags as the primary
@@ -116,6 +117,32 @@ class FlywayMigrationTest {
 
         assertThat(count("salary")).isZero();
         assertThat(columnExists("user_profile", "monthly_income")).isFalse();
+    }
+
+    // Phase 13.3: V7 adds set-asides. Existing entries stay unmarked, commitments start unset,
+    // and an entry paid from a set-aside can't point at one that's gone.
+    @Test
+    void v7_addsSetAsides_andLeavesExistingDataAlone() throws Exception {
+        Flyway.configure()
+                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .target("6")
+                .load()
+                .migrate();
+        exec("INSERT INTO transactions (txn_date, amount, category, source) VALUES ('2026-11-02', 50, 'Groceries', 'import')");
+
+        flyway().migrate();
+
+        assertThat(scalar("SELECT count(*) FROM transactions WHERE set_aside_id IS NULL")).isEqualTo(1);
+        assertThat(scalar("SELECT count(*) FROM user_profile WHERE id = 1 AND NOT commitments_set")).isEqualTo(1);
+        exec("INSERT INTO set_aside (name, started_on) VALUES ('Phone', DATE '2026-11-01')");
+        exec("INSERT INTO set_aside_amount (set_aside_id, effective_from, monthly_amount) "
+                + "SELECT id, DATE '2026-11-01', 4000 FROM set_aside");
+        exec("UPDATE transactions SET set_aside_id = (SELECT id FROM set_aside)");
+        exec("DELETE FROM set_aside");
+        assertThat(count("set_aside_amount")).isZero();
+        assertThat(scalar("SELECT count(*) FROM transactions WHERE set_aside_id IS NULL")).isEqualTo(1);
+        assertThatThrownBy(() -> exec("UPDATE transactions SET set_aside_id = 12345"))
+                .isInstanceOf(java.sql.SQLException.class);
     }
 
     // --- helpers ---------------------------------------------------------------

@@ -181,4 +181,42 @@ describe('AddTransaction', () => {
       expect(JSON.parse(call[1].body).items).toBeUndefined();
     });
   });
+
+  test('Pay from: once a set-aside exists, an expense can draw on it (Phase 13.3)', async () => {
+    const SET_ASIDES = { month: '2026-12', items: [{ id: 3, name: 'Phone', monthlyAmount: 4000, balance: 36000 }] };
+    global.fetch = vi.fn((url, opts) => {
+      const u = String(url);
+      const ok = (b) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(b) });
+      if (u.includes('/api/taxonomy')) return ok(TAXONOMY);
+      if (u.includes('/api/set-asides')) return ok(SET_ASIDES);
+      if (u.includes('/api/transactions') && opts?.method === 'POST') return ok({});
+      return ok({ suggestions: [], source: null, preselect: false });
+    });
+    const onCreated = vi.fn();
+    render(<AddTransaction onCreated={onCreated} />);
+
+    const payFrom = await screen.findByLabelText('Pay from');
+    expect(payFrom.value).toBe('');                                         // this month's money by default
+    expect(screen.getByRole('option', { name: 'Phone set-aside (₹36,000 in it)' })).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('Type'), { target: { value: 'income' } });
+    expect(screen.queryByLabelText('Pay from')).toBeNull();                 // expenses only
+    fireEvent.change(screen.getByLabelText('Type'), { target: { value: 'expense' } });
+
+    fireEvent.change(screen.getByLabelText('Amount (₹)'), { target: { value: '32500' } });
+    fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'Bills' } });
+    fireEvent.change(screen.getByLabelText('Pay from'), { target: { value: '3' } });
+    fireEvent.click(screen.getByRole('button', { name: /add transaction/i }));
+
+    await waitFor(() => expect(onCreated).toHaveBeenCalledWith('Added ₹32,500 · Bills · from Phone'));
+    const create = global.fetch.mock.calls.find(([u, o]) => String(u).includes('/api/transactions') && o?.method === 'POST');
+    expect(JSON.parse(create[1].body).setAsideId).toBe(3);
+    expect(screen.getByLabelText('Pay from').value).toBe('');                // reset for the next entry
+  });
+
+  test('Pay from stays hidden until a set-aside exists', async () => {
+    render(<AddTransaction />);
+    await waitFor(() => expect(screen.getByRole('option', { name: 'Transport' })).toBeTruthy());
+    expect(screen.queryByLabelText('Pay from')).toBeNull();
+  });
 });

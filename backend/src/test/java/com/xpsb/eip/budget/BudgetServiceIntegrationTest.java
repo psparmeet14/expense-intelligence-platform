@@ -67,6 +67,8 @@ class BudgetServiceIntegrationTest {
     @Autowired
     private TransactionRepository transactions;
     @Autowired
+    private com.xpsb.eip.repository.UserProfileRepository profiles;
+    @Autowired
     private DataSource dataSource;
 
     private BudgetService service;
@@ -74,7 +76,7 @@ class BudgetServiceIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        service = new BudgetService(budgetRepo, transactions, DEC_15);
+        service = new BudgetService(budgetRepo, transactions, profiles, DEC_15);
         summary = new SummaryService(transactions, budgetRepo, DEC_15);
     }
 
@@ -118,6 +120,38 @@ class BudgetServiceIntegrationTest {
         assertThat(item(s, "Eat Out/Order").suggested()).isEqualByComparingTo("6500");
         assertThat(item(s, "Investment").suggested()).isNull();                         // a target: not filled
         assertThat(item(s, "Groceries").suggested()).isNull();                          // no typical month
+    }
+
+    @Test
+    void theFixedCategoriesAreCommitments_andSavingThemMarksThemSet() {
+        BudgetService.Settings before = service.current();
+        assertThat(before.commitmentsSet()).isFalse();
+        assertThat(before.items().stream().filter(BudgetService.Setting::commitment).map(BudgetService.Setting::category))
+                .containsExactlyInAnyOrder("Rent", "Home", "Investment", "Utilities", "Bills");
+
+        service.update(List.of(new BudgetService.Change("Groceries", new BigDecimal("6000"))));
+        assertThat(service.current().commitmentsSet()).isFalse();          // an everyday save
+
+        BudgetService.Settings after = service.update(List.of(new BudgetService.Change("Rent", new BigDecimal("12000"))), true);
+        assertThat(after.commitmentsSet()).isTrue();
+        assertThat(service.current().commitmentsSet()).isTrue();
+    }
+
+    @Test
+    void savingTheCommitments_leavesTheProfileVersionAlone_soAnOpenProfileFormStillSaves() {
+        // Review fix: Plan's profile form reads the version once, when the tab opens. Saving the
+        // commitments on the same tab must not make that version stale (409 on the next save).
+        com.xpsb.eip.profile.ProfileService profileService = new com.xpsb.eip.profile.ProfileService(profiles);
+        com.xpsb.eip.domain.UserProfile opened = profileService.get();
+        Long version = opened.getVersion();
+        BigDecimal target = opened.getSavingsTargetPct();
+
+        service.update(List.of(new BudgetService.Change("Rent", new BigDecimal("12000"))), true);
+
+        com.xpsb.eip.domain.UserProfile saved = profileService.update(
+                new com.xpsb.eip.web.dto.ProfileUpdateRequest(1990, target, null, null, version));
+        assertThat(saved.getBirthYear()).isEqualTo(1990);
+        assertThat(service.current().commitmentsSet()).isTrue();
     }
 
     private static void insert(JdbcTemplate sql, String day, long amount, String category, String type, String ref) {

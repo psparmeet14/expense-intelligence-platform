@@ -19,6 +19,7 @@ import javax.sql.DataSource;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -187,5 +188,22 @@ class LedgerServiceIntegrationTest {
     private void item(UUID txnId, String label, String amount, String status) {
         sql.update("INSERT INTO transaction_items (txn_id, label, amount, source, status) VALUES (?, ?, ?::numeric, 'LLM', ?)",
                 txnId, label, amount, status);
+    }
+
+    // Phase 13.3: an entry paid from a set-aside carries its name — on each of a split's items too.
+    @Test
+    void linesPaidFromASetAside_carryItsName() {
+        Long phone = sql.queryForObject(
+                "INSERT INTO set_aside (name, started_on) VALUES ('Phone', DATE '2026-06-01') RETURNING id", Long.class);
+        sql.update("UPDATE transactions SET set_aside_id = ? WHERE raw_ref IN ('test:d6a', 'test:d6b')", phone);
+
+        List<LedgerService.Line> lines = ledger.page(new LedgerService.Query(0, 50, null, null, null)).lines();
+
+        assertThat(lines).filteredOn(l -> l.date().equals(DEC_6))
+                .extracting(LedgerService.Line::label, LedgerService.Line::setAsideId, LedgerService.Line::setAsideName)
+                .containsExactlyInAnyOrder(tuple("sandwich", phone, "Phone"), tuple("juice", phone, "Phone"),
+                        tuple("fuel", phone, "Phone"));
+        assertThat(lines).filteredOn(l -> !l.date().equals(DEC_6))
+                .allSatisfy(l -> assertThat(l.setAsideName()).isNull());
     }
 }

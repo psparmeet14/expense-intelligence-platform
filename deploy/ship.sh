@@ -21,9 +21,15 @@ docker buildx build --platform linux/amd64 -t eip-backend:latest backend/ --load
 echo "==> 3/6 frontend prod build (same-origin API + synthetic-data badge)"
 (cd frontend && VITE_API_BASE='' VITE_DEMO_BADGE=1 npm run build)
 
-echo "==> 4/6 demo dataset (synthetic tidy CSVs, generated fresh)"
+# The demo's pool (Phase 13.2): full months from Dec 2025 to POOL_END, enriched once on the
+# server; the daily roll (bin/roll_demo.sh) shows the last 12 months up to yesterday. Bump
+# POOL_END (and POOL_MONTHS) before it runs out, then rebuild the pool (runbook).
+POOL_END=2027-12
+POOL_MONTHS=25
+echo "==> 4/6 demo dataset (synthetic pool to $POOL_END, generated fresh)"
 TIDY_DIR="$(mktemp -d)"
-backfill/.venv/bin/python examples/generate_demo_months.py --out "$TIDY_DIR/raw" >/dev/null
+backfill/.venv/bin/python examples/generate_demo_months.py --end "$POOL_END" --months "$POOL_MONTHS" \
+  --partial-day 31 --out "$TIDY_DIR/raw" >/dev/null
 for f in "$TIDY_DIR"/raw/*.csv; do
   backfill/.venv/bin/python backfill/backfill.py "$f" --out "$TIDY_DIR/tidy" >/dev/null \
     || { echo "reconciliation FAILED for $f"; exit 1; }

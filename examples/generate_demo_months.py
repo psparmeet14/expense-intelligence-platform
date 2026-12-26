@@ -58,8 +58,10 @@ BUDGET = {
     "Shopping | Salon": 12000,             # -> Shopping & Salon
 }
 
-# Which month indices each budgeted head goes OVER budget (red bar). 0-based;
-# the last index is the partial month (shows PROJECTED over). Kept deliberately
+# Which month indices each budgeted head goes OVER budget (red bar). 0-based, and
+# repeating every 12 months so a longer pool (the demo's daily roll, Phase 13.2) keeps
+# the year's pattern; in the default 12 months the last index is the partial month
+# (shows PROJECTED over). Kept deliberately
 # sparse: ~6 months carry a red bar, ~5 stay fully green. Shopping's one red
 # month comes from the festival one-off instead of this schedule.
 OVER_MONTHS = {
@@ -183,7 +185,7 @@ def gen_month(rng, month_idx, year, month, last_day, days_in_month, is_partial,
     # projection (actual / elapsed) lands at the intended factor of the budget.
     elapsed = (last_day / days_in_month) if is_partial else 1.0
     for head, budget in BUDGET.items():
-        lo, hi = RED_BAND if month_idx in OVER_MONTHS.get(head, ()) else GREEN_BAND
+        lo, hi = RED_BAND if month_idx % 12 in OVER_MONTHS.get(head, ()) else GREEN_BAND
         target = rng.uniform(lo, hi) * budget * elapsed
         for items in fill_to_target(rng, head, target):
             amount, desc = render(items)
@@ -266,8 +268,7 @@ def main() -> int:
     ym_list = month_iter(args.end, args.months)
     # Festival + membership land on GREEN scheduled months so their spike stands
     # out (festival = Shopping's one red month; membership is unbudgeted flavor).
-    spiky_shop_ym = ym_list[5]
-    spiky_fit_ym = ym_list[10]
+    # Once a year: months 5 and 10 of every 12.
 
     over_report = []
     for idx, (year, month) in enumerate(ym_list):
@@ -275,8 +276,8 @@ def main() -> int:
         days_in_month = calendar.monthrange(year, month)[1]
         last_day = args.partial_day if is_partial else days_in_month
         cells = gen_month(rng, idx, year, month, last_day, days_in_month, is_partial,
-                          spiky_shopping=(year, month) == spiky_shop_ym,
-                          spiky_fitness=(year, month) == spiky_fit_ym)
+                          spiky_shopping=idx % 12 == 5,
+                          spiky_fitness=idx % 12 == 10)
         path = out_dir / f"{year}-{month:02d}-demo.csv"
         grand, cat_totals = write_sheet(path, cells)
 

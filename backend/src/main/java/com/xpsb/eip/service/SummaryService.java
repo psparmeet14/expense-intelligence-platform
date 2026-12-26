@@ -18,6 +18,7 @@ import com.xpsb.eip.service.model.Freshness;
 import com.xpsb.eip.service.model.ProjectionMeta;
 import com.xpsb.eip.service.model.SubcategorySummary;
 import com.xpsb.eip.service.model.TrendPoint;
+import com.xpsb.eip.setaside.SetAsideService;
 import java.util.ArrayList;
 import java.util.Collections;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -60,18 +61,35 @@ public class SummaryService {
 
     private final TransactionRepository transactions;
     private final CategoryBudgetRepository budgets;
+    private final SetAsideService setAsides;      // null: no set-asides (tests of the run-rate alone)
     private final Clock clock;
 
     @Autowired
-    public SummaryService(TransactionRepository transactions, CategoryBudgetRepository budgets) {
-        this(transactions, budgets, Clock.systemDefaultZone());
+    public SummaryService(TransactionRepository transactions, CategoryBudgetRepository budgets, SetAsideService setAsides) {
+        this(transactions, budgets, setAsides, Clock.systemDefaultZone());
     }
 
-    /** Clock-injecting constructor for deterministic run-rate tests. */
+    /** For tests of the views alone: no set-asides, the system clock. */
+    public SummaryService(TransactionRepository transactions, CategoryBudgetRepository budgets) {
+        this(transactions, budgets, null, Clock.systemDefaultZone());
+    }
+
+    /** Clock-injecting constructor for deterministic run-rate tests, without set-asides. */
     public SummaryService(TransactionRepository transactions, CategoryBudgetRepository budgets, Clock clock) {
+        this(transactions, budgets, null, clock);
+    }
+
+    public SummaryService(TransactionRepository transactions, CategoryBudgetRepository budgets,
+                          SetAsideService setAsides, Clock clock) {
         this.transactions = transactions;
         this.budgets = budgets;
+        this.setAsides = setAsides;
         this.clock = clock;
+    }
+
+    /** The current month by the server's clock. */
+    public YearMonth currentMonth() {
+        return YearMonth.now(clock);
     }
 
     /**
@@ -132,8 +150,12 @@ public class SummaryService {
                 ? totalsByCategory(transactions.categoryTotalsToDate(format(month), meta.asOf()))
                 : fullMonth;
 
+        // Phase 13.3 review: what set-asides paid was planned for, so it stays out of every
+        // budget comparison — the bars, the warnings, the afford check's category room.
+        Map<String, BigDecimal> covered = setAsides == null ? Map.of() : setAsides.month(month).drawsByCategory();
+
         return active.stream()
-                .map(b -> toItem(b, toDate, fullMonth, meta))
+                .map(b -> toItem(b, toDate, fullMonth, covered, meta))
                 .sorted(Comparator
                         .comparing((BudgetVsActualItem i) -> i.goalType() == GoalType.TARGET)
                         .thenComparing(BudgetVsActualItem::budget, Comparator.reverseOrder()))
@@ -145,13 +167,17 @@ public class SummaryService {
     }
 
     private BudgetVsActualItem toItem(CategoryBudget budget, Map<String, BigDecimal> toDate,
-                                      Map<String, BigDecimal> fullMonth, ProjectionMeta meta) {
+                                      Map<String, BigDecimal> fullMonth, Map<String, BigDecimal> covered,
+                                      ProjectionMeta meta) {
         String category = budget.getCategory();
         BigDecimal budgeted = budget.getMonthlyBudget();
         GoalType goalType = goalTypeOf(category);
 
-        BigDecimal actual = toDate.getOrDefault(category, BigDecimal.ZERO);          // actual-to-date
-        BigDecimal recordedFullMonth = fullMonth.getOrDefault(category, BigDecimal.ZERO);
+        BigDecimal fromSetAsides = covered.getOrDefault(category, BigDecimal.ZERO);
+        BigDecimal actual = toDate.getOrDefault(category, BigDecimal.ZERO)            // actual-to-date
+                .subtract(fromSetAsides).max(BigDecimal.ZERO);
+        BigDecimal recordedFullMonth = fullMonth.getOrDefault(category, BigDecimal.ZERO)
+                .subtract(fromSetAsides).max(BigDecimal.ZERO);
 
         // delta: negative = bad in both regimes (see BudgetVsActualItem docs)
         BigDecimal delta = goalType == GoalType.CAP
@@ -162,7 +188,8 @@ public class SummaryService {
 
         return new BudgetVsActualItem(category, scale2(budgeted), scale2(actual), scale2(delta),
                 pct(actual, budgeted), goalType, statusOf(goalType, actual, budgeted),
-                scale2(projected), pct(projected, budgeted), statusOf(goalType, projected, budgeted));
+                scale2(projected), pct(projected, budgeted), statusOf(goalType, projected, budgeted),
+                scale2(fromSetAsides));
     }
 
     /**

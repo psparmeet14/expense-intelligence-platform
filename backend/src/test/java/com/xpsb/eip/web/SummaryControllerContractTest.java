@@ -103,7 +103,7 @@ class SummaryControllerContractTest {
         when(summaryService.budgetVsActual(YearMonth.of(2026, 5))).thenReturn(List.of(
                 new BudgetVsActualItem("Groceries", new BigDecimal("5000.00"), new BigDecimal("5380.00"),
                         new BigDecimal("-380.00"), new BigDecimal("107.6"), GoalType.CAP, BudgetStatus.OVER,
-                        new BigDecimal("5380.00"), new BigDecimal("107.6"), BudgetStatus.OVER),
+                        new BigDecimal("5380.00"), new BigDecimal("107.6"), BudgetStatus.OVER, new BigDecimal("1500.00")),
                 new BudgetVsActualItem("Investment", new BigDecimal("23000.00"), new BigDecimal("23000.00"),
                         new BigDecimal("0.00"), new BigDecimal("100.0"), GoalType.TARGET, BudgetStatus.MET,
                         new BigDecimal("23000.00"), new BigDecimal("100.0"), BudgetStatus.MET)));
@@ -120,6 +120,8 @@ class SummaryControllerContractTest {
                 .andExpect(jsonPath("$.items[0].category").value("Groceries"))
                 .andExpect(jsonPath("$.items[0].budget").isNumber())
                 .andExpect(jsonPath("$.items[0].budget").value(5000.00))
+                .andExpect(jsonPath("$.items[0].fromSetAsides").value(1500.00))   // left out of actual
+                .andExpect(jsonPath("$.items[1].fromSetAsides").value(0.00))
                 .andExpect(jsonPath("$.items[0].actual").value(5380.00))
                 .andExpect(jsonPath("$.items[0].delta").isNumber())
                 .andExpect(jsonPath("$.items[0].delta").value(-380.00))
@@ -128,8 +130,10 @@ class SummaryControllerContractTest {
                 .andExpect(jsonPath("$.items[0].status").value("OVER"))
                 .andExpect(jsonPath("$.items[0].projectedActual").value(5380.00))  // == actual
                 .andExpect(jsonPath("$.items[0].projectedStatus").value("OVER"))
+                .andExpect(jsonPath("$.items[0].commitment").value(false))   // 13.3: everyday budget
                 .andExpect(jsonPath("$.items[1].goalType").value("target"))
-                .andExpect(jsonPath("$.items[1].status").value("MET"));
+                .andExpect(jsonPath("$.items[1].status").value("MET"))
+                .andExpect(jsonPath("$.items[1].commitment").value(true));   // a fixed category's commitment
     }
 
     @Test
@@ -169,8 +173,18 @@ class SummaryControllerContractTest {
     }
 
     @Test
-    void budgetVsActual_missingMonthParamIs400() throws Exception {
-        mvc.perform(get("/api/summary/budget-vs-actual")).andExpect(status().isBadRequest());
+    void budgetVsActual_withoutAMonth_isTheServersCurrentMonth() throws Exception {
+        // Review fix: Home asks without a month, so the server's clock decides what "this month" is.
+        when(summaryService.currentMonth()).thenReturn(YearMonth.of(2026, 7));
+        when(summaryService.projectionMeta(YearMonth.of(2026, 7))).thenReturn(new ProjectionMeta(true, 5, 31,
+                LocalDate.of(2026, 7, 5), LocalDate.of(2026, 7, 5), 8, true));
+        when(summaryService.budgetVsActual(YearMonth.of(2026, 7))).thenReturn(List.of());
+
+        mvc.perform(get("/api/summary/budget-vs-actual"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.month").value("2026-07"))
+                .andExpect(jsonPath("$.partialMonth").value(true));
+        mvc.perform(get("/api/summary/budget-vs-actual").param("month", "2026-13")).andExpect(status().isBadRequest());
     }
 
     // ---- GET /api/summary/trend ------------------------------------------

@@ -43,6 +43,10 @@ public class UserProfile {
     @Column(name = "updated_at")
     private OffsetDateTime updatedAt;
 
+    /** Phase 13.3: true once the owner has saved Plan's monthly commitments (V7). */
+    @Column(name = "commitments_set", nullable = false)
+    private boolean commitmentsSet;
+
     @Version
     @Column(nullable = false)
     private Long version;
@@ -57,6 +61,7 @@ public class UserProfile {
     public String getCurrency() { return currency; }
     public OffsetDateTime getUpdatedAt() { return updatedAt; }
     public Long getVersion() { return version; }
+    public boolean isCommitmentsSet() { return commitmentsSet; }
 
     // Mutable through the profile PATCH only.
     public void setBirthYear(Integer birthYear) { this.birthYear = birthYear; }
@@ -64,4 +69,5 @@ public class UserProfile {
     public void setLiquidSavings(BigDecimal liquidSavings) { this.liquidSavings = liquidSavings; }
     public void setLiquidSavingsAsOf(LocalDate liquidSavingsAsOf) { this.liquidSavingsAsOf = liquidSavingsAsOf; }
     public void setUpdatedAt(OffsetDateTime updatedAt) { this.updatedAt = updatedAt; }
+    public void setCommitmentsSet(boolean commitmentsSet) { this.commitmentsSet = commitmentsSet; }
 }

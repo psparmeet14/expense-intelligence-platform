@@ -1,5 +1,6 @@
 package com.xpsb.eip.web;
 
+import com.xpsb.eip.categorization.Categories;
 import com.xpsb.eip.service.BadRequestException;
 import com.xpsb.eip.service.SummaryService;
 import com.xpsb.eip.service.model.CategoryAverages;
@@ -35,13 +36,15 @@ public class SummaryController {
     }
 
     @GetMapping("/summary/budget-vs-actual")
-    public BudgetVsActualResponse budgetVsActual(@RequestParam("month") YearMonth month) {
+    public BudgetVsActualResponse budgetVsActual(@RequestParam(value = "month", required = false) YearMonth requested) {
+        YearMonth month = requested == null ? summaryService.currentMonth() : requested;   // none: the server's month
         var meta = summaryService.projectionMeta(month);
         var items = summaryService.budgetVsActual(month).stream()
                 .map(i -> new BudgetVsActualResponse.Item(
                         i.category(), i.budget(), i.actual(), i.delta(),
                         i.pctUsed(), i.goalType(), i.status(),
-                        i.projectedActual(), i.projectedPctUsed(), i.projectedStatus()))
+                        i.projectedActual(), i.projectedPctUsed(), i.projectedStatus(),
+                        Categories.FIXED.contains(i.category()), i.fromSetAsides()))
                 .toList();
         return new BudgetVsActualResponse(month.toString(), CURRENCY,
                 meta.partialMonth(), meta.daysElapsed(), meta.daysInMonth(),
