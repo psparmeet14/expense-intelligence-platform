@@ -10,7 +10,7 @@ than model confidence.
 
 **🔗 Live demo: [eip-demo.online](https://eip-demo.online)** — click **Try the demo**
 (no sign-up). Read-only role on a fully **synthetic** dataset; the real data lives on
-the owner's machine and in their own backup folder. Try the **Ask** tab ("how much did I
+the owner's own machine, phone and backup folder. Try the **Ask** tab ("how much did I
 spend on groceries in September 2026?"), the **Advisor** ("can I afford ₹500 on eating
 out?") and the **Review** queue.
 
@@ -36,6 +36,7 @@ flowchart LR
     end
     DB[(Postgres 16)]
     UI[React dashboard<br/>Vite · Recharts]
+    PH[Owner's phone<br/>keeps new expenses while<br/>the Mac is asleep]
     XL --> BF
     ME --> UI
     LD --> DB
@@ -45,11 +46,17 @@ flowchart LR
     AI --> OpenAI[(OpenAI API)]
     API --- AI
     UI --> API
+    PH -->|private network| API
 ```
 
 Deployed demo: Caddy (HTTPS, static SPA, `/api` reverse proxy) → app → Postgres on
 a single VPS via docker compose — see
 [docs/runbooks/deploy-demo.md](docs/runbooks/deploy-demo.md).
+
+The owner's own copy: one program on a Mac serves the dashboard and the API, with its own
+sign-in, and reaches the phone over a private network (Tailscale). There it's a home-screen
+app: when the Mac is asleep, new expenses wait on the phone and arrive once, later — see
+[docs/runbooks/phone.md](docs/runbooks/phone.md).
 
 ## The AI layer — trust, but verify
 
@@ -115,10 +122,11 @@ through `backfill/backfill.py`, then `backfill/load.py`. The live-AI profile is
 
 ## Testing
 
-- **Backend (488 tests)**: service units, MockMvc contract tests per controller,
+- **Backend (498 tests)**: service units, MockMvc contract tests per controller,
   security-chain matrix (401/403/CSRF/rate-limit/demo sign-in), and Testcontainers
   integration tests including a from-scratch Flyway build. `cd backend && ./mvnw test`
-- **Frontend (170 tests)**: component tests + the session/CSRF fetch layer. `npm test`
+- **Frontend (205 tests)**: component tests, the session/CSRF fetch layer, and expenses waiting
+  on the phone while the server sleeps, loses replies or refuses. `npm test`
 - **Importer (6 tests)**: the guard against counting an expense twice, against the real
   migrations. `backfill/.venv/bin/python -m unittest discover -s backfill`
 - **Backup (6 tests)**: a good copy is never replaced by a worse one, run for real against a
@@ -136,7 +144,7 @@ through `backfill/backfill.py`, then `backfill/load.py`. The live-AI profile is
 | `backend/` | Spring Boot API, AI batch profiles (audit/enrich/split), Flyway migrations |
 | `frontend/` | React dashboard (Vite) |
 | `backfill/` | Python pipeline: unpivot, load, reconcile, corrections |
-| `deploy/` | Prod compose, Caddyfile, ship + server scripts |
+| `deploy/` | Prod compose, Caddyfile, ship + server scripts; `mac/` installs the owner's own copy |
 | `examples/` | Synthetic dataset generator + sample months |
 | `docs/` | Phase specs, runbooks, status notes |
 | `data/` | Private: real sheets, correction lists, private eval sets — its own repo, ignored here |

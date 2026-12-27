@@ -10,6 +10,9 @@ Personal-finance app: Spring Boot 3.5 / Java 21 API (`backend/`), React 18 + Vit
   - The AI features need `-Dspring-boot.run.profiles=live` with `OPENAI_API_KEY` in the environment.
   - To stop it, kill by port: `kill $(lsof -ti tcp:8080)`. A pattern match misses the forked JVM.
 - **Dashboard:** `cd frontend && npm run dev` (:5173).
+- **The owner's everyday copy** (:8090, `docs/runbooks/phone.md`): `./deploy/mac/install.sh` installs
+  or updates it from GitHub's `main`, outside this folder. It runs all the time on the real
+  database, with its own sign-in (`home` profile, `npm run build:home`).
 - **Backend tests:** run in a scratch copy with a clean build:
   `rsync -a --delete --exclude target backend/ <scratch>/ && cd <scratch> && ./mvnw -q clean test`.
   - A copy without `clean` can run stale classes: rsync keeps old mtimes, so Maven says "Nothing to compile".
@@ -53,10 +56,15 @@ Personal-finance app: Spring Boot 3.5 / Java 21 API (`backend/`), React 18 + Vit
 - **The database is the only copy of expenses logged in the app.** Never `docker compose down -v`,
   drop or reset `eip`, or try things out on it: use a scratch database. Back up before a migration
   reaches it.
+  - The API uses `eip` unless told otherwise, so start a branch's code with another one:
+    `docker exec eip-pg createdb -U postgres eip_try`, then `EIP_DB_NAME=eip_try ./mvnw spring-boot:run`.
 - **Never ask for or handle API keys in chat.** Keys live in the server's `.env`, entered over
   SSH by the owner.
 - **Demo:** read-only role, with its own budget-capped AI key. It's updated only when the
   owner asks.
+
+- **Local servers answer this computer only** (`127.0.0.1`), because development has no sign-in.
+  Tailscale Serve is the one way in from the phone; never `tailscale funnel`.
 
 ## Known traps
 
@@ -64,6 +72,8 @@ Personal-finance app: Spring Boot 3.5 / Java 21 API (`backend/`), React 18 + Vit
   browser's preflight fails. Tests that skip CORS won't notice, so check in a real browser.
 - **Node 26 test setup:** Node's built-in `localStorage` shadows jsdom's in vitest, and
   `src/test-setup.js` supplies a working one.
+- **Service workers** don't register in the Claude desktop app's browser pane, on any page. Check
+  opening without the server in a real Chrome with a temporary profile.
 - **Testing locale formats:** Node's `en-IN` date and number formats differ from browsers. Use
   the hand-built formatters in `lib/format.js`.
 - **Mockito:** don't create mocks inside another stubbing. Use plain records for projection rows.

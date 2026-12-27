@@ -75,7 +75,7 @@ build() {
   git -C "$ROOT" fetch -q origin main || echo "   (GitHub can't be reached: using main as last fetched)"
   echo "==> building $(git -C "$ROOT" log -1 --format='%h, %cd' --date=short "$REF")"
   git -C "$ROOT" archive "$REF" backend frontend | tar -x -C "$BUILD"
-  (cd "$BUILD/frontend" && npm ci --silent --no-audit --no-fund && npm run -s build:home >/dev/null)
+  (cd "$BUILD/frontend" && npm ci --silent --no-audit --no-fund && npm run -s build:home -- --logLevel error)
   mkdir -p "$BUILD/backend/src/main/resources/static"
   cp -R "$BUILD/frontend/dist-home/." "$BUILD/backend/src/main/resources/static/"
   (cd "$BUILD/backend" && ./mvnw -q -DskipTests package)
