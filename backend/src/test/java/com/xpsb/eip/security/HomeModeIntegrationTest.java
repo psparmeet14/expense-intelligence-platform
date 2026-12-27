@@ -66,6 +66,7 @@ class HomeModeIntegrationTest {
             assertThat(phone.get(page).statusCode()).as(page).isEqualTo(200);
         }
         assertThat(phone.get("/").body()).contains("the invented page");
+        assertThat(phone.get("/manifest.webmanifest").headers().firstValue("Content-Type")).contains("application/manifest+json");
 
         for (String path : List.of("/api/months", "/api/transactions?month=2026-12&category=Bills", "/api/taxonomy",
                 "/api/entries/usuals", "/api/salary", "/application-home.yml", "/actuator", "/error", "/anything")) {

@@ -28,6 +28,8 @@ server:
   # Tailscale says how the request really arrived (https, and the address used). Without this the
   # browser's own address wouldn't match and every write would be refused. Safe on 127.0.0.1.
   forward-headers-strategy: framework
+  mime-mappings:
+    webmanifest: application/manifest+json
   servlet:
     session:
       cookie:

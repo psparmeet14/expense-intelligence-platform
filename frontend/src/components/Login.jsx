@@ -60,7 +60,7 @@ export default function Login({ onLogin, demoLogin = false }) {
   return (
     <div style={{ fontFamily: "'Public Sans',system-ui,sans-serif", color: 'oklch(0.24 0.01 260)', background: 'oklch(0.985 0.003 255)', minHeight: '100dvh', display: 'grid', placeItems: 'center', WebkitFontSmoothing: 'antialiased' }}>
       <form onSubmit={submit} style={{ background: '#fff', border: '1px solid oklch(0.92 0.004 260)', borderRadius: 12, padding: '28px 30px', width: 'min(340px, 92vw)', boxSizing: 'border-box' }}>
-        <div style={{ fontSize: 12, fontWeight: 600, letterSpacing: '.14em', textTransform: 'uppercase', color: 'oklch(0.6 0.012 260)' }}>Personal Finance</div>
+        <div style={{ fontSize: 12, fontWeight: 600, letterSpacing: '.14em', textTransform: 'uppercase', color: 'oklch(0.6 0.012 260)' }}>{isHome() ? 'Expenses' : 'Personal Finance'}</div>
         <h1 style={{ margin: '6px 0 18px', fontSize: 22, fontWeight: 700, letterSpacing: '-0.01em' }}>Sign in</h1>
 
         {demoLogin && (
