@@ -62,7 +62,8 @@ open the app: the second one arrives, once.
   Mac is awake. Open it every few days: the phone can clear an app it thinks you no longer use.
 - **Your figures need the Mac awake.** Plugged in with the lid open, it can stay awake (System Settings →
   Battery → Options). On battery it sleeps.
-- **You sign in again every 30 days,** on each device.
+- **You sign in again every 30 days,** on each device. An expense you're adding at that moment waits, and is
+  sent once you've signed in. Until you do, the phone can't start a new one without the Mac.
 - **Another VPN on the phone** switches Tailscale off while it's on. Expenses wait until it's back.
 
 ## Updating
