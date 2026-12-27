@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import AddTransaction from './AddTransaction.jsx';
+import { localDay } from '../lib/format.js';
+import { routeFetch } from '../testing/routeFetch.js';
 
 const TAXONOMY = { Bills: ['Insurance', 'Subscriptions', 'Other'], Rent: [], Transport: ['Fuel', 'Ride-hailing', 'Other'] };
 
@@ -21,13 +23,13 @@ describe('AddTransaction', () => {
     render(<AddTransaction />);
     await waitFor(() => expect(screen.getByRole('option', { name: 'Transport' })).toBeTruthy());
 
-    expect(screen.getByRole('button', { name: /add transaction/i }).disabled).toBe(true);
+    expect(screen.getByRole('button', { name: 'Add' }).disabled).toBe(true);
 
-    fireEvent.change(screen.getByLabelText('Amount (₹)'), { target: { value: '240' } });
-    expect(screen.getByRole('button', { name: /add transaction/i }).disabled).toBe(true); // no category yet
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '240' } });
+    expect(screen.getByRole('button', { name: 'Add' }).disabled).toBe(true); // no category yet
 
     fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'Transport' } });
-    expect(screen.getByRole('button', { name: /add transaction/i }).disabled).toBe(false);
+    expect(screen.getByRole('button', { name: 'Add' }).disabled).toBe(false);
   });
 
   test('category options come from the taxonomy (all 3 keys)', async () => {
@@ -45,6 +47,7 @@ describe('AddTransaction', () => {
     render(<AddTransaction />);
     await waitFor(() => expect(screen.getByRole('option', { name: 'Transport' })).toBeTruthy());
 
+    fireEvent.click(screen.getByRole('button', { name: /^More/ }));
     fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'Transport' } });
     // Transport's children are offered
     expect(screen.getByRole('option', { name: 'Ride-hailing' })).toBeTruthy();
@@ -59,9 +62,9 @@ describe('AddTransaction', () => {
     render(<AddTransaction onCreated={onCreated} />);
     await waitFor(() => expect(screen.getByRole('option', { name: 'Transport' })).toBeTruthy());
 
-    fireEvent.change(screen.getByLabelText('Amount (₹)'), { target: { value: '131' } });
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '131' } });
     fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'Transport' } });
-    fireEvent.click(screen.getByRole('button', { name: /add transaction/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
 
     await waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1));
     // the create hit the POST endpoint, and a manual choice carries no suggestion origin
@@ -87,14 +90,14 @@ describe('AddTransaction', () => {
     const { container } = render(<AddTransaction />);
     await waitFor(() => expect(screen.getByRole('option', { name: 'Transport' })).toBeTruthy());
 
-    fireEvent.change(screen.getByLabelText('Amount (₹)'), { target: { value: '240' } });
-    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'lunch at office' } });
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '240' } });
+    fireEvent.change(screen.getByLabelText('What'), { target: { value: 'lunch at office' } });
 
     // after the 600ms debounce, the rule hit pre-selects Transport (read by id — the
-    // label gains a "· suggested" span, so getByLabelText('Category') no longer matches)
+    // label gains a "· filled in for you" span, so getByLabelText('Category') no longer matches)
     await waitFor(() => expect(container.querySelector('#category').value).toBe('Transport'), { timeout: 2500 });
 
-    fireEvent.click(screen.getByRole('button', { name: /add transaction/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
 
     await waitFor(() => {
       const createCall = global.fetch.mock.calls.find(([u]) => String(u).includes('/api/transactions'));
@@ -116,45 +119,44 @@ describe('AddTransaction', () => {
   }
 
   async function fillMultiItem() {
-    fireEvent.change(screen.getByLabelText('Amount (₹)'), { target: { value: '60' } });
-    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'lunch (30) + tea (30)' } });
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '150' } });
+    fireEvent.change(screen.getByLabelText('What'), { target: { value: 'filter coffee (37) + club sandwich (113)' } });
     fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'Transport' } });
   }
 
   test('a BALANCED split proposal shows the banner and the submit posts items', async () => {
     global.fetch = fetchWithSplit([
-      { label: 'lunch', amount: 30, subcategory: null },
-      { label: 'tea', amount: 30, subcategory: null },
+      { label: 'filter coffee', amount: 37, subcategory: null },
+      { label: 'club sandwich', amount: 113, subcategory: null },
     ]);
     render(<AddTransaction />);
     await waitFor(() => expect(screen.getByRole('option', { name: 'Transport' })).toBeTruthy());
     await fillMultiItem();
 
-    await waitFor(() => expect(screen.getByLabelText('Save as itemized split')).toBeTruthy(), { timeout: 2500 });
-    expect(screen.getByText(/Save as itemized split \(2 items\)/)).toBeTruthy();
+    await waitFor(() => expect(screen.getByLabelText(/Split into 2 items/)).toBeTruthy(), { timeout: 2500 });
 
-    fireEvent.click(screen.getByRole('button', { name: /add transaction/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
     await waitFor(() => {
       const call = global.fetch.mock.calls.find(([u]) => String(u).includes('/api/transactions'));
       expect(JSON.parse(call[1].body).items).toEqual([
-        { label: 'lunch', amount: 30, subcategory: null },
-        { label: 'tea', amount: 30, subcategory: null },
+        { label: 'filter coffee', amount: 37, subcategory: null },
+        { label: 'club sandwich', amount: 113, subcategory: null },
       ]);
     });
   });
 
   test('unchecking the split toggle drops the items from the submit', async () => {
     global.fetch = fetchWithSplit([
-      { label: 'lunch', amount: 30, subcategory: null },
-      { label: 'tea', amount: 30, subcategory: null },
+      { label: 'filter coffee', amount: 37, subcategory: null },
+      { label: 'club sandwich', amount: 113, subcategory: null },
     ]);
     render(<AddTransaction />);
     await waitFor(() => expect(screen.getByRole('option', { name: 'Transport' })).toBeTruthy());
     await fillMultiItem();
 
-    await waitFor(() => expect(screen.getByLabelText('Save as itemized split')).toBeTruthy(), { timeout: 2500 });
-    fireEvent.click(screen.getByLabelText('Save as itemized split'));   // opt out
-    fireEvent.click(screen.getByRole('button', { name: /add transaction/i }));
+    await waitFor(() => expect(screen.getByLabelText(/Split into 2 items/)).toBeTruthy(), { timeout: 2500 });
+    fireEvent.click(screen.getByLabelText(/Split into 2 items/));   // opt out
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
 
     await waitFor(() => {
       const call = global.fetch.mock.calls.find(([u]) => String(u).includes('/api/transactions'));
@@ -165,17 +167,17 @@ describe('AddTransaction', () => {
 
   test('an UNBALANCED proposal is never offered or submitted', async () => {
     global.fetch = fetchWithSplit([
-      { label: 'lunch', amount: 30, subcategory: null },
-      { label: 'tea', amount: 20, subcategory: null },   // 50 ≠ 60
+      { label: 'filter coffee', amount: 37, subcategory: null },
+      { label: 'club sandwich', amount: 100, subcategory: null },   // 137 ≠ 150
     ]);
     render(<AddTransaction />);
     await waitFor(() => expect(screen.getByRole('option', { name: 'Transport' })).toBeTruthy());
     await fillMultiItem();
 
     await waitFor(() => expect(global.fetch.mock.calls.some(([u]) => String(u).includes('/api/split/suggest'))).toBe(true), { timeout: 2500 });
-    expect(screen.queryByLabelText('Save as itemized split')).toBeNull();
+    expect(screen.queryByLabelText(/Split into/)).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: /add transaction/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
     await waitFor(() => {
       const call = global.fetch.mock.calls.find(([u]) => String(u).includes('/api/transactions'));
       expect(JSON.parse(call[1].body).items).toBeUndefined();
@@ -195,6 +197,7 @@ describe('AddTransaction', () => {
     const onCreated = vi.fn();
     render(<AddTransaction onCreated={onCreated} />);
 
+    fireEvent.click(screen.getByRole('button', { name: /^More/ }));
     const payFrom = await screen.findByLabelText('Pay from');
     expect(payFrom.value).toBe('');                                         // this month's money by default
     expect(screen.getByRole('option', { name: 'Phone set-aside (₹36,000 in it)' })).toBeTruthy();
@@ -203,15 +206,15 @@ describe('AddTransaction', () => {
     expect(screen.queryByLabelText('Pay from')).toBeNull();                 // expenses only
     fireEvent.change(screen.getByLabelText('Type'), { target: { value: 'expense' } });
 
-    fireEvent.change(screen.getByLabelText('Amount (₹)'), { target: { value: '32500' } });
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '32500' } });
     fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'Bills' } });
     fireEvent.change(screen.getByLabelText('Pay from'), { target: { value: '3' } });
-    fireEvent.click(screen.getByRole('button', { name: /add transaction/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
 
-    await waitFor(() => expect(onCreated).toHaveBeenCalledWith('Added ₹32,500 · Bills · from Phone'));
+    await waitFor(() => expect(onCreated).toHaveBeenCalled());
+    expect(onCreated.mock.calls[0][0].what).toBe('₹32,500 · Bills · from Phone');
     const create = global.fetch.mock.calls.find(([u, o]) => String(u).includes('/api/transactions') && o?.method === 'POST');
     expect(JSON.parse(create[1].body).setAsideId).toBe(3);
-    expect(screen.getByLabelText('Pay from').value).toBe('');                // reset for the next entry
   });
 
   test('just after midnight in India the form is on the new day, and it can be saved', async () => {
@@ -221,6 +224,8 @@ describe('AddTransaction', () => {
     try {
       render(<AddTransaction />);
       await waitFor(() => expect(screen.getByRole('option', { name: 'Transport' })).toBeTruthy());
+      expect(screen.getByRole('button', { name: 'Today' }).getAttribute('aria-pressed')).toBe('true');
+      fireEvent.click(screen.getByRole('button', { name: 'Another day' }));
       expect(screen.getByLabelText('Date').value).toBe('2026-12-28');
       expect(screen.getByLabelText('Date').max).toBe('2026-12-28');
     } finally {
@@ -232,6 +237,189 @@ describe('AddTransaction', () => {
   test('Pay from stays hidden until a set-aside exists', async () => {
     render(<AddTransaction />);
     await waitFor(() => expect(screen.getByRole('option', { name: 'Transport' })).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: /^More/ }));
     expect(screen.queryByLabelText('Pay from')).toBeNull();
+  });
+});
+
+// Phase 13.4: the short form.
+describe('quick add', () => {
+  const USUALS = [
+    { label: 'filter coffee', amount: 37, category: 'Eat Out/Order', subcategory: 'Cafe/Coffee' },
+    { label: 'metro', amount: 35.5, category: 'Transport', subcategory: null },
+  ];
+  const TAX = { ...TAXONOMY, 'Eat Out/Order': ['Cafe/Coffee', 'Restaurant'] };
+  const api = (over = {}) => routeFetch({
+    '/api/taxonomy': TAX, '/api/entries/usuals': USUALS, '/api/set-asides': { items: [] },
+    '/api/categorization/suggest': { suggestions: [], source: null, preselect: false },
+    'POST /api/transactions': { id: 'saved-1', version: 0 }, ...over,
+  });
+  const posts = () => global.fetch.mock.calls.filter(([u, o]) => String(u).endsWith('/api/transactions') && o?.method === 'POST')
+    .map(([, o]) => JSON.parse(o.body));
+  const pressed = (name) => screen.getByRole('button', { name }).getAttribute('aria-pressed') === 'true';
+
+  test('a usual fills the whole form: one more tap saves it', async () => {
+    global.fetch = api();
+    const onCreated = vi.fn();
+    render(<AddTransaction onCreated={onCreated} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Filter coffee ₹37' }));
+    expect(screen.getByLabelText('Amount').value).toBe('37');
+    expect(screen.getByLabelText('What').value).toBe('filter coffee');
+    expect(screen.getByLabelText(/^Category/).value).toBe('Eat Out/Order');
+    expect(screen.getByRole('button', { name: /^More/ }).textContent).toContain('Cafe/Coffee');   // never out of sight
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(onCreated).toHaveBeenCalledWith({ id: 'saved-1', version: 0, what: '₹37 · Eat Out/Order' }, false));
+    expect(posts()[0]).toMatchObject({ date: localDay(), amount: 37, txnType: 'expense', category: 'Eat Out/Order',
+      subcategory: 'Cafe/Coffee', description: 'filter coffee', suggestionSource: 'RULE', setAsideId: null });
+    // the words are the usual's own, so nobody is asked what they mean
+    expect(global.fetch.mock.calls.some(([u]) => String(u).includes('/suggest'))).toBe(false);
+  });
+
+  test('Add another clears the form, keeps the day, and gives the next entry its own id', async () => {
+    global.fetch = api();
+    const onCreated = vi.fn();
+    render(<AddTransaction onCreated={onCreated} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Yesterday' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Metro ₹35.5' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add another' }));
+
+    await waitFor(() => expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ what: '₹35.5 · Transport' }), true));
+    expect(screen.getByLabelText('Amount').value).toBe('');
+    expect(screen.getByLabelText('What').value).toBe('');
+    expect(screen.getByLabelText('Category').value).toBe('');
+    expect(pressed('Yesterday')).toBe(true);
+    expect(document.activeElement).toBe(screen.getByLabelText('Amount'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Metro ₹35.5' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add another' }));
+    await waitFor(() => expect(posts()).toHaveLength(2));
+    expect(posts().map((p) => p.date)).toEqual([localDay(1), localDay(1)]);
+    expect(posts()[0].id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(posts()[1].id).not.toBe(posts()[0].id);
+  });
+
+  test('a retry after an error sends the same id, so it cannot be added twice', async () => {
+    global.fetch = api({ 'POST /api/transactions': { status: 503, detail: 'try again' } });
+    render(<AddTransaction />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Metro ₹35.5' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('try again');
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+
+    await waitFor(() => expect(posts()).toHaveLength(2));
+    expect(posts()[1].id).toBe(posts()[0].id);
+    expect(screen.getByLabelText('Amount').value).toBe('35.5');   // still there to retry
+  });
+
+  test('on a phone the keypad waits for a tap; on desktop the cursor starts in Amount', async () => {
+    global.fetch = api();
+    const { unmount } = render(<AddTransaction mobile />);
+    expect(document.activeElement).not.toBe(screen.getByLabelText('Amount'));
+    unmount();
+    render(<AddTransaction />);
+    expect(document.activeElement).toBe(screen.getByLabelText('Amount'));
+  });
+
+  test('no usuals yet: no empty box', async () => {
+    global.fetch = api({ '/api/entries/usuals': [] });
+    render(<AddTransaction />);
+    await screen.findByRole('option', { name: 'Transport' });
+    expect(screen.queryByRole('group', { name: 'Your usuals' })).toBeNull();
+  });
+});
+
+describe('changing an entry', () => {
+  const TAX = { ...TAXONOMY, 'Eat Out/Order': ['Cafe/Coffee', 'Restaurant'] };
+  const ENTRY = { id: 'e1', version: 4, app: true, date: '2026-11-20', amount: 150, txnType: 'expense', category: 'Eat Out/Order',
+    subcategory: null, merchant: null, description: 'filter coffee (37) + club sandwich (113)', setAsideId: null, setAsideName: null,
+    items: [{ id: 7, label: 'filter coffee', amount: 37, subcategory: null }, { id: 8, label: 'club sandwich', amount: 113, subcategory: null }] };
+  const api = (over = {}) => routeFetch({
+    '/api/taxonomy': TAX, '/api/set-asides': { items: [{ id: 3, name: 'Phone', balance: 36000 }] },
+    '/api/entries/usuals': [{ label: 'metro', amount: 35, category: 'Transport', subcategory: null }],
+    '/api/split/suggest': { items: [] }, '/api/categorization/suggest': { suggestions: [], source: null, preselect: false }, ...over,
+  });
+  const sent = (path) => global.fetch.mock.calls.filter(([u, o]) => String(u).endsWith(path) && o?.method && o.method !== 'GET')
+    .map(([, o]) => ({ method: o.method, ...JSON.parse(o.body) }));
+
+  test('opens with everything in it, and saving names the version it read', async () => {
+    global.fetch = api();
+    const onChanged = vi.fn();
+    render(<AddTransaction entry={ENTRY} onChanged={onChanged} />);
+    await screen.findByRole('option', { name: 'Transport' });
+
+    expect(screen.getByLabelText('Date').value).toBe('2026-11-20');
+    expect(screen.queryByRole('group', { name: 'Your usuals' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add another' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Yesterday' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(onChanged).toHaveBeenCalledWith('Saved ₹150 · Eat Out/Order · 2 items'));
+    const [put] = sent('/api/transactions/e1');
+    expect(put).toMatchObject({ method: 'PUT', version: 4, date: localDay(1), amount: 150, category: 'Eat Out/Order' });
+    expect('items' in put).toBe(false);                    // untouched: the split stays as it is
+  });
+
+  test('its split can change a subcategory, or go', async () => {
+    global.fetch = api();
+    render(<AddTransaction entry={ENTRY} />);
+    fireEvent.change(await screen.findByLabelText('Subcategory of filter coffee'), { target: { value: 'Cafe/Coffee' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sent('/api/transactions/e1')).toHaveLength(1));
+    expect(sent('/api/transactions/e1')[0].items).toEqual([
+      { label: 'filter coffee', amount: 37, subcategory: 'Cafe/Coffee' }, { label: 'club sandwich', amount: 113, subcategory: null }]);
+
+    fireEvent.click(screen.getByLabelText(/Split into 2 items/));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sent('/api/transactions/e1')).toHaveLength(2));
+    expect(sent('/api/transactions/e1')[1].items).toEqual([]);
+  });
+
+  test('a new amount drops the split it no longer adds up to', async () => {
+    global.fetch = api();
+    render(<AddTransaction entry={ENTRY} />);
+    await screen.findByLabelText(/Split into 2 items/);
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '160' } });
+    expect(screen.queryByLabelText(/Split into/)).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
+    await waitFor(() => expect('items' in sent('/api/transactions/e1')[0]).toBe(false));
+  });
+
+  test('paid from a set-aside that has since closed: still shown, and kept', async () => {
+    global.fetch = api();
+    render(<AddTransaction entry={{ ...ENTRY, items: [], setAsideId: 9, setAsideName: 'Trip' }} />);
+    const more = screen.getByRole('button', { name: /^More/ });
+    expect(more.textContent).toContain('from Trip');
+    fireEvent.click(more);
+    expect(screen.getByRole('option', { name: 'Trip set-aside (closed)' })).toBeTruthy();
+    await screen.findByRole('option', { name: 'Transport' });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sent('/api/transactions/e1')[0].setAsideId).toBe(9));
+  });
+
+  test('Delete asks once', async () => {
+    global.fetch = api();
+    const onChanged = vi.fn();
+    render(<AddTransaction entry={ENTRY} onChanged={onChanged} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(screen.getByRole('alertdialog').textContent).toMatch(/can't be undone/);
+    fireEvent.click(screen.getByRole('button', { name: 'Keep it' }));
+    expect(sent('/api/transactions/e1/delete')).toEqual([]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete it' }));
+    await waitFor(() => expect(onChanged).toHaveBeenCalledWith('Deleted ₹150 · Eat Out/Order'));
+    expect(sent('/api/transactions/e1/delete')).toEqual([{ method: 'POST', version: 4 }]);
+  });
+
+  test('someone changed it meanwhile: says so, and nothing is lost', async () => {
+    global.fetch = api({ 'PUT /api/transactions/e1': { status: 409, detail: 'This entry has changed since you opened it.' } });
+    render(<AddTransaction entry={ENTRY} />);
+    await screen.findByRole('option', { name: 'Transport' });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/changed since you opened it/);
+    expect(screen.getByLabelText('Amount').value).toBe('150');
   });
 });

@@ -1,22 +1,22 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import FreshnessBanner from './FreshnessBanner.jsx';
 
 const BEHIND = { month: '2026-12', partialMonth: true, behind: true, lastEntry: '2026-12-05', behindDays: 8 };
 
 describe('FreshnessBanner', () => {
-  it('says how old the last everyday expense is and that the figures are as of that day', () => {
+  it('says up to which day it is logged and that the figures are as of that day', () => {
     render(<FreshnessBanner month="2026-12" data={BEHIND} onAdd={() => {}} />);
 
     expect(screen.getByRole('status').textContent)
-      .toBe("Last everyday expense Sat, 5 Dec — 8 days ago. This month's figures are as of that day.Add an expense");
+      .toBe("Logged up to Sat, 5 Dec — 8 days ago. This month's figures are as of that day.Add an expense");
   });
 
-  it('last expense in an earlier month: says nothing is recorded this month yet', () => {
+  it('last expense in an earlier month: says nothing is logged this month yet', () => {
     render(<FreshnessBanner month="2026-12" data={{ ...BEHIND, lastEntry: '2026-11-28', behindDays: 5 }} />);
 
     expect(screen.getByRole('status').textContent)
-      .toBe('Last everyday expense Sat, 28 Nov — 5 days ago. None recorded this month yet.');
+      .toBe('Logged up to Sat, 28 Nov — 5 days ago. Nothing logged this month yet.');
   });
 
   it("not while another month's data is still on screen (switching months)", () => {
@@ -32,7 +32,20 @@ describe('FreshnessBanner', () => {
     expect(onAdd).toHaveBeenCalled();
   });
 
-  it('the demo (no onAdd) gets the notice without the button', () => {
+  it('Nothing since: one tap says nothing is missing; a failure is shown', async () => {
+    const onNothingSince = vi.fn().mockRejectedValueOnce(new Error('no connection')).mockResolvedValueOnce();
+    render(<FreshnessBanner month="2026-12" data={BEHIND} onNothingSince={onNothingSince} />);
+    const button = screen.getByRole('button', { name: 'Nothing since' });
+
+    fireEvent.click(button);
+    expect((await screen.findByRole('alert')).textContent).toBe('no connection');
+    await waitFor(() => expect(button.disabled).toBe(false));
+    fireEvent.click(button);
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(onNothingSince).toHaveBeenCalledTimes(2);
+  });
+
+  it('the demo (no actions) gets the notice without the buttons', () => {
     render(<FreshnessBanner month="2026-12" data={BEHIND} />);
 
     expect(screen.getByRole('status')).toBeTruthy();

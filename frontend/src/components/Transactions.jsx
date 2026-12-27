@@ -1,18 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useApi } from '../api/useApi.js';
 import { getLedger } from '../api/ledger.js';
-import { payFrom } from '../api/setAsides.js';
-import { fmtDayLong, monthLabel } from '../lib/format.js';
+import { capitalize, fmtDayLong, fmtMoney, monthLabel } from '../lib/format.js';
+import EntrySheet from './EntrySheet.jsx';
 
 const MUTED = 'oklch(0.52 0.012 260)';
 const card = { background: '#fff', border: '1px solid oklch(0.92 0.004 260)', borderRadius: 12, padding: '6px 18px' };
 const field = { padding: '8px 10px', borderRadius: 8, border: '1px solid oklch(0.88 0.006 260)', fontSize: 14, boxSizing: 'border-box', background: '#fff', fontFamily: 'inherit', color: 'inherit' };
-
-// Ledger amounts keep their paise (1,234.50); the dashboard's whole-rupee fmtINR would hide them.
-const inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0, maximumFractionDigits: 2 });
-const money = (n) => inr.format(n);
-
-const capitalize = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
 // Lines that aren't spending: listed, but greyed/tagged so the eye doesn't add them up.
 const TAGS = {
@@ -22,24 +16,22 @@ const TAGS = {
 };
 const tagStyle = (t) => ({ fontSize: 11, fontWeight: 600, padding: '1px 7px', borderRadius: 999, background: t.bg, color: t.fg, whiteSpace: 'nowrap' });
 const SET_ASIDE_TAG = { bg: 'oklch(0.95 0.035 180)', fg: 'oklch(0.42 0.08 180)' };
-const textBtn = { padding: 0, border: 'none', background: 'none', fontSize: 12, fontWeight: 600, cursor: 'pointer',
-                  color: 'oklch(0.45 0.08 255)', fontFamily: 'inherit' };
+const PAGE_SIZE = 50;
+const MAX_PAGES = 4;   // what one request can bring back (the server's limit is 200 lines)
 
 /**
  * Every recorded line, newest first, grouped by day (Phase 11). Confirmed split entries appear
  * item by item; the server keeps day totals whole even when a page ends mid-day. `refreshKey`
  * refetches after an in-app change elsewhere.
  *
- * Phase 13.3: an expense paid from a set-aside is tagged "from Phone". Once a set-aside exists,
- * the owner can move an expense to one, or back to this month's money ("Pay from…"); a split
- * entry moves as a whole. `onChanged` lets the app refetch the figures that depend on it.
+ * An expense paid from a set-aside is tagged "from Phone" (Phase 13.3). The owner taps a line to
+ * change it (Phase 13.4, EntrySheet); `onChanged(text)` lets the app refetch the figures, this list
+ * included, and say what was done. The demo's lines are plain.
  */
 export default function Transactions({ refreshKey = 0, readOnly = false, onChanged }) {
   const months = useApi('/api/months', refreshKey);
   const taxonomy = useApi('/api/taxonomy');
-  const setAsides = useApi('/api/set-asides', refreshKey).data?.items ?? [];
-  const [moving, setMoving] = useState(null);   // the line whose "Pay from" picker is open
-  const [moveError, setMoveError] = useState(null);
+  const [open, setOpen] = useState(null);   // the line whose sheet is open
   const [search, setSearch] = useState('');
   const [q, setQ] = useState('');
   const [month, setMonth] = useState('');
@@ -54,13 +46,18 @@ export default function Transactions({ refreshKey = 0, readOnly = false, onChang
     return () => clearTimeout(t);
   }, [search]);
 
-  // Any filter change starts again from the first page.
+  // Any filter change starts again from the first page; after a change to an entry, as many pages
+  // as were on screen come back, so the list doesn't jump.
+  const shown = useRef({ filters: null, pages: 1 });
   useEffect(() => {
     const ctrl = new AbortController();
+    const filters = JSON.stringify([month, category, q]);
+    const pages = shown.current.filters === filters ? shown.current.pages : 1;
+    shown.current = { filters, pages };
     setLoading(true);
     setError(null);
-    getLedger({ month, category, q }, ctrl.signal)
-      .then((page) => { setData(page); setLoading(false); })
+    getLedger({ size: pages * PAGE_SIZE, month, category, q }, ctrl.signal)
+      .then((page) => { setData({ ...page, page: pages - 1 }); setLoading(false); })
       .catch((err) => { if (err.name !== 'AbortError') { setError(err.message); setLoading(false); } });
     return () => ctrl.abort();
   }, [month, category, q, refreshKey]);
@@ -68,28 +65,15 @@ export default function Transactions({ refreshKey = 0, readOnly = false, onChang
   async function loadMore() {
     setLoading(true);
     try {
-      const next = await getLedger({ page: data.page + 1, month, category, q });
+      const next = await getLedger({ page: data.page + 1, size: PAGE_SIZE, month, category, q });
       setData({ ...next, lines: [...data.lines, ...next.lines], dayTotals: { ...data.dayTotals, ...next.dayTotals } });
+      shown.current.pages = Math.min(MAX_PAGES, next.page + 1);
     } catch (err) {
       setError(err.message);
     } finally {
       setLoading(false);
     }
   }
-
-  async function move(line, value) {
-    setMoveError(null);
-    try {
-      const done = await payFrom(line.txnId, value === '' ? null : Number(value));
-      setData((d) => ({ ...d, lines: d.lines.map((l) => (l.txnId === line.txnId
-        ? { ...l, setAsideId: done.setAsideId, setAsideName: done.setAsideName } : l)) }));
-      setMoving(null);
-      onChanged?.();
-    } catch (err) {
-      setMoveError(err.status === 403 ? 'Read-only demo — sign in as owner to change this.' : err.message);
-    }
-  }
-  const canMove = !readOnly && setAsides.length > 0;
 
   // Group consecutive lines by day (the server already sorts newest first).
   const days = [];
@@ -117,8 +101,8 @@ export default function Transactions({ refreshKey = 0, readOnly = false, onChang
 
       {data && (
         <div style={{ fontSize: 13, color: MUTED }}>
-          {data.count} {data.count === 1 ? 'line' : 'lines'} · <strong style={{ color: 'oklch(0.3 0.01 260)' }}>{money(data.totalSpent)}</strong> spent
-          {Number(data.totalInvested) > 0 && <> · {money(data.totalInvested)} invested</>}
+          {data.count} {data.count === 1 ? 'line' : 'lines'} · <strong style={{ color: 'oklch(0.3 0.01 260)' }}>{fmtMoney(data.totalSpent)}</strong> spent
+          {Number(data.totalInvested) > 0 && <> · {fmtMoney(data.totalInvested)} invested</>}
         </div>
       )}
 
@@ -135,17 +119,18 @@ export default function Transactions({ refreshKey = 0, readOnly = false, onChang
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '10px 0 8px',
                           borderBottom: '1px solid oklch(0.94 0.004 260)', fontSize: 13 }}>
               <span style={{ fontWeight: 700 }}>{fmtDayLong(day.date)}</span>
-              <span style={{ color: MUTED }}>{spent > 0 ? `${money(spent)} spent` : 'nothing spent'}</span>
+              <span style={{ color: MUTED }}>{spent > 0 ? `${fmtMoney(spent)} spent` : 'nothing spent'}</span>
             </div>
             {day.lines.map((line) => {
               const tag = TAGS[line.txnType];
               const muted = line.txnType === 'transfer';
-              return (
-                <div key={line.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12,
-                                            padding: '9px 0', borderTop: '1px solid oklch(0.97 0.003 260)', opacity: muted ? 0.6 : 1 }}>
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 14, fontWeight: 600, overflowWrap: 'anywhere' }}>{capitalize(line.label)}</div>
-                    <div style={{ fontSize: 12, color: MUTED, marginTop: 2, display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+              const row = { width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12,
+                            padding: '9px 0', borderTop: '1px solid oklch(0.97 0.003 260)', opacity: muted ? 0.6 : 1 };
+              const content = (
+                <>
+                  <span style={{ minWidth: 0 }}>
+                    <span style={{ display: 'block', fontSize: 14, fontWeight: 600, overflowWrap: 'anywhere' }}>{capitalize(line.label)}</span>
+                    <span style={{ fontSize: 12, color: MUTED, marginTop: 2, display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                       <span>{line.category}{line.subcategory ? ` · ${line.subcategory}` : ''}</span>
                       {line.splitItem && (
                         <span title={`Split from: ${line.entry}`} style={tagStyle({ bg: 'oklch(0.96 0.02 75)', fg: 'oklch(0.48 0.09 75)' })}>split</span>
@@ -155,28 +140,19 @@ export default function Transactions({ refreshKey = 0, readOnly = false, onChang
                         <span title={`Paid from your ${line.setAsideName} set-aside: what it covers isn't this month's everyday spending`}
                               style={tagStyle(SET_ASIDE_TAG)}>from {line.setAsideName}</span>
                       )}
-                      {canMove && line.txnType === 'expense' && moving !== line.id && (
-                        <button type="button" style={textBtn} aria-label={`Pay ${line.label} from…`}
-                                onClick={() => { setMoving(line.id); setMoveError(null); }}>Pay from…</button>
-                      )}
-                    </div>
-                    {moving === line.id && (
-                      <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 6, flexWrap: 'wrap' }}>
-                        <select aria-label="Pay from" value={line.setAsideId == null ? '' : String(line.setAsideId)}
-                                onChange={(e) => move(line, e.target.value)} style={{ ...field, padding: '5px 8px', fontSize: 13 }}>
-                          <option value="">This month's money</option>
-                          {setAsides.map((a) => <option key={a.id} value={String(a.id)}>{a.name} set-aside</option>)}
-                        </select>
-                        <button type="button" style={{ ...textBtn, color: MUTED }} onClick={() => setMoving(null)}>Cancel</button>
-                        {line.splitItem && <span style={{ fontSize: 12, color: MUTED }}>Moves the whole entry.</span>}
-                        {moveError && <span role="alert" style={{ fontSize: 12, color: 'oklch(0.5 0.15 25)' }}>{moveError}</span>}
-                      </div>
-                    )}
-                  </div>
-                  <div style={{ fontSize: 14, fontWeight: muted ? 500 : 600, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
-                    {money(line.amount)}
-                  </div>
-                </div>
+                    </span>
+                  </span>
+                  <span style={{ fontSize: 14, fontWeight: muted ? 500 : 600, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+                    {fmtMoney(line.amount)}
+                  </span>
+                </>
+              );
+              return readOnly ? <div key={line.id} style={row}>{content}</div> : (
+                <button key={line.id} type="button" onClick={() => setOpen(line)}
+                        style={{ border: 'none', background: 'none', font: 'inherit', color: 'inherit', textAlign: 'left',
+                                 cursor: 'pointer', ...row }}>
+                  {content}
+                </button>
               );
             })}
           </section>
@@ -190,6 +166,11 @@ export default function Transactions({ refreshKey = 0, readOnly = false, onChang
                          background: '#fff', color: 'oklch(0.35 0.015 260)' }}>
           {loading ? 'Loading…' : `Load more (${data.lines.length} of ${data.count})`}
         </button>
+      )}
+
+      {open && (
+        <EntrySheet line={open} onClose={() => setOpen(null)}
+                    onChanged={(text) => { if (text) setOpen(null); onChanged?.(text); }} />
       )}
     </div>
   );

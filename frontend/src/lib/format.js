@@ -7,6 +7,13 @@ const inr = new Intl.NumberFormat('en-IN', {
 
 export const fmtINR = (n) => inr.format(n);
 
+const inrExact = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0, maximumFractionDigits: 2 });
+
+/** One entry's amount, paise included (₹1,234.5); the dashboard's whole-rupee fmtINR would hide them. */
+export const fmtMoney = (n) => inrExact.format(n);
+
+export const capitalize = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+
 const MONTH_NAMES = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** '2026-05' → 'May 2026' */
