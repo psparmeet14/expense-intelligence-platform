@@ -65,3 +65,27 @@ describe('apiFetch (Phase 6 session/CSRF plumbing)', () => {
     await expect(apiFetch('/api/auth/logout', { method: 'POST' })).resolves.toBeNull();
   });
 });
+
+describe('apiFetch when nobody answers (Phase 13.4)', () => {
+  afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
+
+  it('outside the home build the message stays what the browser said', async () => {
+    global.fetch = vi.fn(() => Promise.reject(new TypeError('Failed to fetch')));
+    await expect(apiFetch('/api/months')).rejects.toMatchObject({ unreachable: true, message: 'Failed to fetch' });
+  });
+
+  it('a connection lost halfway through the answer counts as not reached', async () => {
+    global.fetch = vi.fn(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.reject(new TypeError('network lost')) }));
+    await expect(apiFetch('/api/months')).rejects.toMatchObject({ unreachable: true });
+  });
+
+  it('giving up on purpose stays an AbortError, with a time limit too', async () => {
+    global.fetch = vi.fn((_, { signal }) => new Promise((_ok, reject) => {
+      signal.addEventListener('abort', () => reject(new DOMException('stopped', 'AbortError')));
+    }));
+    const ctrl = new AbortController();
+    const asked = expect(apiFetch('/api/months', { signal: ctrl.signal, timeoutMs: 5000 })).rejects.toMatchObject({ name: 'AbortError' });
+    ctrl.abort();
+    await asked;
+  });
+});

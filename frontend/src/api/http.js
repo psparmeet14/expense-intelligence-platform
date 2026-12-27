@@ -1,9 +1,12 @@
+import { isHome } from '../lib/home.js';
+
 // The one fetch path for all API traffic (Phase 6). Everything the session-auth
 // flow needs lives here so the endpoint modules stay one-liners:
 //   - credentials always included (session + XSRF cookies)
 //   - CSRF cookie -> X-XSRF-TOKEN header on every non-GET, read fresh per call
 //     (the server ROTATES the token at login — caching it breaks the first write)
 //   - RFC-7807 ProblemDetail parsing with `.status` on the thrown Error
+//   - telling "couldn't reach the server" (`.unreachable`) from an answer that says no
 // In dev the API is cross-origin (:5173 -> :8080); the prod build sets
 // VITE_API_BASE='' for same-origin behind the reverse proxy.
 export const API_BASE = import.meta.env.VITE_API_BASE ?? 'http://localhost:8080';
@@ -13,7 +16,15 @@ function readCookie(name) {
   return match ? decodeURIComponent(match[1]) : null;
 }
 
+/** Nobody answered: no connection, not in time, or Tailscale saying the app behind it is down. */
+function cantReach(message) {
+  const err = new Error(isHome() ? "Can't reach your Mac. Is it awake?" : message);
+  err.unreachable = true;
+  return err;
+}
+
 async function problemError(res) {
+  if (res.status === 502 || res.status === 504) return cantReach(`${res.status} ${res.statusText}`);
   let detail = `${res.status} ${res.statusText}`;
   try {
     const problem = await res.json();
@@ -26,9 +37,28 @@ async function problemError(res) {
 
 /**
  * `form: {...}` sends x-www-form-urlencoded (the login endpoint is Spring Security's
- * form-login filter); `body: {...}` sends JSON. 204 resolves to null.
+ * form-login filter); `body: {...}` sends JSON. 204 resolves to null. `timeoutMs` gives up on an
+ * answer that takes longer, as unreachable; giving up through `signal` stays an AbortError.
  */
-export async function apiFetch(path, { method = 'GET', body, form, signal } = {}) {
+export async function apiFetch(path, { signal, timeoutMs, ...request } = {}) {
+  if (!timeoutMs) return send(path, request, signal);
+  const ctrl = new AbortController();
+  const stop = () => ctrl.abort();
+  if (signal?.aborted) stop();
+  signal?.addEventListener('abort', stop);
+  let late = false;
+  const timer = setTimeout(() => { late = true; stop(); }, timeoutMs);
+  try {
+    return await send(path, request, ctrl.signal);
+  } catch (err) {
+    throw late && err.name === 'AbortError' ? cantReach('No answer in time') : err;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', stop);
+  }
+}
+
+async function send(path, { method = 'GET', body, form }, signal) {
   const headers = {};
   let payload;
   if (form) {
@@ -41,13 +71,12 @@ export async function apiFetch(path, { method = 'GET', body, form, signal } = {}
     const token = readCookie('XSRF-TOKEN');
     if (token) headers['X-XSRF-TOKEN'] = token;
   }
-  const res = await fetch(API_BASE + path, {
-    method,
-    credentials: 'include',
-    headers,
-    body: payload,
-    signal,
-  });
-  if (!res.ok) throw await problemError(res);
-  return res.status === 204 ? null : res.json();
+  try {
+    const res = await fetch(API_BASE + path, { method, credentials: 'include', headers, body: payload, signal });
+    if (!res.ok) throw await problemError(res);
+    return res.status === 204 ? null : await res.json();
+  } catch (err) {
+    // Every browser reports a failed connection, halfway through the answer included, as a TypeError.
+    throw err instanceof TypeError ? cantReach(err.message) : err;
+  }
 }

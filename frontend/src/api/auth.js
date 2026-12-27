@@ -1,4 +1,5 @@
 import { apiFetch } from './http.js';
+import { isHome, REACH_MS } from '../lib/home.js';
 
 /**
  * Session auth (Phase 6). `fetchMe` always resolves 200 — the app branches on
@@ -6,7 +7,7 @@ import { apiFetch } from './http.js';
  * dev never sees a login). The mount-time fetchMe also plants the XSRF-TOKEN cookie
  * the login POST needs.
  */
-export const fetchMe = () => apiFetch('/api/auth/me');
+export const fetchMe = () => apiFetch('/api/auth/me', isHome() ? { timeoutMs: REACH_MS } : {});
 
 /** Resolves to the identity JSON on 200; throws with `.status` 401 on bad credentials. */
 export const login = (username, password) =>
