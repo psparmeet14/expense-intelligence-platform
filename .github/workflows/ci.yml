@@ -42,3 +42,23 @@ jobs:
       - name: Production build
         working-directory: frontend
         run: npm run build
+
+  importer:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: eip
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install "psycopg[binary]==3.2.13"
+      - name: Tests (the guard against counting an expense twice)
+        run: python -m unittest discover -s backfill
