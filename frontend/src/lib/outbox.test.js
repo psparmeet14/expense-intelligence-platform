@@ -205,9 +205,10 @@ describe('expenses waiting on the phone', () => {
   });
 
   it("never says it's kept when the phone can't store it", () => {
-    vi.spyOn(window.localStorage, 'setItem').mockImplementation(() => { throw new Error('full'); });
+    // All of it: jsdom's own storage, which Node 22 leaves in place, can't have one method replaced.
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => { throw new Error('full'); } });
     expect(() => keepWaiting(expense('a'), 'a')).toThrow('full');
-    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     expect(() => keepWaiting(expense(undefined), 'a')).toThrow();
   });
 });

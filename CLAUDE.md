@@ -72,6 +72,8 @@ Personal-finance app: Spring Boot 3.5 / Java 21 API (`backend/`), React 18 + Vit
   browser's preflight fails. Tests that skip CORS won't notice, so check in a real browser.
 - **Node 26 test setup:** Node's built-in `localStorage` shadows jsdom's in vitest, and
   `src/test-setup.js` supplies a working one.
+  CI runs Node 22, which keeps jsdom's: its methods can't be spied on, so replace the whole
+  `localStorage`. `NODE_OPTIONS=--no-experimental-webstorage npm test` runs the tests as CI does.
 - **Service workers** don't register in the Claude desktop app's browser pane, on any page. Check
   opening without the server in a real Chrome with a temporary profile.
 - **Testing locale formats:** Node's `en-IN` date and number formats differ from browsers. Use
