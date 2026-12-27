@@ -28,6 +28,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * The card at the top of Home (Phase 13.4 part D), never more than one: last month's wrap-up until it's
@@ -75,14 +77,16 @@ public class CheckInService {
     public record HeadingOver(String category, BigDecimal budget, boolean commitment) {}
 
     /**
-     * The last full week. {@code spent} is how much "everyday spent" rose over its days, and
-     * {@code allowed} their share of the plan: null when any of them is in a month without one.
+     * The last full week. {@code spent} is how much "everyday spent" rose over its days,
+     * {@code overCommitments} what went above a commitment in them, and {@code allowed} their share of
+     * the plan: null when any of them is in a month without one.
      * {@code above} is the everyday category furthest above its usual week, if any stands out;
      * {@code compared} is false without earlier months to compare with. {@code perDay} is Home's safe to
      * spend today, or {@code over} how far past it the month is; both null until there's a plan.
      */
     public record Week(LocalDate start, LocalDate end, LocalDate lastEntry, boolean everythingIn,
-                       BigDecimal spent, BigDecimal allowed, boolean compared, Difference above,
+                       BigDecimal spent, List<FlexibleMoneyService.Over> overCommitments, BigDecimal allowed,
+                       boolean compared, Difference above,
                        List<HeadingOver> headingOver, BigDecimal perDay, BigDecimal over) {}
 
     public Card card() {
@@ -125,7 +129,8 @@ public class CheckInService {
     private Week week(LocalDate start, LocalDate today) {
         LocalDate end = start.plusDays(6);
         LocalDate lastEntry = transactions.lastEntryOnOrBefore(today);
-        Map<String, BigDecimal> spentBy = flexibleMoney.everydayBetween(start, end);
+        FlexibleMoneyService.Outgo out = flexibleMoney.between(start, end);
+        Map<String, BigDecimal> spentBy = out.everyday();
         BigDecimal allowed = flexibleMoney.allowedBetween(start, end);
         // Without a plan nothing says which fixed costs are commitments, so rent would read as
         // everyday spending: the fixed categories are left out then.
@@ -135,6 +140,7 @@ public class CheckInService {
                 spent = spent.add(e.getValue());
             }
         }
+        List<FlexibleMoneyService.Over> overs = allowed == null ? List.of() : out.overs();
 
         Map<String, BigDecimal> usual = usualBetween(start, end);
         Difference above = usual == null ? null : spentBy.entrySet().stream()
@@ -146,7 +152,7 @@ public class CheckInService {
         FlexibleMoneyService.FlexibleMonth now = flexibleMoney.current();
         boolean overspent = now.ready() && now.flexibleLeft().signum() < 0;
         return new Week(start, end, lastEntry, lastEntry != null && !lastEntry.isBefore(end),
-                spent.setScale(2, RoundingMode.HALF_UP), allowed, usual != null, above, headingOver(),
+                spent.setScale(2, RoundingMode.HALF_UP), overs, allowed, usual != null, above, headingOver(start, overs),
                 now.ready() && !overspent ? now.perDay() : null, overspent ? now.flexibleLeft().negate() : null);
     }
 
@@ -165,10 +171,16 @@ public class CheckInService {
         return out;
     }
 
-    /** This month's budgets heading over, as in "Needs attention"; the furthest over first. */
-    private List<HeadingOver> headingOver() {
+    /**
+     * This month's budgets heading over, as in "Needs attention"; the furthest over first. A commitment
+     * that went over in the week, this same month, has its own line already.
+     */
+    private List<HeadingOver> headingOver(LocalDate start, List<FlexibleMoneyService.Over> overs) {
+        Set<String> said = YearMonth.from(start).equals(YearMonth.now(clock))
+                ? overs.stream().map(FlexibleMoneyService.Over::category).collect(Collectors.toSet()) : Set.of();
         return summary.budgetVsActual(summary.currentMonth()).stream()
                 .filter(i -> i.goalType() == GoalType.CAP && i.projectedStatus() == BudgetStatus.OVER)
+                .filter(i -> !said.contains(i.category()))
                 .sorted(Comparator.comparing(i -> i.budget().subtract(i.projectedActual())))
                 .map(i -> new HeadingOver(i.category(), i.budget(), Categories.FIXED.contains(i.category())))
                 .toList();

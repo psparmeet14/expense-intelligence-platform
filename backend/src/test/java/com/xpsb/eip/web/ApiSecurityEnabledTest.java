@@ -226,7 +226,7 @@ class ApiSecurityEnabledTest {
         java.math.BigDecimal z = java.math.BigDecimal.ZERO;
         return new com.xpsb.eip.advisor.AffordabilityVerdict(
                 com.xpsb.eip.advisor.Band.COMFORTABLE, java.math.BigDecimal.valueOf(10000), "Shopping & Salon",
-                java.math.BigDecimal.valueOf(100000), z, z, z, z, z, z, 17, z, null, z,
+                java.math.BigDecimal.valueOf(100000), z, z, z, z, java.util.List.of(), z, z, 17, z, null, z,
                 java.math.BigDecimal.valueOf(10000), false, null, null, null, null, 0, z, false, "ok");
     }
 

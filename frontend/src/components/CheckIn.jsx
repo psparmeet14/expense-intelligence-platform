@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { fmtDayShort, fmtINR, listOf, weekRange } from '../lib/format.js';
+import { aboveCommitments, fmtDayShort, fmtINR, listOf, weekRange } from '../lib/format.js';
 import { MASK, usePrivacy } from '../lib/privacy.jsx';
 
 const MUTED = 'oklch(0.52 0.012 260)';
@@ -102,6 +102,7 @@ export default function CheckIn({ week, backupDaysAgo, onAdd, onNothingSince, on
   const { salaryHidden } = usePrivacy();
   const allowed = week.allowed == null ? null : Number(week.allowed);
   const heading = week.headingOver;
+  const overs = week.overCommitments || [];
 
   return (
     <CardFrame title={`Your week · ${weekRange(week.start, week.end)}`} onDone={onDone}>
@@ -116,12 +117,13 @@ export default function CheckIn({ week, backupDaysAgo, onAdd, onNothingSince, on
           : <> Your plan leaves nothing for everyday spending.</>)}
       </div>
 
+      {overs.length > 0 && <div>{aboveCommitments(overs)}</div>}
       {week.above && <div>{week.above.category} was <strong>{fmtINR(Number(week.above.amount))}</strong> above your usual week.</div>}
       {heading.length === 1 && (
         <div>{heading[0].category} is heading over its {fmtINR(Number(heading[0].budget))} {heading[0].commitment ? 'commitment' : 'budget'}.</div>
       )}
       {heading.length > 1 && <div>{listOf(heading.map((h) => h.category))} are heading over their budgets.</div>}
-      {week.compared && !week.above && heading.length === 0 && <div style={{ color: MUTED }}>Nothing stood out.</div>}
+      {week.compared && !week.above && heading.length === 0 && overs.length === 0 && <div style={{ color: MUTED }}>Nothing stood out.</div>}
 
       {(week.perDay != null || week.over != null) && (
         <div>

@@ -122,7 +122,7 @@ class AdvisorProfileContractTest {
         BigDecimal z = BigDecimal.ZERO;
         return new AffordabilityVerdict(band, BigDecimal.valueOf(60000), "Shopping & Salon",
                 BigDecimal.valueOf(100000), BigDecimal.valueOf(52000), BigDecimal.valueOf(7000), BigDecimal.valueOf(41000),
-                BigDecimal.valueOf(12400), BigDecimal.valueOf(28600), BigDecimal.valueOf(-31400), 17, new BigDecimal("-1846.15"),
+                BigDecimal.valueOf(12400), java.util.List.of(), BigDecimal.valueOf(28600), BigDecimal.valueOf(-31400), 17, new BigDecimal("-1846.15"),
                 null, z, BigDecimal.valueOf(60000), false, new AffordabilityVerdict.SetAsideRef(3L, "Phone", BigDecimal.valueOf(60000)),
                 null, null, null, 0, z, false, "note");
     }

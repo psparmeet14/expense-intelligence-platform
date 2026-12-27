@@ -44,6 +44,12 @@ export function weekRange(start, end) {
 /** ['Rent', 'Bills', 'Home'] → 'Rent, Bills and Home' */
 export const listOf = (words) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`);
 
+/** [{ category: 'Home', amount: 2500 }] → 'Home went ₹2,500 above its commitment.' */
+export function aboveCommitments(items) {
+  const parts = items.map((o, i) => `${o.category}${i === 0 ? ' went' : ''} ${fmtINR(Number(o.amount))}`);
+  return `${listOf(parts)} above ${items.length === 1 ? 'its commitment' : 'their commitments'}.`;
+}
+
 /** '2026-06-03' → '3 Jun' (local-constructed so there's no timezone shift). */
 export function fmtDayMonth(iso) {
   const [, m, d] = iso.split('-').map(Number);

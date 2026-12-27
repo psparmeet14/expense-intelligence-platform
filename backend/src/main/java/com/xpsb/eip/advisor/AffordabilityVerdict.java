@@ -1,6 +1,9 @@
 package com.xpsb.eip.advisor;
 
+import com.xpsb.eip.plan.FlexibleMoneyService;
+
 import java.math.BigDecimal;
+import java.util.List;
 
 /**
  * "Can I afford this?" — the verdict plus every figure that produced it, so the answer is
@@ -22,6 +25,7 @@ public record AffordabilityVerdict(
         BigDecimal setAsides,
         BigDecimal flexible,                   // salary − commitments − set-asides
         BigDecimal everydaySpent,
+        List<FlexibleMoneyService.Over> overCommitments,   // what went above a commitment, apart from the line before
         BigDecimal roomBefore,                 // flexible left this month
         BigDecimal roomAfter,                  // roomBefore − (amount − fromSetAside)
         Integer daysLeft,

@@ -24,6 +24,7 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,12 +37,13 @@ import java.util.Map;
  *   <li>{@code commitments}: this month's budgets of the five fixed categories
  *       ({@link Categories#FIXED}), each counted in full for the whole month, paid or not.</li>
  *   <li>{@code flexible = salary − commitments − set-aside amounts}.</li>
- *   <li>{@code everydaySpent}, per category, after taking out what set-asides covered: all of it
- *       outside the fixed categories and in a fixed category without a commitment; only what's
- *       above the commitment in a fixed category with one (Investment from the investment
- *       flow).</li>
- *   <li>{@code flexibleLeft = flexible − everydaySpent}; {@code perDay = flexibleLeft ÷ daysLeft}
- *       (today included; counted from the last entry when the data is behind, Phase 13.1).</li>
+ *   <li>{@code everydaySpent}, after taking out what set-asides covered: spending outside the fixed
+ *       categories, and in a fixed category without a commitment.</li>
+ *   <li>{@code overCommitments}: what went above a commitment, per category (Investment from the
+ *       investment flow). It comes out of flexible money too, but isn't everyday spending.</li>
+ *   <li>{@code flexibleLeft = flexible − everydaySpent − overCommitments}; {@code perDay =
+ *       flexibleLeft ÷ daysLeft} (today included; counted from the last entry when the data is
+ *       behind, Phase 13.1).</li>
  *   <li>{@code projectedLeft = flexibleLeft − typicalEveryday × daysLeft ÷ daysInMonth}, where
  *       the typical everyday month is the sum of the per-category medians ({@link TypicalSpend})
  *       outside the fixed categories.</li>
@@ -83,6 +85,24 @@ public class FlexibleMoneyService {
     /** A fixed category's commitment this month and what's been paid towards it so far. */
     public record Commitment(String category, BigDecimal amount, BigDecimal paid) {}
 
+    /** How far a fixed category went above its commitment. */
+    public record Over(String category, BigDecimal amount) {}
+
+    /** What came out of flexible money, per category: everyday spending, and what went above a commitment. */
+    public record Outgo(Map<String, BigDecimal> everyday, Map<String, BigDecimal> overCommitments) {
+
+        /** The commitments that were exceeded, the furthest first. */
+        public List<Over> overs() {
+            return overCommitments.entrySet().stream().filter(e -> e.getValue().signum() > 0)
+                    .map(e -> new Over(e.getKey(), e.getValue()))
+                    .sorted(Comparator.comparing(Over::amount).reversed().thenComparing(Over::category)).toList();
+        }
+
+        private BigDecimal total() {
+            return sum(everyday.values()).add(sum(overCommitments.values()));
+        }
+    }
+
     /**
      * This month's flexible money. {@code salary} is null when none is set; {@code flexible} and
      * everything worked out from it are null then, and also until the commitments are set.
@@ -92,8 +112,8 @@ public class FlexibleMoneyService {
                                 BigDecimal commitments, List<Commitment> commitmentItems,
                                 BigDecimal setAsides, List<SetAsideService.Line> setAsideItems,
                                 BigDecimal paidFromSetAsides, List<SetAsideService.Line> paidFromItems,
-                                BigDecimal flexible, BigDecimal everydaySpent, BigDecimal flexibleLeft,
-                                int daysLeft, int daysInMonth, BigDecimal perDay,
+                                BigDecimal flexible, BigDecimal everydaySpent, List<Over> overCommitments,
+                                BigDecimal flexibleLeft, int daysLeft, int daysInMonth, BigDecimal perDay,
                                 BigDecimal typicalEveryday, BigDecimal projectedLeft, Freshness freshness) {
 
         /** Salary and commitments are both in: the flexible figures can be shown. */
@@ -114,8 +134,8 @@ public class FlexibleMoneyService {
                               BigDecimal everydayBudgets, BigDecimal everydayOver) {}
 
     /**
-     * A finished month against its plan (Phase 13.4 part D). {@code flexible} and {@code flexibleLeft}
-     * are null, and {@code commitmentItems} empty, for a month without a plan: before the commitments
+     * A finished month against its plan (Phase 13.4 part D); what went above a commitment comes off
+     * {@code flexibleLeft} as well. {@code flexible} and {@code flexibleLeft} are null, and {@code commitmentItems} empty, for a month without a plan: before the commitments
      * were first saved, or without a salary.
      */
     public record PastMonth(YearMonth month, BigDecimal flexible, BigDecimal everydaySpent, BigDecimal flexibleLeft,
@@ -135,20 +155,20 @@ public class FlexibleMoneyService {
         BigDecimal commitments = sum(commitmentBy.values());
         SetAsideService.MonthView sa = spent.setAsides();
         BigDecimal setAsideTotal = sa.amountTotal();
-        BigDecimal everyday = sum(everydayBy(commitmentBy, spent).values());
+        Outgo out = outgo(commitmentBy, spent);
 
         BigDecimal typical = typicalEveryday(month);
         BigDecimal flexible = null, left = null, perDay = null, projected = null;
         if (pay != null && commitmentsSet) {
             flexible = flexible(pay, commitments, setAsideTotal);
-            left = flexible.subtract(everyday);
+            left = flexible.subtract(out.total());
             perDay = left.divide(BigDecimal.valueOf(daysLeft), 2, RoundingMode.HALF_UP);
             projected = typical == null ? null : left.subtract(typical.multiply(BigDecimal.valueOf(daysLeft))
                     .divide(BigDecimal.valueOf(daysInMonth), 2, RoundingMode.HALF_UP));
         }
         return new FlexibleMonth(month, pay, commitmentsSet, commitments, commitmentItems(commitmentBy, spent),
-                setAsideTotal, sa.amounts(), sa.drawTotal(), sa.draws(), flexible, everyday, left, daysLeft,
-                daysInMonth, perDay, typical, projected, fresh);
+                setAsideTotal, sa.amounts(), sa.drawTotal(), sa.draws(), flexible, sum(out.everyday().values()),
+                out.overs(), left, daysLeft, daysInMonth, perDay, typical, projected, fresh);
     }
 
     // ------------------------------------------- past days and months (Phase 13.4 part D)
@@ -157,26 +177,30 @@ public class FlexibleMoneyService {
     public PastMonth past(YearMonth month) {
         Map<String, BigDecimal> commitmentBy = commitmentsIn(month);
         Spent spent = spentIn(month, month.atEndOfMonth());
-        BigDecimal everyday = sum(everydayBy(commitmentBy, spent).values());
+        Outgo out = outgo(commitmentBy, spent);
         BigDecimal flexible = plannedFlexible(month);
-        return new PastMonth(month, flexible, everyday, flexible == null ? null : flexible.subtract(everyday),
+        return new PastMonth(month, flexible, sum(out.everyday().values()),
+                flexible == null ? null : flexible.subtract(out.total()),
                 flexible == null ? List.of() : commitmentItems(commitmentBy, spent));
     }
 
     /**
-     * Everyday spending from {@code from} to {@code to}, both included, per category: how much
-     * "everyday spent" rose over those days. Days in two months add the two months' parts, because a
-     * commitment starts again on the 1st.
+     * What came out of flexible money from {@code from} to {@code to}, both included: how much each
+     * part of {@link #current()} rose over those days. Days in two months add the two months' parts,
+     * because a commitment starts again on the 1st.
      */
-    public Map<String, BigDecimal> everydayBetween(LocalDate from, LocalDate to) {
-        Map<String, BigDecimal> out = new HashMap<>();
+    public Outgo between(LocalDate from, LocalDate to) {
+        Outgo out = new Outgo(new HashMap<>(), new HashMap<>());
         for (YearMonth m = YearMonth.from(from); !m.isAfter(YearMonth.from(to)); m = m.plusMonths(1)) {
             Map<String, BigDecimal> commitmentBy = commitmentsIn(m);
             LocalDate last = to.isBefore(m.atEndOfMonth()) ? to : m.atEndOfMonth();
-            everydayBy(commitmentBy, spentIn(m, last)).forEach((c, v) -> out.merge(c, v, BigDecimal::add));
+            Outgo upTo = outgo(commitmentBy, spentIn(m, last));
+            upTo.everyday().forEach((c, v) -> out.everyday().merge(c, v, BigDecimal::add));
+            upTo.overCommitments().forEach((c, v) -> out.overCommitments().merge(c, v, BigDecimal::add));
             if (from.isAfter(m.atDay(1))) {
-                everydayBy(commitmentBy, spentIn(m, from.minusDays(1)))
-                        .forEach((c, v) -> out.merge(c, v.negate(), BigDecimal::add));
+                Outgo before = outgo(commitmentBy, spentIn(m, from.minusDays(1)));
+                before.everyday().forEach((c, v) -> out.everyday().merge(c, v.negate(), BigDecimal::add));
+                before.overCommitments().forEach((c, v) -> out.overCommitments().merge(c, v.negate(), BigDecimal::add));
             }
         }
         return out;
@@ -272,17 +296,22 @@ public class FlexibleMoneyService {
     }
 
     /**
-     * Everyday spending per category, after what set-asides covered: only the part above the
-     * commitment in a fixed category that has one.
+     * What came out of flexible money, after what set-asides covered: all of a category's spending, or
+     * only the part above its commitment in a fixed category that has one.
      */
-    private static Map<String, BigDecimal> everydayBy(Map<String, BigDecimal> commitmentBy, Spent spent) {
-        Map<String, BigDecimal> out = new HashMap<>();
+    private static Outgo outgo(Map<String, BigDecimal> commitmentBy, Spent spent) {
+        Map<String, BigDecimal> net = new HashMap<>();
         spent.byCategory().forEach((c, v) ->
-                out.put(c, v.subtract(spent.setAsides().drawsByCategory().getOrDefault(c, ZERO))));
-        out.put(Categories.INVESTMENT, spent.invested());
-        out.replaceAll((c, net) -> {
+                net.put(c, v.subtract(spent.setAsides().drawsByCategory().getOrDefault(c, ZERO))));
+        net.put(Categories.INVESTMENT, spent.invested());
+        Outgo out = new Outgo(new HashMap<>(), new HashMap<>());
+        net.forEach((c, v) -> {
             BigDecimal commitment = Categories.FIXED.contains(c) ? commitmentBy.get(c) : null;
-            return commitment == null ? net : net.subtract(commitment).max(ZERO);
+            if (commitment == null) {
+                out.everyday().put(c, v);
+            } else {
+                out.overCommitments().put(c, v.subtract(commitment).max(ZERO));
+            }
         });
         return out;
     }

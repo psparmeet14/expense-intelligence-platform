@@ -55,7 +55,8 @@ class SalaryMonthServiceTest {
             List.of(new FlexibleMoneyService.Commitment("Rent", new BigDecimal("12000.00"), new BigDecimal("12000.00"))),
             new BigDecimal("7000.00"), List.of(line(1L, "Phone", 4000), line(2L, "Festivals", 3000)),
             new BigDecimal("6000.00"), List.of(line(1L, "Phone", 6000)),
-            new BigDecimal("41000.00"), new BigDecimal("12400.00"), new BigDecimal("28600.00"),
+            new BigDecimal("41000.00"), new BigDecimal("11800.00"),
+            List.of(new FlexibleMoneyService.Over("Utilities", new BigDecimal("600.00"))), new BigDecimal("28600.00"),
             28, 31, new BigDecimal("1021.43"), new BigDecimal("25000.00"), new BigDecimal("6019.35"),
             Freshness.of(LocalDate.of(2026, 12, 6), LocalDate.of(2026, 12, 3)));
 
@@ -105,7 +106,8 @@ class SalaryMonthServiceTest {
         assertThat(v.setAsideItems()).hasSize(2);
         assertThat(v.paidFromSetAsides()).isEqualByComparingTo("6000");
         assertThat(v.flexible()).isEqualByComparingTo("41000");
-        assertThat(v.everydaySpent()).isEqualByComparingTo("12400");
+        assertThat(v.everydaySpent()).isEqualByComparingTo("11800");
+        assertThat(v.overCommitments()).isEqualTo(FLEX.overCommitments());
         assertThat(v.flexibleLeft()).isEqualByComparingTo("28600");
         assertThat(v.daysLeft()).isEqualTo(28);
         assertThat(v.daysInMonth()).isEqualTo(31);

@@ -28,7 +28,7 @@ const RETIRED = new RegExp([
   /\bview [123]\b|\bproj\b|projected|partial|trailing|\bcaps\b|extrapolat|median/.source,
   /budget[ _]breach|\bdrift\b|savings[ _]gap|subscription[ _]creep/.source,
   /\bpending\b|\bconf\b|confidence|rule layer|categori[sz]ation/.source,
-  /setAside|set_aside|flexibleLeft|everydaySpent|commitmentsSet|everythingIn|notRecorded|overBudget|headingOver|profile[ _]incomplete|\bNaN\b|undefined/.source,
+  /setAside|set_aside|flexibleLeft|everydaySpent|commitmentsSet|everythingIn|notRecorded|overBudget|headingOver|overCommitments|profile[ _]incomplete|\bNaN\b|undefined/.source,
 ].join('|'), 'i');
 
 const now = new Date();
@@ -103,7 +103,7 @@ describe('plain language on the Overview', () => {
   it('salary card, current month while behind', async () => {
     global.fetch = vi.fn(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({
       month: CUR, current: true, currency: 'INR', salary: 100000, spent: 44500, invested: 20000, left: 35500,
-      kept: 55500, keptPct: 55.5, savingsTargetPct: 20, daysLeft: 26, daysInMonth: 31, commitmentsSet: true, commitments: 52000, setAsides: 7000, flexible: 41000, everydaySpent: 5500, flexibleLeft: 35500,
+      kept: 55500, keptPct: 55.5, savingsTargetPct: 20, daysLeft: 26, daysInMonth: 31, commitmentsSet: true, commitments: 52000, setAsides: 7000, flexible: 41000, everydaySpent: 5500, overCommitments: [{ category: 'Utilities', amount: 600 }], flexibleLeft: 35500,
       perDay: 1365.38, typicalMonth: 19000, projectedLeft: 19564.52, lastEntry: `${CUR}-05`, behindDays: 8, behind: true,
     }) }));
     const { container } = render(<PrivacyProvider><SalaryCard month={CUR} /></PrivacyProvider>);
@@ -173,7 +173,7 @@ describe('plain language on every tab (13.2)', () => {
     expect(onScreen(container)).not.toMatch(RETIRED);
   });
 
-  const WEEK = { start: '2026-12-14', end: '2026-12-20', lastEntry: '2026-12-19', everythingIn: false, spent: 7450, allowed: 9300, compared: true,
+  const WEEK = { start: '2026-12-14', end: '2026-12-20', lastEntry: '2026-12-19', everythingIn: false, spent: 7450, overCommitments: [{ category: 'Utilities', amount: 600 }], allowed: 9300, compared: true,
     above: { category: 'Eat Out/Order', spent: 4000, usual: 2100, amount: 1900 },
     headingOver: [{ category: 'Bills', budget: 3500, commitment: true }], perDay: 1100, over: null };
   const WRAP_UP = { month: '2026-05', lastEntry: '2026-05-28', everythingIn: false, notRecorded: ['Bills', 'Rent'],
@@ -243,7 +243,7 @@ describe('plain language on every tab (13.2)', () => {
   it('the afford check, paid partly from a set-aside, with Why? open', async () => {
     global.fetch = routeFetch({ ...apiRoutes(), 'POST /api/advisor/check': {
       band: 'STRETCH', amount: 20000, category: 'Shopping & Salon', salary: 100000, commitments: 52000, setAsides: 7000,
-      flexible: 41000, everydaySpent: 12400, roomBefore: 28600, roomAfter: 12600, daysLeft: 26, perDayAfter: 484.62,
+      flexible: 41000, everydaySpent: 12400, overCommitments: [{ category: 'Utilities', amount: 600 }], roomBefore: 28600, roomAfter: 12600, daysLeft: 26, perDayAfter: 484.62,
       setAside: { id: 4, name: 'Trip', balance: 4000 }, fromSetAside: 4000, rest: 16000, coveredBySetAside: false, couldCover: null, categoryBudget: 12500,
       categoryActual: 3100, categoryRoom: 9400, similarMonths: 3, similarTotal: 21500, affordableNextMonth: true,
       note: 'Affordable, but tight and it pushes Shopping & Salon past its budget.' } });

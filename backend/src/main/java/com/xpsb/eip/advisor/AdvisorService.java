@@ -38,8 +38,8 @@ import java.util.stream.Collectors;
  *
  * <p>Locked design: investments count as savings; the essential baseline is a trailing
  * 6-month average. The afford check (Phase 13.3) judges a purchase against flexible money left
- * this month — salary − commitments − set-asides − everyday spending, the figure Home shows. A
- * chosen set-aside covers what its balance can; POSTPONE when the rest is more than what's left.
+ * this month — salary − commitments − set-asides − everyday spending − what went above a
+ * commitment, the figure Home shows. A chosen set-aside covers what its balance can; POSTPONE when the rest is more than what's left.
  */
 @Service
 @Transactional(readOnly = true)
@@ -113,7 +113,7 @@ public class AdvisorService {
         if (!f.ready()) {
             String missing = f.salary() == null ? "your salary" : "your monthly commitments";
             return new AffordabilityVerdict(Band.PROFILE_INCOMPLETE, scale2(amount), cat,
-                    null, null, null, null, null, null, null, null, null, null, scale2(BigDecimal.ZERO),
+                    null, null, null, null, null, null, null, null, null, null, null, scale2(BigDecimal.ZERO),
                     scale2(amount), false, null,
                     null, null, null, 0, scale2(BigDecimal.ZERO), false,
                     "Set " + missing + " on Plan and I can tell you whether this fits. " + DISCLAIMER);
@@ -178,7 +178,7 @@ public class AdvisorService {
         }
 
         return new AffordabilityVerdict(band, scale2(amount), cat,
-                scale2(f.salary()), f.commitments(), f.setAsides(), f.flexible(), f.everydaySpent(),
+                scale2(f.salary()), f.commitments(), f.setAsides(), f.flexible(), f.everydaySpent(), f.overCommitments(),
                 scale2(roomBefore), scale2(roomAfter), f.daysLeft(), perDayAfter,
                 chosen == null ? null : ref(chosen), scale2(fromSetAside), scale2(rest), covered, couldCover,
                 catBudget == null ? null : scale2(catBudget),

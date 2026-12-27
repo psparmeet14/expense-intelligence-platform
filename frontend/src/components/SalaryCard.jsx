@@ -1,5 +1,5 @@
 import { useApi } from '../api/useApi.js';
-import { fmtDayMonth, fmtINR, inMonth, monthLabel } from '../lib/format.js';
+import { aboveCommitments, fmtDayMonth, fmtINR, inMonth, monthLabel } from '../lib/format.js';
 import { usePrivacy } from '../lib/privacy.jsx';
 
 const MUTED = 'oklch(0.52 0.012 260)';
@@ -117,6 +117,7 @@ function CurrentMonth({ data, monthName }) {
       <div style={{ fontSize: 12.5, color: MUTED, marginTop: 3 }}>
         Flexible money {fmtINR(Number(data.flexible))}: salary − commitments {fmtINR(Number(data.commitments))}
         {' '}− set-asides {fmtINR(Number(data.setAsides))}. Everyday spending so far {fmtINR(Number(data.everydaySpent))}.
+        {data.overCommitments?.length > 0 && <> {aboveCommitments(data.overCommitments)}</>}
       </div>
       <PaidFrom data={data} />
       {projected != null && (

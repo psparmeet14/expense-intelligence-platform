@@ -110,7 +110,8 @@ class AdvisorServiceTest {
         assertThat(v.commitments()).isEqualByComparingTo(bd(52_000));
         assertThat(v.setAsides()).isEqualByComparingTo(bd(7_000));
         assertThat(v.flexible()).isEqualByComparingTo(bd(41_000));
-        assertThat(v.everydaySpent()).isEqualByComparingTo(bd(12_400));
+        assertThat(v.everydaySpent()).isEqualByComparingTo(bd(11_800));
+        assertThat(v.overCommitments()).extracting(FlexibleMoneyService.Over::category).containsExactly("Utilities");
         assertThat(v.roomBefore()).isEqualByComparingTo(bd(28_600));
         assertThat(v.roomAfter()).isEqualByComparingTo(bd(20_600));
         assertThat(v.daysLeft()).isEqualTo(17);
@@ -463,7 +464,8 @@ class AdvisorServiceTest {
         boolean ready = commitmentsSet && salary != null;
         return new FlexibleMoneyService.FlexibleMonth(YearMonth.of(2026, 7), salary, commitmentsSet,
                 new BigDecimal("52000.00"), List.of(), new BigDecimal("7000.00"), List.of(), BigDecimal.ZERO.setScale(2), List.of(),
-                ready ? new BigDecimal("41000.00") : null, new BigDecimal("12400.00"), ready ? new BigDecimal("28600.00") : null,
+                ready ? new BigDecimal("41000.00") : null, new BigDecimal("11800.00"),
+                List.of(new FlexibleMoneyService.Over("Utilities", new BigDecimal("600.00"))), ready ? new BigDecimal("28600.00") : null,
                 17, 31, ready ? new BigDecimal("1682.35") : null, null, null,
                 com.xpsb.eip.service.model.Freshness.of(java.time.LocalDate.of(2026, 7, 15), java.time.LocalDate.of(2026, 7, 14)));
     }

@@ -151,6 +151,7 @@ export default function AffordCheck() {
                 <Row k="− Set-asides" v={fmtINR(verdict.setAsides)} />
                 <Row k="= Flexible money" v={money(verdict.flexible)} strong />
                 <Row k="− Everyday spending so far" v={fmtINR(verdict.everydaySpent)} />
+                {verdict.overCommitments?.map((o) => <Row key={o.category} k={`− ${o.category}, above its commitment`} v={fmtINR(Number(o.amount))} />)}
                 <Row k="= Left this month" v={money(verdict.roomBefore)} strong />
                 {verdict.setAside && (
                   <Row k={`From your ${verdict.setAside.name} set-aside`} v={fmtINR(verdict.fromSetAside)} />

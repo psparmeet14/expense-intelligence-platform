@@ -88,7 +88,8 @@ class SalaryControllerContractTest {
                 List.of(new FlexibleMoneyService.Commitment("Rent", new BigDecimal("12000.00"), new BigDecimal("12000.00"))),
                 new BigDecimal("7000.00"), List.of(new SetAsideService.Line(1L, "Phone", new BigDecimal("4000.00"))),
                 new BigDecimal("6000.00"), List.of(new SetAsideService.Line(1L, "Phone", new BigDecimal("6000.00"))),
-                new BigDecimal("41000.00"), new BigDecimal("12400.00"), new BigDecimal("28600.00"),
+                new BigDecimal("41000.00"), new BigDecimal("11800.00"),
+                List.of(new FlexibleMoneyService.Over("Utilities", new BigDecimal("600.00"))), new BigDecimal("28600.00"),
                 new BigDecimal("1100.00"), new BigDecimal("25000.00"), new BigDecimal("7632.26"),
                 LocalDate.of(2026, 12, 3), 3, true));
 
@@ -111,7 +112,9 @@ class SalaryControllerContractTest {
                 .andExpect(jsonPath("$.paidFromSetAsides").value(6000.00))
                 .andExpect(jsonPath("$.paidFromItems[0].name").value("Phone"))
                 .andExpect(jsonPath("$.flexible").value(41000.00))
-                .andExpect(jsonPath("$.everydaySpent").value(12400.00))
+                .andExpect(jsonPath("$.everydaySpent").value(11800.00))
+                .andExpect(jsonPath("$.overCommitments[0].category").value("Utilities"))
+                .andExpect(jsonPath("$.overCommitments[0].amount").value(600.00))
                 .andExpect(jsonPath("$.flexibleLeft").value(28600.00))
                 .andExpect(jsonPath("$.committed").doesNotExist())
                 .andExpect(jsonPath("$.spendable").doesNotExist())
@@ -131,7 +134,7 @@ class SalaryControllerContractTest {
                 new BigDecimal("44500.00"), new BigDecimal("20000.00"), new BigDecimal("35500.00"),
                 new BigDecimal("55500.00"), new BigDecimal("55.5"), new BigDecimal("20.00"), 26, 31, false,
                 new BigDecimal("52000.00"), List.of(), new BigDecimal("0.00"), List.of(), new BigDecimal("0.00"), List.of(),
-                null, null, null, null, null, null, LocalDate.of(2026, 12, 3), 3, true));
+                null, null, null, null, null, null, null, LocalDate.of(2026, 12, 3), 3, true));
 
         mvc.perform(get("/api/salary/month"))
                 .andExpect(status().isOk())

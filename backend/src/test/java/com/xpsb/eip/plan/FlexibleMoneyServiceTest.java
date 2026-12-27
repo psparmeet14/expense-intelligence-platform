@@ -138,7 +138,8 @@ class FlexibleMoneyServiceTest {
         assertThat(f.setAsideItems()).extracting(SetAsideService.Line::name).containsExactly("Phone", "Festivals");
         assertThat(f.paidFromSetAsides()).isEqualByComparingTo("6000");
         assertThat(f.flexible()).isEqualByComparingTo("41000");
-        assertThat(f.everydaySpent()).isEqualByComparingTo("11800");  // not Utilities' 600 above its commitment
+        assertThat(f.everydaySpent()).isEqualByComparingTo("11800");
+        assertThat(f.overCommitments()).containsExactly(over("Utilities", "600"));
         assertThat(f.flexibleLeft()).isEqualByComparingTo("28600");
         assertThat(f.daysLeft()).isEqualTo(26);
         assertThat(f.daysInMonth()).isEqualTo(31);
@@ -154,6 +155,7 @@ class FlexibleMoneyServiceTest {
         FlexibleMoneyService.FlexibleMonth f = service.current();
 
         assertThat(f.everydaySpent()).isEqualByComparingTo("11800");  // an extra SIP isn't everyday spending
+        assertThat(f.overCommitments()).containsExactly(over("Investment", "5000"), over("Utilities", "600"));
         assertThat(f.flexibleLeft()).isEqualByComparingTo("23600");
     }
 
@@ -166,6 +168,7 @@ class FlexibleMoneyServiceTest {
         assertThat(f.commitments()).isEqualByComparingTo("50000");
         assertThat(f.flexible()).isEqualByComparingTo("43000");
         assertThat(f.everydaySpent()).isEqualByComparingTo("14400");   // all 2,600 of Utilities
+        assertThat(f.overCommitments()).isEmpty();
         assertThat(f.commitmentItems()).extracting(FlexibleMoneyService.Commitment::category).doesNotContain("Utilities");
     }
 
@@ -266,6 +269,10 @@ class FlexibleMoneyServiceTest {
 
     // ------------------------------------------- past days and months (Phase 13.4 part D)
 
+    private static FlexibleMoneyService.Over over(String category, String amount) {
+        return new FlexibleMoneyService.Over(category, new BigDecimal(amount).setScale(2));
+    }
+
     /** The plan began in {@code since}; November had the same salary, budgets and set-aside amounts. */
     private void planSince(LocalDate since) {
         YearMonth nov = YearMonth.of(2026, 11);
@@ -312,25 +319,26 @@ class FlexibleMoneyServiceTest {
     }
 
     @Test
-    void everydayBetween_theWholeMonth_isWhatHomeCounts() {
-        Map<String, BigDecimal> all = service.everydayBetween(DEC_1, DEC.atEndOfMonth());
+    void between_theWholeMonth_isWhatHomeCounts() {
+        FlexibleMoneyService.Outgo all = service.between(DEC_1, DEC.atEndOfMonth());
 
-        assertThat(all.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add))
+        assertThat(all.everyday().values().stream().reduce(BigDecimal.ZERO, BigDecimal::add))
                 .isEqualByComparingTo(service.current().everydaySpent());
-        assertThat(all.get("Rent")).isEqualByComparingTo("0");
-        assertThat(all.get("Utilities")).isEqualByComparingTo("600");
-        assertThat(all.get("Shopping & Salon")).isEqualByComparingTo("3000");  // 6,000 came from Phone
+        assertThat(all.overs()).isEqualTo(service.current().overCommitments());
+        assertThat(all.everyday()).doesNotContainKeys("Rent", "Utilities");
+        assertThat(all.everyday().get("Shopping & Salon")).isEqualByComparingTo("3000");  // 6,000 came from Phone
     }
 
     @Test
-    void everydayBetween_aCommitmentPaidInParts_countsOnlyOnceItsExceeded() {
+    void between_aCommitmentPaidInParts_countsOnlyOnceItsExceeded() {
         upTo(LocalDate.of(2026, 12, 2), total("Bills", 1000), total("Groceries", 700));
         upTo(LocalDate.of(2026, 12, 5), total("Bills", 3500), total("Groceries", 1900));
 
-        Map<String, BigDecimal> days = service.everydayBetween(LocalDate.of(2026, 12, 3), LocalDate.of(2026, 12, 5));
+        FlexibleMoneyService.Outgo days = service.between(LocalDate.of(2026, 12, 3), LocalDate.of(2026, 12, 5));
 
-        assertThat(days.get("Bills")).isEqualByComparingTo("500");             // 3,500 against 3,000
-        assertThat(days.get("Groceries")).isEqualByComparingTo("1200");
+        assertThat(days.overs()).containsExactly(over("Bills", "500"));        // 3,500 against 3,000
+        assertThat(days.everyday()).containsOnlyKeys("Groceries");
+        assertThat(days.everyday().get("Groceries")).isEqualByComparingTo("1200");
     }
 
     @Test

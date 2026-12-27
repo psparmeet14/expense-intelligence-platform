@@ -213,7 +213,24 @@ class CheckInIntegrationTest {
         CheckInService.Week week = on(MON_16_NOV).week();
 
         assertThat(week.spent()).isEqualByComparingTo(sunday.subtract(sundayBefore));
-        assertThat(week.spent()).isEqualByComparingTo("2250");   // 1,250 + the 1,000 Phone couldn't cover; not Bills' 600
+        assertThat(week.spent()).isEqualByComparingTo("2250");   // 1,250 + the 1,000 Phone couldn't cover
+        assertThat(week.overCommitments()).containsExactly(new FlexibleMoneyService.Over("Bills", money("600")));   // not the 400 before
+    }
+
+    @Test
+    void aCommitmentThatWentOver_isSaidOnce_andOnlyForTheWeekItHappened() {
+        octoberIsDone();
+        commitments(NOV);
+        spend(nov(10), "Home", "2500");
+
+        CheckInService.Week week = on(MON_16_NOV).week();
+        assertThat(week.spent()).isEqualByComparingTo("0");
+        assertThat(week.overCommitments()).containsExactly(new FlexibleMoneyService.Over("Home", money("2500")));
+        assertThat(week.headingOver()).isEmpty();        // its own line has said it
+
+        CheckInService.Week next = on(MON_16_NOV.plusWeeks(1)).week();
+        assertThat(next.overCommitments()).isEmpty();
+        assertThat(next.headingOver()).extracting(CheckInService.HeadingOver::category).containsExactly("Home");
     }
 
     @Test
@@ -251,12 +268,14 @@ class CheckInIntegrationTest {
         planSince("2026-11-01");
         jdbc.update("DELETE FROM category_budget WHERE category = 'Rent'");   // no commitment to take it out
         spend(nov(1), "Rent", "12000");
+        spend(nov(1), "Bills", "3400");                  // above a budget that was no commitment in October
         spend(nov(1), "Groceries", "250");
 
         CheckInService.Week week = on(nov(2)).week();     // October had no plan: no wrap-up first
 
         assertThat(week.allowed()).isNull();
         assertThat(week.spent()).isEqualByComparingTo("4750");
+        assertThat(week.overCommitments()).isEmpty();
     }
 
     @Test
@@ -289,7 +308,7 @@ class CheckInIntegrationTest {
     @Test
     void budgetsHeadingOver_areNamed_theFurthestFirst() {
         octoberIsDone();
-        spend(nov(9), "Rent", "12500");                  // 500 above its commitment
+        spend(nov(3), "Rent", "12500");                  // 500 above its commitment, before the week
         spend(nov(3), "Transport", "2500");              // 16 days in: on pace for 4,687 of 4,000
         spend(nov(4), EATING_OUT, "9800");               // on pace for 18,375 of 10,000
 

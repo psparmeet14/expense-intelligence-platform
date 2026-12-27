@@ -3,6 +3,7 @@ package com.xpsb.eip.web;
 import com.xpsb.eip.checkin.CheckInService;
 import com.xpsb.eip.checkin.Difference;
 import com.xpsb.eip.checkin.WrapUpService;
+import com.xpsb.eip.plan.FlexibleMoneyService;
 import com.xpsb.eip.service.BadRequestException;
 import com.xpsb.eip.service.UnprocessableException;
 import com.xpsb.eip.setaside.SetAsideService;
@@ -50,7 +51,7 @@ class CheckInControllerContractTest {
     @Test
     void theWeeksCard() throws Exception {
         when(checkIns.card()).thenReturn(new CheckInService.Card(new CheckInService.Week(MONDAY, MONDAY.plusDays(6),
-                LocalDate.of(2026, 12, 19), false, money("7450.00"), money("9300.00"), true,
+                LocalDate.of(2026, 12, 19), false, money("7450.00"), List.of(new FlexibleMoneyService.Over("Home", money("2500.00"))), money("9300.00"), true,
                 new Difference("Eat Out/Order", money("4000.00"), money("2100.00"), money("1900.00")),
                 List.of(new CheckInService.HeadingOver("Shopping & Salon", money("6500.00"), false)), money("1100.00"), null), null, 4));
 
@@ -63,6 +64,8 @@ class CheckInControllerContractTest {
                 .andExpect(jsonPath("$.week.lastEntry").value("2026-12-19"))
                 .andExpect(jsonPath("$.week.everythingIn").value(false))
                 .andExpect(jsonPath("$.week.spent").value(7450.00))
+                .andExpect(jsonPath("$.week.overCommitments[0].category").value("Home"))
+                .andExpect(jsonPath("$.week.overCommitments[0].amount").value(2500.00))
                 .andExpect(jsonPath("$.week.allowed").value(9300.00))
                 .andExpect(jsonPath("$.week.compared").value(true))
                 .andExpect(jsonPath("$.week.above.category").value("Eat Out/Order"))
