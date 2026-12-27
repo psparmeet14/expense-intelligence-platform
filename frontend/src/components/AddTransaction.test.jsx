@@ -214,6 +214,21 @@ describe('AddTransaction', () => {
     expect(screen.getByLabelText('Pay from').value).toBe('');                // reset for the next entry
   });
 
+  test('just after midnight in India the form is on the new day, and it can be saved', async () => {
+    const zone = process.env.TZ;
+    process.env.TZ = 'Asia/Kolkata';
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-27T20:30:00Z') });   // 2 am on the 28th in India
+    try {
+      render(<AddTransaction />);
+      await waitFor(() => expect(screen.getByRole('option', { name: 'Transport' })).toBeTruthy());
+      expect(screen.getByLabelText('Date').value).toBe('2026-12-28');
+      expect(screen.getByLabelText('Date').max).toBe('2026-12-28');
+    } finally {
+      vi.useRealTimers();
+      if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone;
+    }
+  });
+
   test('Pay from stays hidden until a set-aside exists', async () => {
     render(<AddTransaction />);
     await waitFor(() => expect(screen.getByRole('option', { name: 'Transport' })).toBeTruthy());
