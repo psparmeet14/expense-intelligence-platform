@@ -9,7 +9,7 @@ import Transactions from './Transactions.jsx';
  * makes reviewing lighter) — then the ledger. The row sits first because the ledger pages on
  * without end. The count re-reads when the section closes.
  */
-export default function Activity({ refreshKey = 0, readOnly = false }) {
+export default function Activity({ refreshKey = 0, readOnly = false, onChanged }) {
   const [open, setOpen] = useState(false);
   const [countVersion, setCountVersion] = useState(0);
   const review = useApi('/api/review/queue', refreshKey + countVersion);
@@ -39,7 +39,7 @@ export default function Activity({ refreshKey = 0, readOnly = false }) {
           </div>
         )}
       </section>
-      <Transactions refreshKey={refreshKey} readOnly={readOnly} />
+      <Transactions refreshKey={refreshKey} readOnly={readOnly} onChanged={onChanged} />
     </>
   );
 }

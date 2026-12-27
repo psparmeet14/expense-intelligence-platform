@@ -160,7 +160,7 @@ describe('plain language on every tab (13.2)', () => {
 
   it('Home', async () => {
     global.fetch = api();
-    const { container } = render(<PrivacyProvider><Home onGo={() => {}} /></PrivacyProvider>);
+    const { container } = render(<PrivacyProvider><Home onGo={() => {}} onAdd={() => {}} onNothingSince={() => {}} /></PrivacyProvider>);
     await screen.findByText('Needs attention');
     await screen.findByText(/a day/);
     expect(onScreen(container)).not.toMatch(RETIRED);
@@ -211,20 +211,40 @@ describe('plain language on every tab (13.2)', () => {
     expect(onScreen(container)).not.toMatch(RETIRED);
   });
 
-  it('the add form with Pay from', async () => {
-    global.fetch = api();
+  const USUALS = [{ label: 'filter coffee', amount: 37, category: 'Eat Out/Order', subcategory: null }];
+  const SPLIT = { id: 'e1', version: 0, app: true, date: `${CUR}-01`, amount: 150, txnType: 'expense', category: 'Eat Out/Order',
+    subcategory: null, merchant: null, description: 'filter coffee (37) + club sandwich (113)', setAsideId: 9, setAsideName: 'Trip',
+    items: [{ id: 1, label: 'filter coffee', amount: 37, subcategory: null }, { id: 2, label: 'club sandwich', amount: 113, subcategory: null }] };
+
+  it('the add form, everything open', async () => {
+    global.fetch = routeFetch({ ...apiRoutes(), '/api/entries/usuals': USUALS });
     const { container } = render(<AddTransaction />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Filter coffee ₹37' }));
+    fireEvent.click(screen.getByRole('button', { name: /^More/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Another day' }));
     await screen.findByLabelText('Pay from');
     expect(onScreen(container)).not.toMatch(RETIRED);
   });
 
-  it('Activity, with a line paid from a set-aside and its move open', async () => {
+  it('changing an entry with a split and a closed set-aside, and asking before it is deleted', async () => {
+    global.fetch = api();
+    const { container } = render(<AddTransaction entry={SPLIT} />);
+    fireEvent.click(await screen.findByRole('button', { name: /^More/ }));
+    await screen.findByText(/Split into 2 items/);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(onScreen(container)).not.toMatch(RETIRED);
+  });
+
+  it('Activity, with an imported line paid from a set-aside open', async () => {
     global.fetch = routeFetch({ ...apiRoutes(), '/api/ledger': { page: 0, size: 50, hasMore: false, count: 1, totalSpent: 900,
       totalInvested: 0, dayTotals: { [`${CUR}-05`]: 900 }, lines: [{ id: 't9', txnId: 't9', date: `${CUR}-05`, label: 'phone case',
       amount: 900, txnType: 'expense', category: 'Shopping & Salon', subcategory: null, merchant: null, splitItem: false,
-      entry: null, setAsideId: 3, setAsideName: 'Phone' }] } });
+      entry: null, setAsideId: 3, setAsideName: 'Phone', itemId: null, app: false }] },
+      '/api/transactions/t9': { id: 't9', version: 0, app: false, date: `${CUR}-05`, amount: 900, txnType: 'expense',
+        category: 'Shopping & Salon', subcategory: null, merchant: null, description: 'phone case', items: [], setAsideId: 3, setAsideName: 'Phone' } });
     const { container } = render(<Activity />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Pay phone case from…' }));
+    fireEvent.click(await screen.findByRole('button', { name: /phone case/i }));
+    await screen.findByText(/came from your spreadsheet/);
     await screen.findByText('from Phone');
     expect(onScreen(container)).not.toMatch(RETIRED);
   });

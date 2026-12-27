@@ -184,22 +184,33 @@ public class SetAsideService {
 
     /**
      * The checks for paying an entry of {@code txnType} dated {@code txnDate} from
-     * {@code setAsideId} (422 when not). An entry from before the set-aside's first month can't
-     * be paid from it: nothing was put aside yet, so the replay would cover none of it.
+     * {@code setAsideId} (422 when not): it's still listed, and {@link #requireStarted}.
      */
     @Transactional(readOnly = true)
     public void requirePayable(String txnType, LocalDate txnDate, Long setAsideId) {
+        if ("expense".equals(txnType) && !payable(setAsideId)) {
+            throw new UnprocessableException("no set-aside " + setAsideId + " to pay from");
+        }
+        requireStarted(txnType, txnDate, setAsideId);
+    }
+
+    /**
+     * What stays true of an entry already paid from {@code setAsideId} when it's changed (Phase
+     * 13.4): it's an expense, and not from before the set-aside's first month, when nothing was put
+     * aside yet and the replay would cover none of it. The set-aside itself may be closed and spent
+     * by now — often by this very entry.
+     */
+    @Transactional(readOnly = true)
+    public void requireStarted(String txnType, LocalDate txnDate, Long setAsideId) {
         if (!"expense".equals(txnType)) {
             throw new UnprocessableException("only an expense can be paid from a set-aside");
         }
-        Item item = setAsideId == null ? null : overview().items().stream()
-                .filter(i -> i.id().equals(setAsideId)).findFirst().orElse(null);
-        if (item == null) {
-            throw new UnprocessableException("no set-aside " + setAsideId + " to pay from");
-        }
-        if (txnDate != null && YearMonth.from(txnDate).isBefore(item.since())) {
-            throw new UnprocessableException("Your " + item.name() + " set-aside started in "
-                    + item.since().format(MONTH_LABEL) + ", after this entry's month, so it can't pay for it.");
+        SetAside s = setAsides.findById(setAsideId)
+                .orElseThrow(() -> new UnprocessableException("no set-aside " + setAsideId + " to pay from"));
+        YearMonth since = YearMonth.from(s.getStartedOn());
+        if (txnDate != null && YearMonth.from(txnDate).isBefore(since)) {
+            throw new UnprocessableException("Your " + s.getName() + " set-aside started in "
+                    + since.format(MONTH_LABEL) + ", after this entry's month, so it can't pay for it.");
         }
     }
 

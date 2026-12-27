@@ -33,4 +33,10 @@ public interface TransactionItemRepository extends JpaRepository<TransactionItem
     @Modifying
     @Query("DELETE FROM TransactionItem i WHERE i.txnId = :txnId")
     int deleteAllForTransaction(@Param("txnId") UUID txnId);
+
+    /** The owner chose one item's subcategory (Phase 13.4). Returns 0 when it isn't this entry's item. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("UPDATE TransactionItem i SET i.subcategory = :subcategory, i.source = 'HUMAN', i.status = 'HUMAN_CONFIRMED'"
+            + " WHERE i.itemId = :itemId AND i.txnId = :txnId")
+    int chooseSubcategory(@Param("txnId") UUID txnId, @Param("itemId") Long itemId, @Param("subcategory") String subcategory);
 }

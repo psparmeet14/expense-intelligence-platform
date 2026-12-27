@@ -1,15 +1,9 @@
 #!/usr/bin/env bash
-# One-command local DB backup — the belt to the sheets' suspenders. The sheets +
-# correction files can REBUILD the data, but they can't restore your per-row REVIEW
-# decisions; a pg_dump captures everything (schema + data + flyway history). Run it after
-# a review session or before anything risky. Output lands in ./backups/ (gitignored —
-# real financial data). Keeps the most recent 14.
+# One-command local DB backup, by hand: run it before anything risky. The hourly one is
+# db/backup-daily.sh. A pg_dump captures everything (schema + data + flyway history). Output
+# lands in ./backups/ (gitignored — real financial data). Keeps the most recent 14.
 #
-# Restore (into a WIPED volume, BEFORE the first app boot so Flyway sees the restored
-# history and no-ops instead of re-creating the schema):
-#   docker compose up -d
-#   docker exec -i eip-pg psql -U postgres -d eip < backups/eip-<timestamp>.sql
-#   cd backend && ./mvnw spring-boot:run     # Flyway validates, schema already present
+# Restore: db/README.md, "Restore".
 set -euo pipefail
 
 CONTAINER=${EIP_PG_CONTAINER:-eip-pg}

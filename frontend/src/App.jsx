@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useApi } from './api/useApi.js';
 import { fetchMe, logout } from './api/auth.js';
+import { deleteEntry, markCaughtUp } from './api/entry.js';
 import { defaultMonth } from './lib/format.js';
 import { useIsMobile } from './lib/useIsMobile.js';
 import { TABS, useTab } from './lib/useTab.js';
@@ -53,7 +54,8 @@ function Dashboard({ auth, onLogout }) {
   const [dataVersion, setDataVersion] = useState(0);
   const refresh = () => setDataVersion((v) => v + 1);
   const [adding, setAdding] = useState(false);
-  const [note, setNote] = useState(null);   // "Added ₹X · Category", after the sheet closes
+  // What was just done: { text }, plus `added` ({ id, version, what }) while it can be undone.
+  const [note, setNote] = useState(null);
 
   const { data: months } = useApi('/api/months', dataVersion);
   const [month, setMonth] = useState(null);   // Insights' month, kept across tab switches
@@ -63,9 +65,32 @@ function Dashboard({ auth, onLogout }) {
 
   useEffect(() => {
     if (!note) return undefined;
-    const t = setTimeout(() => setNote(null), 3000);
+    const t = setTimeout(() => setNote(null), note.added ? 8000 : 3000);
     return () => clearTimeout(t);
   }, [note]);
+
+  function created(added, another) {
+    if (!another) setAdding(false);
+    refresh();
+    setNote({ text: `Added ${added.what}`, added });
+  }
+
+  async function undo({ id, version, what }) {
+    setNote({ text: 'Undoing…' });
+    try {
+      await deleteEntry(id, version);
+      setNote({ text: `Removed ${what}` });
+      refresh();
+    } catch (err) {
+      setNote({ text: `Couldn't undo it. ${err.message}` });
+    }
+  }
+
+  async function nothingSince() {
+    await markCaughtUp();
+    refresh();
+    setNote({ text: 'Logged up to today' });
+  }
 
   const openAdd = readOnly ? undefined : () => setAdding(true);
   const title = TABS.find((t) => t.id === tab).label;
@@ -102,8 +127,13 @@ function Dashboard({ auth, onLogout }) {
           </div>
         </header>
 
-        {tab === 'home' && <Home refreshKey={dataVersion} mobile={isMobile} onAdd={openAdd} onGo={setTab} />}
-        {tab === 'activity' && <Activity refreshKey={dataVersion} readOnly={readOnly} />}
+        {tab === 'home' && (
+          <Home refreshKey={dataVersion} mobile={isMobile} onAdd={openAdd} onNothingSince={readOnly ? undefined : nothingSince} onGo={setTab} />
+        )}
+        {tab === 'activity' && (
+          <Activity refreshKey={dataVersion} readOnly={readOnly}
+                    onChanged={(text) => { refresh(); if (text) setNote({ text }); }} />
+        )}
         {tab === 'plan' && <Plan readOnly={readOnly} refreshKey={dataVersion} onSaved={refresh} />}
         {tab === 'insights' && (
           <Insights months={months} month={month} onMonth={setMonth} refreshKey={dataVersion} onSetSalary={() => setTab('plan')} />
@@ -112,17 +142,30 @@ function Dashboard({ auth, onLogout }) {
 
       {isMobile && <TabBar tab={tab} onChange={setTab} onAdd={openAdd} />}
       {adding && (
-        <AddSheet mobile={isMobile} onClose={() => setAdding(false)}
-                  onCreated={(text) => { setAdding(false); refresh(); setNote(text || 'Added.'); }} />
+        <AddSheet mobile={isMobile} onClose={() => setAdding(false)} onCreated={created}
+                  note={note && <Note note={note} onUndo={undo} />} />
       )}
-      {note && (
-        <div role="status"
-             style={{ position: 'fixed', left: '50%', transform: 'translateX(-50%)', zIndex: 70,
-                      bottom: isMobile ? `calc(${TAB_BAR_HEIGHT + 30}px + env(safe-area-inset-bottom))` : 28,
-                      background: 'oklch(0.28 0.02 260)', color: '#fff', fontSize: 13.5, fontWeight: 600,
-                      padding: '10px 16px', borderRadius: 10, boxShadow: '0 6px 18px oklch(0.2 0.02 260 / 0.25)', whiteSpace: 'nowrap' }}>
-          {note}
+      {note && !adding && (
+        <div style={{ position: 'fixed', left: 0, right: 0, zIndex: 55, display: 'flex', justifyContent: 'center', pointerEvents: 'none',
+                      bottom: isMobile ? `calc(${TAB_BAR_HEIGHT + 30}px + env(safe-area-inset-bottom))` : 28, padding: '0 14px' }}>
+          <Note note={note} onUndo={undo} />
         </div>
+      )}
+    </div>
+  );
+}
+
+/** "Added ₹37 · Eat Out/Order", with Undo while it can be undone (Phase 13.4). */
+function Note({ note, onUndo }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 14, width: 'fit-content', maxWidth: '100%', boxSizing: 'border-box',
+                  background: 'oklch(0.28 0.02 260)', color: '#fff', fontSize: 13.5, fontWeight: 600, pointerEvents: 'auto',
+                  padding: '10px 16px', borderRadius: 10, boxShadow: '0 6px 18px oklch(0.2 0.02 260 / 0.25)' }}>
+      <span role="status">{note.text}</span>
+      {note.added && (
+        <button type="button" onClick={() => onUndo(note.added)}
+                style={{ padding: '6px 8px', margin: '-6px -8px', border: 'none', background: 'none', cursor: 'pointer', fontFamily: 'inherit',
+                         fontSize: 13.5, fontWeight: 700, color: 'oklch(0.85 0.1 150)' }}>Undo</button>
       )}
     </div>
   );

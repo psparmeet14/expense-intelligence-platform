@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import Transactions from './Transactions.jsx';
+import { routeFetch } from '../testing/routeFetch.js';
 
 const line = (id, date, label, amount, extra = {}) => ({
   id, txnId: `t-${id}`, date, label, amount, txnType: 'expense', category: 'Eat Out/Order',
@@ -25,16 +26,11 @@ const PAGE_1 = {
 };
 
 function mockFetch(ledgerFor = (params) => (params.get('page') === '1' ? PAGE_1 : PAGE_0), setAsides = { items: [] }) {
-  return vi.fn((url, opts) => {
+  return vi.fn((url) => {
     const u = new URL(String(url));
     const ok = (body) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
     if (u.pathname === '/api/ledger') return ok(ledgerFor(u.searchParams));
     if (u.pathname === '/api/set-asides') return ok(setAsides);
-    const assign = u.pathname.match(/^\/api\/transactions\/(.+)\/set-aside$/);
-    if (assign && opts?.method === 'PATCH') {
-      const id = JSON.parse(opts.body).setAsideId;
-      return ok({ txnId: assign[1], setAsideId: id, setAsideName: id == null ? null : 'Phone' });
-    }
     if (u.pathname === '/api/months') return ok(['2026-11', '2026-12']);
     if (u.pathname === '/api/taxonomy') return ok({ Bills: [], 'Eat Out/Order': [] });
     return ok({});
@@ -108,43 +104,82 @@ describe('Transactions', () => {
       expect(tag.getAttribute('title')).toMatch(/isn't this month's everyday spending/);
     });
 
-    it('the owner moves an expense to a set-aside, and a split entry moves as a whole', async () => {
+    it('the demo cannot open a line', async () => {
       global.fetch = mockFetch(() => PAGE, SET_ASIDES);
-      render(<Transactions />);
+      render(<Transactions readOnly />);
       await screen.findByText('from Phone');
-      expect(screen.queryByRole('button', { name: 'Pay salary from…' })).toBeNull();   // income: not an expense
+      expect(screen.queryByRole('button', { name: /sandwich/i })).toBeNull();
+    });
+  });
 
-      fireEvent.click(await screen.findByRole('button', { name: 'Pay sandwich from…' }));
-      expect(screen.getByText('Moves the whole entry.')).toBeTruthy();
-      fireEvent.change(screen.getByLabelText('Pay from'), { target: { value: '3' } });
+  // Phase 13.4: tap a line to change it.
+  describe('opening a line', () => {
+    const SET_ASIDES = { items: [{ id: 3, name: 'Phone', balance: 36000 }] };
+    const PAGE = { ...PAGE_0, hasMore: false, lines: [
+      ...PAGE_0.lines.map((l, i) => ({ ...l, txnId: 'imp', itemId: i + 1 })),
+      line('t5', '2026-12-06', 'fuel', 260, { category: 'Transport', txnId: 'app', app: true })] };
+    const IMPORTED = { id: 'imp', version: 2, app: false, date: '2026-12-06', amount: 175, txnType: 'expense', category: 'Eat Out/Order',
+      subcategory: null, merchant: null, description: 'sandwich (140) + juice (35)', setAsideId: null, setAsideName: null,
+      items: [{ id: 1, label: 'sandwich', amount: 140, subcategory: 'Restaurant' }, { id: 2, label: 'juice', amount: 35, subcategory: null }] };
+    const MADE_HERE = { id: 'app', version: 0, app: true, date: '2026-12-06', amount: 260, txnType: 'expense', category: 'Transport',
+      subcategory: null, merchant: null, description: 'fuel', items: [], setAsideId: null, setAsideName: null };
+    const api = (over = {}) => routeFetch({
+      '/api/ledger': PAGE, '/api/set-asides': SET_ASIDES, '/api/months': ['2026-12'],
+      '/api/taxonomy': { 'Eat Out/Order': ['Beverages', 'Restaurant'], Transport: ['Fuel'] },
+      '/api/transactions/imp': IMPORTED, '/api/transactions/app': MADE_HERE, ...over,
+    });
+    const writes = () => global.fetch.mock.calls.filter(([, o]) => o?.method && o.method !== 'GET')
+      .map(([u, o]) => [o.method, new URL(String(u)).pathname, JSON.parse(o.body)]);
 
-      await waitFor(() => expect(screen.getAllByText('from Phone')).toHaveLength(3));   // both split items + the case
-      const patch = global.fetch.mock.calls.find(([, o]) => o?.method === 'PATCH');
-      expect(String(patch[0])).toMatch(/\/api\/transactions\/t-i1\/set-aside$/);
-      expect(JSON.parse(patch[1].body)).toEqual({ setAsideId: 3 });
+    it('an imported one changes only its subcategory and what it is paid from', async () => {
+      global.fetch = api({ 'PATCH /api/transactions/imp/subcategory':
+        { ...IMPORTED, version: 3, items: [IMPORTED.items[0], { ...IMPORTED.items[1], subcategory: 'Beverages' }] } });
+      const onChanged = vi.fn();
+      render(<Transactions onChanged={onChanged} />);
+      fireEvent.click(await screen.findByRole('button', { name: /juice/i }));
+
+      const sheet = within(await screen.findByRole('dialog', { name: 'Imported entry' }));
+      expect(await sheet.findByText('Part of: sandwich (140) + juice (35)')).toBeTruthy();
+      expect(sheet.queryByLabelText('Amount')).toBeNull();
+      expect(sheet.queryByRole('button', { name: 'Delete' })).toBeNull();
+
+      fireEvent.change(await sheet.findByLabelText('Subcategory'), { target: { value: 'Beverages' } });
+      expect(await sheet.findByText('Saved.')).toBeTruthy();
+      expect(sheet.getByLabelText('Subcategory').value).toBe('Beverages');
+      expect(writes()).toEqual([['PATCH', '/api/transactions/imp/subcategory', { version: 2, itemId: 2, subcategory: 'Beverages' }]]);
+
+      fireEvent.change(sheet.getByLabelText('Pay from (the whole entry)'), { target: { value: '3' } });
+      await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(2));
+      expect(writes()[1]).toEqual(['PATCH', '/api/transactions/imp/set-aside', { setAsideId: 3 }]);
+      expect(screen.getByRole('dialog')).toBeTruthy();                     // stays open for the next change
     });
 
-    it('moves one back to this month', async () => {
-      global.fetch = mockFetch(() => PAGE, SET_ASIDES);
-      render(<Transactions />);
-      fireEvent.click(await screen.findByRole('button', { name: 'Pay phone case from…' }));
-      fireEvent.change(screen.getByLabelText('Pay from'), { target: { value: '' } });
+    it('one made in the app gets the whole form, and closes once saved', async () => {
+      global.fetch = api();
+      const onChanged = vi.fn();
+      render(<Transactions onChanged={onChanged} />);
+      fireEvent.click(await screen.findByRole('button', { name: /fuel/i }));
 
-      await waitFor(() => expect(screen.queryByText('from Phone')).toBeNull());
-      expect(JSON.parse(global.fetch.mock.calls.find(([, o]) => o?.method === 'PATCH')[1].body)).toEqual({ setAsideId: null });
+      const sheet = within(await screen.findByRole('dialog', { name: 'Change entry' }));
+      fireEvent.change(await sheet.findByLabelText('Amount'), { target: { value: '280' } });
+      await sheet.findByRole('option', { name: 'Transport' });
+      fireEvent.click(sheet.getByRole('button', { name: 'Save' }));
+
+      await waitFor(() => expect(onChanged).toHaveBeenCalledWith('Saved ₹280 · Transport'));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(writes()[0].slice(0, 2)).toEqual(['PUT', '/api/transactions/app']);
     });
 
-    it('offers no move for the demo, or before any set-aside exists', async () => {
-      global.fetch = mockFetch(() => PAGE, SET_ASIDES);
-      const { unmount } = render(<Transactions readOnly />);
-      await screen.findByText('from Phone');
-      expect(screen.queryByRole('button', { name: /^Pay .* from…$/ })).toBeNull();
-      unmount();
+    it('a refresh after a change brings back as many lines as were on screen', async () => {
+      global.fetch = mockFetch();
+      const { rerender } = render(<Transactions refreshKey={0} />);
+      fireEvent.click(await screen.findByRole('button', { name: /Load more/ }));
+      await screen.findByText('Card bill');
 
-      global.fetch = mockFetch(() => PAGE);
-      render(<Transactions />);
-      await screen.findByText('Sandwich');
-      expect(screen.queryByRole('button', { name: /^Pay .* from…$/ })).toBeNull();
+      rerender(<Transactions refreshKey={1} />);
+      await waitFor(() => expect(ledgerCalls()).toHaveLength(3));
+      expect(ledgerCalls()[2].searchParams.get('page')).toBe('0');
+      expect(ledgerCalls()[2].searchParams.get('size')).toBe('100');
     });
   });
 });

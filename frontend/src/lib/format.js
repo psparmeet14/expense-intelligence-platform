@@ -7,6 +7,13 @@ const inr = new Intl.NumberFormat('en-IN', {
 
 export const fmtINR = (n) => inr.format(n);
 
+const inrExact = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0, maximumFractionDigits: 2 });
+
+/** One entry's amount, paise included (₹1,234.5); the dashboard's whole-rupee fmtINR would hide them. */
+export const fmtMoney = (n) => inrExact.format(n);
+
+export const capitalize = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+
 const MONTH_NAMES = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** '2026-05' → 'May 2026' */
@@ -47,6 +54,15 @@ export function defaultMonth(months, today = new Date()) {
   const cur = ymOf(today);
   const upToNow = months.filter((m) => m <= cur);
   return upToNow.length ? upToNow[upToNow.length - 1] : months[0];
+}
+
+/**
+ * The device's own date as YYYY-MM-DD, `daysAgo` days back. Not toISOString, which is UTC: in
+ * India that is still yesterday until 5:30 am.
+ */
+export function localDay(daysAgo = 0, now = new Date()) {
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo);
+  return `${ymOf(d)}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 /** Whether a YYYY-MM-DD date falls in the YYYY-MM month (e.g. the last entry vs the month shown). */

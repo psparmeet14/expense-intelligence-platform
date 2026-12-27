@@ -1,11 +1,20 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react';
 import { routeFetch } from './testing/routeFetch.js';
 import { currentMonth } from './lib/format.js';
 
 // The add form has its own tests; here it only needs to report a save.
 vi.mock('./components/AddTransaction.jsx', () => ({
-  default: ({ onCreated }) => <button type="button" onClick={() => onCreated('Added ₹120 · Groceries')}>fake save</button>,
+  default: ({ onCreated, note }) => {
+    const saved = { id: 'new-1', version: 0, what: '₹120 · Groceries' };
+    return (
+      <>
+        <button type="button" onClick={() => onCreated(saved, false)}>fake save</button>
+        <button type="button" onClick={() => onCreated(saved, true)}>fake save another</button>
+        {note}
+      </>
+    );
+  },
 }));
 
 import App from './App.jsx';
@@ -109,6 +118,60 @@ describe('App shell', () => {
     expect(screen.queryByRole('dialog', { name: 'Add expense' })).toBeNull();
     expect(screen.getByRole('status').textContent).toBe('Added ₹120 · Groceries');
     await waitFor(() => expect(salaryCalls()).toBeGreaterThan(before));
+  });
+
+  it('Undo sits on the note for eight seconds, and takes the entry back', async () => {
+    global.fetch = api();
+    render(<App />);
+    await screen.findByText('1,200 a day', { exact: false });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const add = () => {
+        fireEvent.click(screen.getByRole('button', { name: '+ Add expense' }));
+        fireEvent.click(screen.getByRole('button', { name: 'fake save' }));
+      };
+      add();
+      act(() => vi.advanceTimersByTime(7900));
+      expect(screen.getByRole('button', { name: 'Undo' })).toBeTruthy();
+      act(() => vi.advanceTimersByTime(200));
+      expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+      add();
+    } finally {
+      vi.useRealTimers();
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();      // a double tap can't undo twice
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Removed ₹120 · Groceries'));
+    const undone = global.fetch.mock.calls.filter(([u]) => String(u).endsWith('/api/transactions/new-1/delete'));
+    expect(undone.map(([, o]) => [o.method, JSON.parse(o.body)])).toEqual([['POST', { version: 0 }]]);
+  });
+
+  it('Add another keeps the form open, with the note inside it', async () => {
+    global.fetch = api();
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: '+ Add expense' }));
+    fireEvent.click(screen.getByRole('button', { name: 'fake save another' }));
+
+    const sheet = screen.getByRole('dialog', { name: 'Add expense' });
+    expect(within(sheet).getByRole('status').textContent).toBe('Added ₹120 · Groceries');
+    expect(within(sheet).getByRole('button', { name: 'Undo' })).toBeTruthy();
+    expect(screen.getAllByRole('status')).toHaveLength(1);                  // not twice
+  });
+
+  it('Nothing since marks it logged up to today and refreshes the figures', async () => {
+    const routes = { month: MONTH, currency: 'INR', partialMonth: true, daysElapsed: 1, daysInMonth: 31,
+      behind: true, behindDays: 8, lastEntry: `${MONTH}-01`, items: [] };
+    const base = api();
+    global.fetch = vi.fn((url, opts) => (String(url).includes('budget-vs-actual')
+      ? Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(routes) }) : base(url, opts)));
+    render(<App />);
+    const asked = () => global.fetch.mock.calls.filter(([u]) => String(u).includes('/api/salary/month')).length;
+    fireEvent.click(await screen.findByRole('button', { name: 'Nothing since' }));
+
+    expect(await screen.findByText('Logged up to today')).toBeTruthy();
+    expect(global.fetch.mock.calls.some(([u, o]) => String(u).endsWith('/api/entries/caught-up') && o.method === 'POST')).toBe(true);
+    await waitFor(() => expect(asked()).toBeGreaterThan(1));
   });
 
   it('the eye hides and shows salary figures', async () => {

@@ -47,7 +47,7 @@ class LedgerControllerContractTest {
         when(ledger.page(any())).thenReturn(new LedgerService.Page(0, 50, true, 120,
                 new BigDecimal("1312.40"), new BigDecimal("15000.00"), days, List.of(
                 new LedgerService.Line("i7", TXN, LocalDate.of(2026, 12, 6), "juice", new BigDecimal("35.00"),
-                        "expense", "Eat Out/Order", "Beverages", null, true, "sandwich (140) + juice (35)", 4L, "Festivals"))));
+                        "expense", "Eat Out/Order", "Beverages", null, true, "sandwich (140) + juice (35)", 4L, "Festivals", 7L, true))));
 
         mvc.perform(get("/api/ledger"))
                 .andExpect(status().isOk())
@@ -60,7 +60,9 @@ class LedgerControllerContractTest {
                 .andExpect(jsonPath("$.lines[0].date").value("2026-12-06"))
                 .andExpect(jsonPath("$.lines[0].label").value("juice"))
                 .andExpect(jsonPath("$.lines[0].splitItem").value(true))
-                .andExpect(jsonPath("$.lines[0].entry").value("sandwich (140) + juice (35)"));
+                .andExpect(jsonPath("$.lines[0].entry").value("sandwich (140) + juice (35)"))
+                .andExpect(jsonPath("$.lines[0].itemId").value(7))
+                .andExpect(jsonPath("$.lines[0].app").value(true));
     }
 
     @Test

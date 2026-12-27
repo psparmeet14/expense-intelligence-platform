@@ -25,6 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -57,6 +58,7 @@ class SplitServiceTest {
     void setUp() {
         when(provider.getIfAvailable()).thenReturn((d, c, s) -> extractorOutput);
         when(items.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
+        when(transactions.updateSplitStatus(any(), anyLong(), any())).thenReturn(1);
         service = new SplitService(transactions, items, catalog, provider);
     }
 
@@ -68,7 +70,7 @@ class SplitServiceTest {
                 new ExtractedItem("lunch", new BigDecimal("30"), "Restaurant"),
                 new ExtractedItem("tea", new BigDecimal("30"), null));
 
-        var verdict = service.process(ID.toString(), "lunch (30) + tea (30)",
+        var verdict = service.process(ID.toString(), 3L, "lunch (30) + tea (30)",
                 new BigDecimal("60.00"), "Eat Out/Order");
 
         assertThat(verdict).isEqualTo(SplitValidator.Verdict.VALID);
@@ -80,7 +82,7 @@ class SplitServiceTest {
             assertThat(i.getStatus()).isEqualTo("AUTO_CONFIRMED");
             assertThat(i.getTxnId()).isEqualTo(ID);
         });
-        verify(transactions).updateSplitStatus(ID.toString(), "AUTO_CONFIRMED");
+        verify(transactions).updateSplitStatus(ID.toString(), 3L, "AUTO_CONFIRMED");
     }
 
     @Test
@@ -89,14 +91,14 @@ class SplitServiceTest {
                 new ExtractedItem("lunch", new BigDecimal("30"), null),
                 new ExtractedItem("tea", new BigDecimal("29"), null));   // 59 != 60
 
-        var verdict = service.process(ID.toString(), "x", new BigDecimal("60"), "Eat Out/Order");
+        var verdict = service.process(ID.toString(), 3L, "x", new BigDecimal("60"), "Eat Out/Order");
 
         assertThat(verdict).isEqualTo(SplitValidator.Verdict.NEEDS_REVIEW);
         ArgumentCaptor<List<TransactionItem>> saved = ArgumentCaptor.forClass(List.class);
         verify(items).saveAll(saved.capture());
         assertThat(saved.getValue()).hasSize(2)
                 .allSatisfy(i -> assertThat(i.getStatus()).isEqualTo("PENDING_REVIEW"));
-        verify(transactions).updateSplitStatus(ID.toString(), "PENDING_REVIEW");
+        verify(transactions).updateSplitStatus(ID.toString(), 3L, "PENDING_REVIEW");
     }
 
     @Test
@@ -107,7 +109,7 @@ class SplitServiceTest {
                 new ExtractedItem("lunch", new BigDecimal("30"), "Fuel"),      // not a child of Eat Out
                 new ExtractedItem("tea", new BigDecimal("30"), "Cafe/Coffee"));
 
-        var verdict = service.process(ID.toString(), "x", new BigDecimal("60"), "Eat Out/Order");
+        var verdict = service.process(ID.toString(), 3L, "x", new BigDecimal("60"), "Eat Out/Order");
 
         assertThat(verdict).isEqualTo(SplitValidator.Verdict.VALID);
         ArgumentCaptor<List<TransactionItem>> saved = ArgumentCaptor.forClass(List.class);
@@ -115,18 +117,32 @@ class SplitServiceTest {
         assertThat(saved.getValue().get(0).getSubcategory()).isNull();          // Fuel nulled
         assertThat(saved.getValue().get(0).getStatus()).isEqualTo("AUTO_CONFIRMED");
         assertThat(saved.getValue().get(1).getSubcategory()).isEqualTo("Cafe/Coffee");
-        verify(transactions).updateSplitStatus(ID.toString(), "AUTO_CONFIRMED");
+        verify(transactions).updateSplitStatus(ID.toString(), 3L, "AUTO_CONFIRMED");
     }
 
     @Test
     void emptyExtraction_marksNotSplittable_noItems() {
         extractorOutput = List.of();
 
-        var verdict = service.process(ID.toString(), "x", new BigDecimal("60"), "Eat Out/Order");
+        var verdict = service.process(ID.toString(), 3L, "x", new BigDecimal("60"), "Eat Out/Order");
 
         assertThat(verdict).isEqualTo(SplitValidator.Verdict.NOT_SPLITTABLE);
         verify(items, never()).saveAll(anyList());
-        verify(transactions).updateSplitStatus(ID.toString(), "NOT_SPLITTABLE");
+        verify(transactions).updateSplitStatus(ID.toString(), 3L, "NOT_SPLITTABLE");
+    }
+
+    @Test
+    void aRowChangedSinceItWasListed_isLeftAlone() {
+        extractorOutput = List.of(
+                new ExtractedItem("lunch", new BigDecimal("30"), null),
+                new ExtractedItem("tea", new BigDecimal("30"), null));
+        when(transactions.updateSplitStatus(any(), anyLong(), any())).thenReturn(0);
+
+        assertThatThrownBy(() -> service.process(ID.toString(), 3L, "x", new BigDecimal("60"), "Eat Out/Order"))
+                .isInstanceOf(ConflictException.class);
+
+        verify(items, never()).deleteMachineItems(any());
+        verify(items, never()).saveAll(anyList());
     }
 
     // --- entry-time suggest (Phase 5 fast-follow) ---
@@ -145,7 +161,7 @@ class SplitServiceTest {
                 new ExtractedItem("tea", new BigDecimal("30"), "Restaurant"));
         // read-only: never persisted anything
         verify(items, never()).saveAll(anyList());
-        verify(transactions, never()).updateSplitStatus(any(), any());
+        verify(transactions, never()).updateSplitStatus(any(), anyLong(), any());
     }
 
     @Test
@@ -160,7 +176,7 @@ class SplitServiceTest {
                 new ExtractedItem("a", new BigDecimal("30"), null),
                 new ExtractedItem("b", new BigDecimal("30"), null));
 
-        service.process(ID.toString(), "x", new BigDecimal("60"), "Eat Out/Order");
+        service.process(ID.toString(), 3L, "x", new BigDecimal("60"), "Eat Out/Order");
 
         // The invariant: the batch writes split_status via the targeted UPDATE and nothing
         // else — no entity load, no save, no chance of mutating financial fields.

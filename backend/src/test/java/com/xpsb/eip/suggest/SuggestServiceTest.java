@@ -3,6 +3,7 @@ package com.xpsb.eip.suggest;
 import com.xpsb.eip.categorization.CategorySuggester;
 import com.xpsb.eip.categorization.CategorySuggestion;
 import com.xpsb.eip.categorization.MerchantMapLookup;
+import com.xpsb.eip.ledger.PastEntries;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 
@@ -23,6 +24,7 @@ class SuggestServiceTest {
     private static final List<String> STRONG =
             List.of("Transport", "Eat Out/Order", "Groceries", "Shopping & Salon");
 
+    private final PastEntries past = mock(PastEntries.class);
     private final MerchantMapLookup rules = mock(MerchantMapLookup.class);
     private final CategorySuggester suggester = mock(CategorySuggester.class);
 
@@ -30,11 +32,27 @@ class SuggestServiceTest {
     private SuggestService service(CategorySuggester llmOrNull) {
         ObjectProvider<CategorySuggester> provider = mock(ObjectProvider.class);
         when(provider.getIfAvailable()).thenReturn(llmOrNull);
-        return new SuggestService(rules, provider, STRONG);
+        return new SuggestService(past, rules, provider, STRONG);
     }
 
     private static CategorySuggestion sug(String category, String pct) {
         return new CategorySuggestion(category, null, new BigDecimal(pct));
+    }
+
+    @Test
+    void theSameWordsAsAnEarlierEntry_comeFirst_andAskNobodyElse() {
+        when(past.lastLike("filter coffee")).thenReturn(Optional.of(new PastEntries.Choice("Groceries", null)));
+
+        SuggestResult r = service(suggester).suggest("filter coffee");
+
+        assertThat(r.source()).isEqualTo("RULE");           // free and deterministic, like a learned rule
+        assertThat(r.preselect()).isTrue();
+        assertThat(r.suggestions()).singleElement().satisfies(s -> {
+            assertThat(s.category()).isEqualTo("Groceries");
+            assertThat(s.subcategory()).isNull();
+        });
+        verify(rules, never()).lookupAnyCategory(any());
+        verify(suggester, never()).suggest(any(), anyInt());
     }
 
     @Test

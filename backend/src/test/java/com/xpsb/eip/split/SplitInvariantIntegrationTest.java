@@ -98,7 +98,7 @@ class SplitInvariantIntegrationTest {
         stubItems = List.of(
                 new ExtractedItem("lunch", new BigDecimal("30.00"), "Restaurant"),
                 new ExtractedItem("tea", new BigDecimal("30.00"), null));
-        var verdict = splitService.process(PARENT.toString(), "lunch (30) + tea (30)",
+        var verdict = splitService.process(PARENT.toString(), 0L, "lunch (30) + tea (30)",
                 new BigDecimal("60.00"), "Eat Out/Order");
 
         assertThat(verdict).isEqualTo(SplitValidator.Verdict.VALID);
@@ -121,7 +121,7 @@ class SplitInvariantIntegrationTest {
         stubItems = List.of(
                 new ExtractedItem("lunch", new BigDecimal("30.00"), null),
                 new ExtractedItem("tea", new BigDecimal("29.00"), null));   // 59 ≠ 60 — off by one
-        var verdict = splitService.process(PARENT.toString(), "lunch (30) + tea (29)",
+        var verdict = splitService.process(PARENT.toString(), 0L, "lunch (30) + tea (29)",
                 new BigDecimal("60.00"), "Eat Out/Order");
 
         assertThat(verdict).isEqualTo(SplitValidator.Verdict.NEEDS_REVIEW);
@@ -140,7 +140,7 @@ class SplitInvariantIntegrationTest {
         stubItems = List.of(
                 new ExtractedItem("lunch", new BigDecimal("30.00"), null),
                 new ExtractedItem("tea", new BigDecimal("29.00"), null));
-        splitService.process(PARENT.toString(), "d", new BigDecimal("60.00"), "Eat Out/Order");
+        splitService.process(PARENT.toString(), 0L, "d", new BigDecimal("60.00"), "Eat Out/Order");
 
         // human fixes and confirms (30 + 30 = 60)
         long version = Long.parseLong(scalar("SELECT version FROM transactions WHERE txn_id='" + PARENT + "'"));
@@ -170,7 +170,7 @@ class SplitInvariantIntegrationTest {
         stubItems = List.of(
                 new ExtractedItem("lunch", new BigDecimal("30.00"), null),
                 new ExtractedItem("tea", new BigDecimal("30.00"), null));
-        splitService.process(PARENT.toString(), "d", new BigDecimal("60.00"), "Eat Out/Order");
+        splitService.process(PARENT.toString(), 0L, "d", new BigDecimal("60.00"), "Eat Out/Order");
         assertThat(scalar("SELECT count(*) FROM transaction_items")).isEqualTo("2");
 
         // the loader's --replace-month DELETE shape

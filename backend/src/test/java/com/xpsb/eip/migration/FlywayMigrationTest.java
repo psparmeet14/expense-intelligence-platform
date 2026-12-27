@@ -145,6 +145,30 @@ class FlywayMigrationTest {
                 .isInstanceOf(java.sql.SQLException.class);
     }
 
+    // Phase 13.4: V8 adds three dates to the profile. Commitments that were already saved get this
+    // month, the earliest that's certain; everyone else starts empty.
+    @Test
+    void v8_addsTheProfileDates_andDatesCommitmentsAlreadySaved() throws Exception {
+        Flyway.configure()
+                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .target("7")
+                .load()
+                .migrate();
+        exec("UPDATE user_profile SET commitments_set = TRUE");
+
+        flyway().migrate();
+
+        assertThat(scalar("SELECT count(*) FROM user_profile WHERE commitments_since = date_trunc('month', current_date)::date "
+                + "AND caught_up_to IS NULL AND last_backup_at IS NULL")).isEqualTo(1);
+    }
+
+    @Test
+    void v8_withoutCommitments_leavesTheMonthEmpty() throws Exception {
+        flyway().migrate();
+
+        assertThat(scalar("SELECT count(*) FROM user_profile WHERE commitments_since IS NULL")).isEqualTo(1);
+    }
+
     // --- helpers ---------------------------------------------------------------
 
     private void exec(String sql) throws Exception {

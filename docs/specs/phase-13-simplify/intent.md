@@ -85,7 +85,7 @@ Observable success:
 | 13.1 Trust fixes | Freshness, one savings definition, budgets from the typical month, plain language | Short branch, merged when done |
 | 13.2 Home and navigation | Home answers the three questions; four tabs; add anywhere; "Can I afford it?" on Home | `redesign` |
 | 13.3 Flexible-money plan | Commitments, set-asides for big purchases, one flexible number; affordability uses it | `redesign` — merged together with 13.2 |
-| 13.4 Habits | Weekly check-in, month-end wrap-up, lighter review, spreadsheet sync | Short branch per feature |
+| 13.4 Habits | Quick add as the main way to log, on the phone too; lighter review; weekly check-in and month-end wrap-up | Short branch per part |
 
 ## How each step is built
 
@@ -107,6 +107,7 @@ approval gate.
 ## Open questions
 
 - 13.3: how big the set-aside is, and which purchases draw on it.
-- 13.4: spreadsheet sync or in-app quick add as the main way to log?
+- 13.4: spreadsheet sync or in-app quick add as the main way to log? **Decided 27 Dec 2026: quick
+  add in the app.** Sync is dropped; the spreadsheet is imported one last time.
 - Should the demo's synthetic data roll forward so the demo always has a current month? It
   changes how the 13.2 Home looks in the demo.

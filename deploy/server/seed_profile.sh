@@ -41,7 +41,9 @@ docker compose -f docker-compose.prod.yml exec -T db psql -U postgres -d eip -v 
          (SELECT COALESCE(date_trunc('month', min(txn_date))::date, date_trunc('month', current_date)::date) FROM transactions)
     FROM demo_budget v
    WHERE NOT EXISTS (SELECT 1 FROM category_budget b WHERE b.category = v.category AND b.effective_to IS NULL);
-  UPDATE user_profile SET commitments_set = TRUE, updated_at = now() WHERE id = 1;"
+  UPDATE user_profile SET commitments_set = TRUE, updated_at = now(),
+         commitments_since = (SELECT COALESCE(date_trunc('month', min(txn_date))::date, date_trunc('month', current_date)::date) FROM transactions)
+   WHERE id = 1;"
 # Set-asides, rebuilt each time from the window's first month (deleting them frees their
 # payments: ON DELETE SET NULL). Festival shopping is what Festivals & gifts is for.
 docker compose -f docker-compose.prod.yml exec -T db psql -U postgres -d eip -v ON_ERROR_STOP=1 -c "
