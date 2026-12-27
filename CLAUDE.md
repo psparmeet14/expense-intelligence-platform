@@ -15,6 +15,10 @@ Personal-finance app: Spring Boot 3.5 / Java 21 API (`backend/`), React 18 + Vit
   - A copy without `clean` can run stale classes: rsync keeps old mtimes, so Maven says "Nothing to compile".
   - Integration tests use Testcontainers, so Docker must be running.
 - **Frontend tests and build:** `cd frontend && npm test && npm run build`.
+- **Importer tests:** `backfill/.venv/bin/python -m unittest discover -s backfill` (a throwaway
+  database on the local Postgres).
+- **Backups:** `./db/backup.sh` before anything risky; `./db/restore-check.sh` proves the newest
+  automatic copy restores. `db/install-backup.sh` sets the hourly one up on the owner's Mac.
 
 ## Conventions
 
@@ -41,6 +45,13 @@ Personal-finance app: Spring Boot 3.5 / Java 21 API (`backend/`), React 18 + Vit
   `backfill/.venv/bin/python -I data/tools/real_data_scan.py . <file-list>`. The second
   argument is a file containing paths, one per line. Also grep the changed files for the
   owner's salary figures, which the scanner doesn't know.
+  - Cover every way a number is written: plain, with either comma style, and with Java's
+    underscores.
+  - Check the commit messages too (`git log --format=%B main..HEAD`). Never name a flagged figure,
+    or say what it matched, in a message or a public file.
+- **The database is the only copy of expenses logged in the app.** Never `docker compose down -v`,
+  drop or reset `eip`, or try things out on it: use a scratch database. Back up before a migration
+  reaches it.
 - **Never ask for or handle API keys in chat.** Keys live in the server's `.env`, entered over
   SSH by the owner.
 - **Demo:** read-only role, with its own budget-capped AI key. It's updated only when the

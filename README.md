@@ -2,16 +2,17 @@
 
 ![CI](https://github.com/psparmeet14/expense-intelligence-platform/actions/workflows/ci.yml/badge.svg)
 
-A personal finance platform built end-to-end: my real monthly expense sheets live in
-a tidy, reconciled Postgres store, and an AI layer — categorization, line-item
-splitting, natural-language querying, and grounded financial advice — sits on top,
-every piece gated by verifiable correctness checks rather than model confidence.
+A personal finance platform built end-to-end. Past monthly expense sheets are reconciled
+into a tidy Postgres store, and new expenses are logged in the app in a few taps. An AI
+layer — categorization, line-item splitting, natural-language querying, and grounded
+financial advice — sits on top, every piece gated by verifiable correctness checks rather
+than model confidence.
 
 **🔗 Live demo: [eip-demo.online](https://eip-demo.online)** — click **Try the demo**
-(no sign-up). Read-only role on a fully **synthetic** dataset; real data never leaves
-the owner's machine. Try the **Ask** tab ("how much did I spend on groceries in
-September 2026?"), the **Advisor** ("can I afford ₹500 on eating out?") and the
-**Review** queue.
+(no sign-up). Read-only role on a fully **synthetic** dataset; the real data lives on
+the owner's machine and in their own backup folder. Try the **Ask** tab ("how much did I
+spend on groceries in September 2026?"), the **Advisor** ("can I afford ₹500 on eating
+out?") and the **Review** queue.
 
 > Developed privately Jul–Nov 2026; this public repo starts from a clean snapshot (the
 > real financial data and its correction lists live in a separate private repo). Every
@@ -22,7 +23,8 @@ September 2026?"), the **Advisor** ("can I afford ₹500 on eating out?") and th
 ```mermaid
 flowchart LR
     subgraph sources [Sources of truth]
-        XL[Monthly pivot sheets<br/>+ correction files in git]
+        XL[Past monthly sheets<br/>+ correction files in git]
+        ME[New expenses<br/>logged in the app]
     end
     subgraph pipeline [Python backfill]
         BF[backfill.py<br/>unpivot + reconcile] --> LD[load.py<br/>idempotent upsert]
@@ -35,9 +37,11 @@ flowchart LR
     DB[(Postgres 16)]
     UI[React dashboard<br/>Vite · Recharts]
     XL --> BF
+    ME --> UI
     LD --> DB
     FW --> DB
     API --> DB
+    DB --> BK[(Hourly backup)]
     AI --> OpenAI[(OpenAI API)]
     API --- AI
     UI --> API
@@ -111,10 +115,12 @@ through `backfill/backfill.py`, then `backfill/load.py`. The live-AI profile is
 
 ## Testing
 
-- **Backend (312 tests)**: service units, MockMvc contract tests per controller,
+- **Backend (485 tests)**: service units, MockMvc contract tests per controller,
   security-chain matrix (401/403/CSRF/rate-limit/demo sign-in), and Testcontainers
   integration tests including a from-scratch Flyway build. `cd backend && ./mvnw test`
-- **Frontend (40 tests)**: component tests + the session/CSRF fetch layer. `npm test`
+- **Frontend (167 tests)**: component tests + the session/CSRF fetch layer. `npm test`
+- **Importer (5 tests)**: the guard against counting an expense twice, against the real
+  migrations. `backfill/.venv/bin/python -m unittest discover -s backfill`
 - **Manual evals** (spend tokens, run on demand, never in CI): the NL-query golden set
   (26 question → figure pairs over the synthetic dataset) and the advisor guardrails
   (an adversarial "just say yes" must not flip a computed POSTPONE). Load

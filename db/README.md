@@ -7,8 +7,8 @@ Data lives in the named volume `eip-pgdata` and survives container removal.
 The schema + reference seeds (subcategory taxonomy, category budgets) live as Flyway
 migrations in `backend/src/main/resources/db/migration/` and are applied **on app boot**
 (`V1` baseline → `V2` AI columns → repeatable `R__` seeds). The compose file no longer
-mounts init scripts. The **loader** still owns transactional data (`load.py`), not Flyway —
-that's the clean line: reference data = Flyway, transactions = loader.
+mounts init scripts. Transactions never come from Flyway: past months come from the **loader**
+(`load.py`), new ones from the app.
 
 - `schema.sql` — the canonical SQL Server (T-SQL) schema, kept for historical reference.
 
@@ -33,19 +33,24 @@ a re-run inserts 0 new rows and refreshes existing ones:
 backfill/.venv/bin/python backfill/load.py "data/tidy/*.csv"
 ```
 
-## Wipe
+## Stop and wipe
 ```bash
 docker compose down             # stop, KEEP data (volume survives)
-docker compose down -v          # stop and DROP the volume (wipes all data)
 ```
+⚠ `docker compose down -v` deletes the volume, **and with it every expense logged in the app**. The
+spreadsheet can't bring those back; only a backup can. Run `./db/restore-check.sh` first.
 
-## Where the truth lives (why the DB can be deleted safely)
-The **sheets + committed correction/rule files are the source of truth**; the database
-is a rebuildable projection of them. Delete the DB and you lose nothing you can't rebuild
-— *except* per-row **review decisions**, which only live in the DB. So: rebuild covers the
-data, and `db/backup.sh` covers the reviews. Keep the Excel.
+## Where the truth lives
+**The database is the only copy of everything logged in the app**, and of your review decisions,
+budgets, salary and set-asides. The spreadsheet and the correction files in `data/` can rebuild only
+what was imported from them, up to the move-over ([runbook](../docs/runbooks/move-over.md)). So the
+backup below isn't optional once the app is where you log. Keep the spreadsheet as history.
 
-## Month-end close (per month)
+## Month-end close (per month, imported months only)
+Until the move-over, or for a correction to an imported month. The importer refuses rows dated on or
+after the first entry made in the app, in both modes, and writes nothing: those may be the same
+expense again (`--allow-overlap` overrides it).
+
 When a month's pivot sheet is final, refresh just that month and re-run the pipeline:
 ```bash
 # 1. update the month's tidy CSV, then reload ONLY that month (delete + re-insert):
@@ -73,42 +78,64 @@ backfill/.venv/bin/python backfill/reconcile_sql.py data/raw/*.csv   # MUST pass
 ./db/backup.sh                                                  # snapshot (incl. reviews)
 ```
 
-## Backup & rebuild (disaster recovery)
-- **Backup** anytime: `./db/backup.sh` → `backups/eip-<ts>.sql` (gitignored). Do it after
-  review sessions.
-- **Rebuild from files** (loses reviews, keeps everything else): `docker compose down -v && up`
-  → app boot (Flyway builds schema) → `load.py "data/tidy/*.csv"` → `reclassify.py` →
-  `recategorize.py` → `apply_merchant_map.py` → enrich → reconcile.
-- **Restore from backup** (keeps reviews too): `down -v && up`, then
-  `docker exec -i eip-pg psql -U postgres -d eip < backups/eip-<ts>.sql` **before** the
-  first app boot (Flyway then just validates). Do a restore drill once so it's practised.
+## Backup
+**Automatic:** `./db/install-backup.sh` runs `db/backup-daily.sh` every hour the Mac is on, and after
+it wakes. One file a day, `eip-YYYY-MM-DD.dump`, refreshed each hour, so at most an hour of entries
+is at risk. It's read back in full before it replaces the day's file. The newest 30 days are kept in
+`backups/daily/` (gitignored) and in iCloud Drive → *Expense backups*.
+
+- `backups/daily/backup.log` says what each run did. With the database off it skips quietly; any
+  other failure shows a Mac notification, once a day.
+- `./db/restore-check.sh` restores the newest iCloud copy into a scratch database, compares it with
+  the live one, and removes the scratch database. Run it now and then.
+- `./db/install-backup.sh remove` stops it. Run the installer again after moving this folder.
+
+**By hand,** before anything risky: `./db/backup.sh` → `backups/eip-<ts>.sql`, the latest 14 kept.
+
+## Restore
+From a daily copy, on this Mac or a new one. Stop the API first. The current database is renamed,
+not deleted, so this can be undone.
+
+```bash
+docker compose up -d
+docker exec eip-pg psql -U postgres -c "CREATE DATABASE eip_restored"
+docker exec -i eip-pg pg_restore -U postgres -d eip_restored --exit-on-error \
+  < "$HOME/Library/Mobile Documents/com~apple~CloudDocs/Expense backups/eip-YYYY-MM-DD.dump"
+docker exec eip-pg psql -U postgres -c "ALTER DATABASE eip RENAME TO eip_before_restore" \
+  -c "ALTER DATABASE eip_restored RENAME TO eip"
+```
+
+Start the API and look around; drop `eip_before_restore` when you're satisfied. A hand-made `.sql`
+copy goes in the same way, with `psql -U postgres -d eip_restored < backups/eip-<ts>.sql` in place of
+`pg_restore`.
+
+**Rebuilding from the spreadsheet** brings back imported months only, without anything logged,
+reviewed or set in the app: an empty database → app boot (Flyway builds the schema) →
+`load.py "data/tidy/*.csv"` → `reclassify.py` → `recategorize.py` → `apply_merchant_map.py` →
+enrich → reconcile.
+
 - **Schema coherence:** after adding any Flyway migration, run `./db/flyway_coherence_check.sh`
   to prove a from-scratch build still matches the live baselined schema.
 
 ## Daily entry (ongoing)
 
-Two ways in, and **each transaction goes through exactly one of them** (see the
-boundary rule below). Both write the same `transactions` table; they differ only
-in `source`.
+**In the app.** The **+** on every screen opens the add form: tap one of your usuals, or type an
+amount, what it was and a category, then **Add**. Undo stays for eight seconds. To fix or delete an
+entry later, tap it in Activity. "Nothing since" on Home's banner says that a gap was real.
 
-### A. In-app form — the primary path (Phase 3)
+- It saves a row with `source='app'`, `raw_ref='app:{uuid}'` and
+  `categorization_status=HUMAN_CONFIRMED`: you chose the category, so it's confirmed by definition.
+  The form makes up the id, so a double tap or a retry adds the entry once.
+- **The category fills itself in** from what the same words were last time, then the learned rules,
+  then the AI. It's always editable, and a slow or missing AI never blocks a save. The row keeps
+  where it came from: `categorization_source` = `RULE` (last time, or a rule), `LLM`, or `HUMAN`.
+- The AI needs the `live` profile; the first two don't.
+- **Imported entries** can change only their subcategory and what they're paid from. Their amounts
+  were reconciled against the spreadsheet.
 
-Dashboard → **Add**. On save it POSTs `/api/transactions` and writes a row with
-`source='app'`, `raw_ref='app:{uuid}'`, `categorization_status=HUMAN_CONFIRMED`
-(you chose the category, so it is confirmed by definition). Live categorization is
-**suggest-only**: the form pre-selects a strong/rule category or offers ranked
-chips, always editable, and degrades to manual if the LLM is slow/unavailable — a
-suggestion never blocks a save. Provenance is preserved on the row:
-`categorization_source` = `RULE` (accepted a free, deterministic rule hit),
-`LLM` (accepted a model suggestion), or `HUMAN` (typed by hand) — all
-`HUMAN_CONFIRMED`, so "what share of accepted suggestions came from rules vs the
-model" stays answerable. The suggest endpoint
-(`/api/categorization/suggest`) is read-only and needs the `live` profile for the
-LLM leg; without it, suggest is rule-only (still useful — 88 learned/curated rules).
+### In bulk: `tidy_capture.csv`
 
-### B. Bulk / fallback CSV — `tidy_capture.csv`
-
-For bulk backfill, append to a single append-only capture sheet — **not**
+For bulk backfill of days before the app's first entry, append to a single append-only capture sheet — **not**
 per-month files. The time dimension lives in the `date` column, never in a
 filename or tab.
 
@@ -128,24 +155,19 @@ Leave `currency`/`txn_type`/`status`/`confidence` blank to accept defaults
 (`INR` / `expense` / `confirmed` / `1.00`). The historical `data/tidy/*.csv`
 files are already loaded and reconciled — don't reload or edit them.
 
-### Capture each transaction once (no double-log)
+### Each expense goes in once
 
-`source='import'` (Excel pivot → loader) and `source='app'` (in-app form) must
-never describe the **same** transaction — that double-counts spend.
-- **Reconciliation covers `source='import'` only.** App rows have no sheet
-  counterpart, so `reconcile_sql.py` excludes them and prints how many it skipped.
-  The sheet↔DB gate is unchanged for imported data.
-- **History is loader-frozen.** A month already imported from the Excel stays owned
-  by the loader; `--replace-month` scopes its DELETE to `source='import'`, so a
-  re-load never touches app rows. Don't re-enter an imported month in the app.
-- **The boundary month is your call.** While you still maintain the Excel pivot
-  (today's workflow), keep entering there and treat the app form as read-mostly — or
-  pick a cut-over month, go app-first from then on, and stop adding that month to the
-  Excel. Never both, for one transaction.
+`source='import'` (spreadsheet → loader) and `source='app'` (the form) must never describe the
+**same** expense, or it counts twice.
+
+- **The importer enforces it:** it refuses rows dated on or after the first entry made in the app.
+- **Reconciliation covers `source='import'` only.** App rows have no sheet counterpart, so
+  `reconcile_sql.py` leaves them out and prints how many it skipped.
+- **`--replace-month` deletes only `source='import'` rows,** so a reload never touches app entries.
 
 ### ⚠️ Do NOT log the monthly credit-card bill
 
-Going forward, **stop entering the card bill** in the sheet. Every purchase is
+Don't log the card bill, in the app or the sheet. Every purchase is
 already logged individually in its own category, so the bill is a pure duplicate
 that double-counts spend (data-fix-cc-settlement-spec, Part 2).
 
@@ -224,7 +246,7 @@ parents + items together.
 
 **Entry-time split (fast-follow).** The Add form runs the same extractor as you type
 (`POST /api/split/suggest`, read-only, needs the `live` LLM): a multi-item description whose
-items sum to the amount exactly gets a "Save as itemized split" one-tap banner. Accepting it
+items sum to the amount exactly gets a "Split into 2 items" one-tap offer. Accepting it
 sends the items with the create; the server re-runs the exact-sum gate before persisting them
 (off-balance → 422), so the parent lands `HUMAN_CONFIRMED` with its items in a single step —
 no round-trip through the batch/review. Not multi-item, or doesn't balance → the banner simply
@@ -341,4 +363,4 @@ and records it in `flyway_schema_history`. Never edit an already-applied `V` mig
 (Flyway checks its checksum); write a new one. Reference-data seeds are `R__` repeatables
 (re-run when their checksum changes; keep them idempotent with `ON CONFLICT DO NOTHING`).
 `docker compose down -v` wipes the volume, and the next boot rebuilds the whole schema
-from `V1`.
+from `V1`, empty: see *Stop and wipe* above.
