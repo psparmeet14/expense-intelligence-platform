@@ -21,10 +21,26 @@ LOGS="$HOME/Library/Logs"
 SETTINGS="$APP/settings.env"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 SERVICE="gui/$(id -u)/$LABEL"
-BUILD=""
-trap '[ -z "$BUILD" ] || rm -rf "$BUILD"' EXIT
+BUILD=""        # the temporary folder, once there is one
+UPDATING=""     # "first" or "update" from stopping the app until the new version has answered
 
 fail() { echo "!! $*" >&2; exit 1; }
+
+# However this ends, Ctrl-C and a closed window included, a version that works is left running.
+finish() {
+  local code=$?
+  trap '' HUP INT TERM
+  set +e
+  [ -z "$BUILD" ] || rm -rf "$BUILD"
+  rm -f "$APP/app.new.jar"
+  [ -z "$UPDATING" ] || go_back
+  exit "$code"
+}
+trap finish EXIT
+trap 'exit 130' HUP INT TERM
+
+# put FILE: standard input becomes the file, whole or not at all.
+put() { cat > "$1.new"; mv "$1.new" "$1"; }
 xml() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }
 
 # setting NAME VALUE: writes one line of the settings file, replacing the old one.
@@ -56,6 +72,25 @@ stop() {
 
 start() { launchctl bootstrap "gui/$(id -u)" "$PLIST"; }
 
+# While app.previous.jar exists, app.jar hasn't answered yet, and the previous one is the one that works.
+restore() { [ ! -f "$APP/app.previous.jar" ] || mv -f "$APP/app.previous.jar" "$APP/app.jar"; }
+
+go_back() {
+  (stop)
+  if [ "$UPDATING" = first ]; then
+    rm -f "$APP/app.jar" "$PLIST"
+    echo "!! nothing is running now" >&2
+    return
+  fi
+  restore
+  start
+  if answers; then
+    echo "!! went back to the version before, which is running" >&2
+  else
+    echo "!! the version before doesn't answer either. See $LOGS/eip.log" >&2
+  fi
+}
+
 # Up, and with the pages that are inside app.jar: not an older copy, nor another program on the port.
 answers() {
   local pages
@@ -83,7 +118,8 @@ build() {
 }
 
 write_files() {
-  cat > "$APP/run.sh" <<'RUN'
+  mkdir -p "$HOME/Library/LaunchAgents" "$LOGS"
+  put "$APP/run.sh" <<'RUN'
 #!/bin/bash
 # Started by macOS at login. Written by deploy/mac/install.sh.
 umask 077
@@ -94,9 +130,7 @@ export SPRING_PROFILES_ACTIVE="home${OPENAI_API_KEY:+,live}"
 export LOGGING_FILE_NAME="$HOME/Library/Logs/eip.log"
 exec "$JAVA_HOME/bin/java" -Xmx400m -jar app.jar
 RUN
-  chmod 700 "$APP/run.sh"
-  mkdir -p "$HOME/Library/LaunchAgents" "$LOGS"
-  cat > "$PLIST" <<PLIST_END
+  put "$PLIST" <<PLIST_END
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -153,22 +187,21 @@ if [ -n "${EIP_JAR:-}" ]; then JAR="$EIP_JAR"; else build; fi
 [ -n "${EIP_TRY_DB:-}" ] || "$ROOT/db/backup.sh"      # a new version may change the database
 
 echo "==> installing"
+restore                           # an update that was cut short, by a power loss for example
+cp "$JAR" "$APP/app.new.jar"      # what can run out of space comes first, while the app still runs
+write_files
+if [ -f "$APP/app.jar" ]; then UPDATING=update; else UPDATING=first; fi
 stop
 ! curl -s -m 2 -o /dev/null "http://127.0.0.1:$PORT/" || fail "another program is using port $PORT"
-[ ! -f "$APP/app.jar" ] || mv "$APP/app.jar" "$APP/app.previous.jar"
-cp "$JAR" "$APP/app.jar"
-write_files
+[ "$UPDATING" = first ] || mv "$APP/app.jar" "$APP/app.previous.jar"
+mv "$APP/app.new.jar" "$APP/app.jar"
 start
 if answers; then
+  UPDATING=""
+  rm -f "$APP/app.previous.jar"
   echo "done: it's running on this Mac, and starts by itself when you log in."
   exit 0
 fi
 echo "!! the new version doesn't answer. The end of its log ($LOGS/eip.log):" >&2
 grep -hE "ERROR|Caused by|Description:|Action:" "$LOGS/eip.log" 2>/dev/null | tail -5 >&2 || true
-stop
-if [ -f "$APP/app.previous.jar" ]; then
-  mv "$APP/app.previous.jar" "$APP/app.jar"
-  start
-  answers && fail "went back to the version before, which is running"
-fi
-fail "nothing is running now"
+exit 1
