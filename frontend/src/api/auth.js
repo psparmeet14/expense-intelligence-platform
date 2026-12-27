@@ -20,4 +20,4 @@ export const login = (username, password) =>
 export const loginAsDemo = () => apiFetch('/api/auth/demo', { method: 'POST' });
 
 /** Server returns 204 and kills the session. */
-export const logout = () => apiFetch('/api/auth/logout', { method: 'POST' });
+export const logout = () => apiFetch('/api/auth/logout', { method: 'POST', ...(isHome() ? { timeoutMs: REACH_MS } : {}) });

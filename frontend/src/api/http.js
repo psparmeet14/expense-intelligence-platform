@@ -1,4 +1,4 @@
-import { isHome } from '../lib/home.js';
+import { isHome, READ_MS, UNREACHED } from '../lib/home.js';
 
 // The one fetch path for all API traffic (Phase 6). Everything the session-auth
 // flow needs lives here so the endpoint modules stay one-liners:
@@ -20,6 +20,7 @@ function readCookie(name) {
 function cantReach(message) {
   const err = new Error(isHome() ? "Can't reach your Mac. Is it awake?" : message);
   err.unreachable = true;
+  if (isHome()) window.dispatchEvent(new Event(UNREACHED));
   return err;
 }
 
@@ -38,9 +39,11 @@ async function problemError(res) {
 /**
  * `form: {...}` sends x-www-form-urlencoded (the login endpoint is Spring Security's
  * form-login filter); `body: {...}` sends JSON. 204 resolves to null. `timeoutMs` gives up on an
- * answer that takes longer, as unreachable; giving up through `signal` stays an AbortError.
+ * answer that takes longer, as unreachable; giving up through `signal` stays an AbortError. In the
+ * home build every read has a limit, because a sleeping Mac doesn't refuse, it just never answers.
  */
 export async function apiFetch(path, { signal, timeoutMs, ...request } = {}) {
+  timeoutMs ??= isHome() && (request.method ?? 'GET') === 'GET' ? READ_MS : undefined;
   if (!timeoutMs) return send(path, request, signal);
   const ctrl = new AbortController();
   const stop = () => ctrl.abort();

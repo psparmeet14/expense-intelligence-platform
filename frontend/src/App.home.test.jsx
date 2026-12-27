@@ -89,6 +89,26 @@ describe('the app when the Mac may be asleep', () => {
     expect(figures()).toBeNull();
   });
 
+  it('stops answering while the app is in use: it says so, instead of loading forever', async () => {
+    await openAwake();
+    mac.mode = 'silent';
+    fireEvent.click(screen.getByRole('button', { name: 'Plan' }));
+    await pass(10000);                      // a page's own figures get longer than the first question
+    await pass(13000);
+    await cantReach();
+    expect(screen.getByRole('button', { name: '+ Add expense' })).toBeTruthy();
+  });
+
+  it('logging out without the Mac does not pretend: still signed in, and it says why', async () => {
+    await openAwake();
+    mac.mode = 'asleep';
+    fireEvent.click(screen.getByRole('button', { name: /^Account/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Log out' }));
+    await pass(2500);
+    await cantReach();
+    expect(window.localStorage.getItem('eip.kept /api/entries/usuals')).toBeTruthy();
+  });
+
   it('one hiccup on returning changes nothing; the figures are read again', async () => {
     await openAwake();
     const before = asked('/api/salary/month');
