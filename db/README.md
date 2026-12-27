@@ -72,9 +72,7 @@ cd backend && export CATEGORIZATION_CONFIDENCE_HIGH=0.80
 #     cascaded their items — the batch re-examines rows whose split_status is fresh (NULL):
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=split        # sum gate decides; failures -> review
 
-# 4. clear the handful of new pending rows in the app's Review view (categorizations AND
-#    proposed splits), then:
-backfill/.venv/bin/python backfill/export_merchant_map.py      # capture rules you just taught
+# 4. clear what's new under "To review" in the app's Activity (groups AND proposed splits), then:
 backfill/.venv/bin/python backfill/reconcile_sql.py data/raw/*.csv   # MUST pass
 ./db/backup.sh                                                  # snapshot (incl. reviews)
 ```
@@ -311,32 +309,34 @@ gate is unaffected by construction. Confirm after a run:
 backfill/.venv/bin/python backfill/reconcile_sql.py data/raw/*.csv   # must still PASS
 ```
 
-**Review (Task 3 — the first write path).** The app's **Review** view (nav toggle, top
-right) lists every `pending_review` row; edit merchant/subcategory inline, then Confirm
-or Reject. Server-enforced invariants: the top-level `category` is immutable through
-this flow (400), only `PENDING_REVIEW` rows transition (409), stale edits are rejected
-via optimistic locking (`version`, 409), and subcategories are validated against the
-taxonomy (422). A CONFIRM with a merchant upserts a learned `%merchant%` rule into
-`merchant_map` **in the same transaction**, so the next enrich run rule-hits it (zero
-tokens). `HUMAN_CONFIRMED` rows are never touched by enrich — not even `--refresh`.
-Reconciliation is unaffected (review never touches amount/txn_type/category/raw_ref);
-re-run `reconcile_sql.py` after a session to confirm.
+**Review.** **To review**, at the top of Activity, lists every `pending_review` entry, grouped by
+category and suggested subcategory:
+
+| In the app | Endpoint | What the entry becomes |
+|---|---|---|
+| **Looks right**, or another subcategory for a name or the group | `POST /api/review/choose` | `HUMAN_CONFIRMED`, source `HUMAN` |
+| **Accept all suggestions** | `POST /api/review/accept` | `AUTO_CONFIRMED`; source `LLM` and its confidence stay |
+
+Both name the versions that were on screen. An entry that changed since, or isn't waiting any more, is
+left alone and the others are saved. A subcategory has to belong to the entry's category (422). Nothing
+else can change here, so reconciliation is unaffected. `HUMAN_CONFIRMED` entries are never touched by
+enrich, not even with `--refresh`. That option does redo the accepted ones.
 
 Two rule-layer paths, one principle: **backfill corrections = files** (curated
 `data/merchant_map.txt`, applied pre-runtime via `apply_merchant_map.py`, match-only
-patterns); **runtime-learned rules = table** (review CONFIRMs, carry the canonical
-merchant name and survive deployment).
+patterns); **learned rules = table** (from the one-by-one reviews before Phase 13.4, carry the
+canonical merchant name and survive deployment). Reviewing in groups teaches no new ones: "same as
+last time" does that job for exact words, and a rule would come from a merchant nobody saw.
 
 **Learned-rule export (Phase 2.5).** The table is the source of truth, but it lives in
-the Docker volume — so after review sessions, export the learned rules to the committed
-backup and re-apply them on any rebuild:
+the Docker volume. They're exported to a committed file, to re-apply on any rebuild:
 ```bash
 backfill/.venv/bin/python backfill/export_merchant_map.py   # -> data/merchant_map_learned.txt (eyeball, commit)
 ```
 Full rebuild order after `down -v`: app boot (Flyway) → `load.py` → `reclassify.py` →
 `recategorize.py` → `apply_merchant_map.py` (applies curated + learned) → enrich.
 
-Confirming and rejecting are owner-only wherever there's a sign-in (see "Who can reach it").
+Reviewing is owner-only wherever there's a sign-in (see "Who can reach it").
 
 ### How manual rows stay unique (raw_ref)
 The loader needs a stable key per row so re-running upserts instead of
