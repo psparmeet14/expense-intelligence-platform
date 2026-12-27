@@ -34,11 +34,14 @@ public class LedgerService {
     private static final int MAX_QUERY_LENGTH = 100;
 
     /** The lines view. A parent stands in for itself unless it has a confirmed split with items. */
-    private static final String LINES = """
+    static final String LINES = """
             WITH lines AS (
                 SELECT t.txn_id, NULL::bigint AS item_id, t.txn_date, t.description AS label,
                        t.amount, t.txn_type, t.category, t.subcategory, t.merchant,
-                       FALSE AS split_item, NULL::text AS entry, t.set_aside_id, sa.name AS set_aside_name
+                       FALSE AS split_item, NULL::text AS entry, t.set_aside_id, sa.name AS set_aside_name,
+                       t.source = 'app' AS app, t.created_at,
+                       CASE WHEN t.categorization_status IN ('AUTO_CONFIRMED', 'HUMAN_CONFIRMED')
+                            THEN t.subcategory END AS known_subcategory
                 FROM transactions t
                 LEFT JOIN set_aside sa ON sa.id = t.set_aside_id
                 WHERE NOT (COALESCE(t.split_status, '') IN ('AUTO_CONFIRMED', 'HUMAN_CONFIRMED')
@@ -48,7 +51,7 @@ public class LedgerService {
                 UNION ALL
                 SELECT t.txn_id, i.item_id, t.txn_date, i.label,
                        i.amount, t.txn_type, t.category, COALESCE(i.subcategory, t.subcategory), t.merchant,
-                       TRUE, t.description, t.set_aside_id, sa.name
+                       TRUE, t.description, t.set_aside_id, sa.name, t.source = 'app', t.created_at, i.subcategory
                 FROM transaction_items i
                 JOIN transactions t ON t.txn_id = i.txn_id
                 LEFT JOIN set_aside sa ON sa.id = t.set_aside_id
@@ -68,10 +71,14 @@ public class LedgerService {
 
     public record Query(Integer page, Integer size, YearMonth month, String category, String q) {}
 
-    /** {@code setAsideId}/{@code setAsideName} (Phase 13.3): the set-aside the whole entry was paid from, or null. */
+    /**
+     * {@code setAsideId}/{@code setAsideName} (Phase 13.3): the set-aside the whole entry was paid
+     * from, or null. {@code itemId} is the split item's, null for an unsplit entry, and {@code app}
+     * says the entry was made in the app, so all of it can be changed (Phase 13.4).
+     */
     public record Line(String id, UUID txnId, LocalDate date, String label, BigDecimal amount, String txnType,
                        String category, String subcategory, String merchant, boolean splitItem, String entry,
-                       Long setAsideId, String setAsideName) {}
+                       Long setAsideId, String setAsideName, Long itemId, boolean app) {}
 
     /** Totals cover every line matching the filters; {@code dayTotals} the days on this page. */
     public record Page(int page, int size, boolean hasMore, long count, BigDecimal totalSpent,
@@ -112,7 +119,8 @@ public class LedgerService {
                             displayLabel(rs.getString("label"), amount, lineCategory), amount,
                             rs.getString("txn_type"), lineCategory, rs.getString("subcategory"),
                             rs.getString("merchant"), item, rs.getString("entry"),
-                            rs.getObject("set_aside_id", Long.class), rs.getString("set_aside_name"));
+                            rs.getObject("set_aside_id", Long.class), rs.getString("set_aside_name"),
+                            item ? itemId : null, rs.getBoolean("app"));
                 });
         boolean hasMore = rows.size() > size;
         List<Line> lines = hasMore ? rows.subList(0, size) : rows;

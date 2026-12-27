@@ -51,6 +51,9 @@ class TransactionControllerContractTest {
     private TransactionCreateService transactionCreateService;
 
     @MockitoBean
+    private com.xpsb.eip.entry.EntryChangeService entryChangeService;
+
+    @MockitoBean
     private com.xpsb.eip.setaside.SetAsideService setAsideService;
 
     @Test
@@ -245,5 +248,114 @@ class TransactionControllerContractTest {
                         .contentType(MediaType.APPLICATION_JSON).content("{\"setAsideId\":null}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.setAsideId").isEmpty());
+    }
+
+    // ---- Phase 13.4: fixing an entry ---------------------------------------
+
+    private static final UUID ENTRY = UUID.fromString("aaaaaaaa-0000-0000-0000-000000000004");
+
+    private static com.xpsb.eip.entry.EntryChangeService.Entry entry() {
+        return new com.xpsb.eip.entry.EntryChangeService.Entry(ENTRY, 2L, true, LocalDate.of(2026, 12, 27),
+                new BigDecimal("150.00"), "expense", "Eat Out/Order", null, null, "filter coffee (37) + club sandwich (113)",
+                List.of(new com.xpsb.eip.entry.EntryChangeService.Item(7L, "filter coffee", new BigDecimal("37.00"), "Cafe/Coffee"),
+                        new com.xpsb.eip.entry.EntryChangeService.Item(8L, "club sandwich", new BigDecimal("113.00"), null)),
+                4L, "Festivals");
+    }
+
+    @Test
+    void create_passesTheFormsOwnIdThrough() throws Exception {
+        when(transactionCreateService.create(any())).thenReturn(new CreatedTransaction(
+                ENTRY, 0L, "app", "app:" + ENTRY, LocalDate.of(2026, 12, 27), "Transport", null, null,
+                "HUMAN_CONFIRMED", "HUMAN"));
+
+        mvc.perform(post("/api/transactions").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"id\":\"" + ENTRY + "\",\"date\":\"2026-12-27\",\"amount\":35,"
+                                + "\"txnType\":\"expense\",\"category\":\"Transport\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(ENTRY.toString()))
+                .andExpect(jsonPath("$.version").value(0));
+
+        org.mockito.ArgumentCaptor<com.xpsb.eip.entry.CreateTransactionCommand> cmd =
+                org.mockito.ArgumentCaptor.forClass(com.xpsb.eip.entry.CreateTransactionCommand.class);
+        verify(transactionCreateService).create(cmd.capture());
+        org.assertj.core.api.Assertions.assertThat(cmd.getValue().id()).isEqualTo(ENTRY);
+    }
+
+    @Test
+    void oneEntry_isEverythingTheFormNeeds() throws Exception {
+        when(entryChangeService.get(ENTRY)).thenReturn(entry());
+
+        mvc.perform(get("/api/transactions/" + ENTRY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(ENTRY.toString()))
+                .andExpect(jsonPath("$.version").value(2))
+                .andExpect(jsonPath("$.app").value(true))
+                .andExpect(jsonPath("$.date").value("2026-12-27"))
+                .andExpect(jsonPath("$.amount").value(150.00))
+                .andExpect(jsonPath("$.items[0].id").value(7))
+                .andExpect(jsonPath("$.items[0].label").value("filter coffee"))
+                .andExpect(jsonPath("$.items[0].subcategory").value("Cafe/Coffee"))
+                .andExpect(jsonPath("$.setAsideId").value(4))
+                .andExpect(jsonPath("$.setAsideName").value("Festivals"));
+    }
+
+    @Test
+    void change_sendsTheVersionAndTheWholeForm_andTellsAbsentItemsFromNone() throws Exception {
+        when(entryChangeService.change(eq(ENTRY), any(), any())).thenReturn(entry());
+        String form = "\"version\":2,\"date\":\"2026-12-26\",\"amount\":150,\"txnType\":\"expense\","
+                + "\"category\":\"Eat Out/Order\",\"description\":\"lunch\",\"setAsideId\":4";
+
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/transactions/" + ENTRY)
+                        .contentType(MediaType.APPLICATION_JSON).content("{" + form + "}"))
+                .andExpect(status().isOk());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/transactions/" + ENTRY)
+                        .contentType(MediaType.APPLICATION_JSON).content("{" + form + ",\"items\":[]}"))
+                .andExpect(status().isOk());
+
+        org.mockito.ArgumentCaptor<com.xpsb.eip.entry.CreateTransactionCommand> cmd =
+                org.mockito.ArgumentCaptor.forClass(com.xpsb.eip.entry.CreateTransactionCommand.class);
+        verify(entryChangeService, org.mockito.Mockito.times(2)).change(eq(ENTRY), eq(2L), cmd.capture());
+        org.assertj.core.api.Assertions.assertThat(cmd.getAllValues().get(0).items()).isNull();
+        org.assertj.core.api.Assertions.assertThat(cmd.getAllValues().get(1).items()).isEmpty();
+        org.assertj.core.api.Assertions.assertThat(cmd.getAllValues().get(0).date()).isEqualTo(LocalDate.of(2026, 12, 26));
+        org.assertj.core.api.Assertions.assertThat(cmd.getAllValues().get(0).setAsideId()).isEqualTo(4L);
+    }
+
+    @Test
+    void change_ofAnEntryThatMovedOn_is409_ofAnImportedOne422() throws Exception {
+        when(entryChangeService.change(any(), any(), any()))
+                .thenThrow(new com.xpsb.eip.service.ConflictException("changed since"))
+                .thenThrow(new UnprocessableException("came from the spreadsheet"));
+
+        for (int expected : new int[]{409, 422}) {
+            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/transactions/" + ENTRY)
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"version\":0}"))
+                    .andExpect(status().is(expected))
+                    .andExpect(jsonPath("$.detail").isNotEmpty());
+        }
+    }
+
+    @Test
+    void delete_isAPost_withTheVersion() throws Exception {
+        mvc.perform(post("/api/transactions/" + ENTRY + "/delete")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"version\":2}"))
+                .andExpect(status().isNoContent());
+        verify(entryChangeService).delete(ENTRY, 2L);
+    }
+
+    @Test
+    void subcategory_ofTheEntry_orOfOneItem() throws Exception {
+        when(entryChangeService.chooseSubcategory(any(), any(), any(), any())).thenReturn(entry());
+
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/transactions/" + ENTRY + "/subcategory")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"version\":2,\"subcategory\":\"Cafe/Coffee\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(2));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/transactions/" + ENTRY + "/subcategory")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"version\":2,\"itemId\":8,\"subcategory\":\"Cafe/Coffee\"}"))
+                .andExpect(status().isOk());
+
+        verify(entryChangeService).chooseSubcategory(ENTRY, 2L, null, "Cafe/Coffee");
+        verify(entryChangeService).chooseSubcategory(ENTRY, 2L, 8L, "Cafe/Coffee");
     }
 }

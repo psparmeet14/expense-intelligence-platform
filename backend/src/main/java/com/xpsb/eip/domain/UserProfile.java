@@ -47,6 +47,13 @@ public class UserProfile {
     @Column(name = "commitments_set", nullable = false)
     private boolean commitmentsSet;
 
+    /**
+     * "Nothing since" (V8, Phase 13.4): the owner said everything up to this day is logged. Written
+     * only by {@code UserProfileRepository.markCaughtUp}, so saving the profile form can't undo it.
+     */
+    @Column(name = "caught_up_to", insertable = false, updatable = false)
+    private LocalDate caughtUpTo;
+
     @Version
     @Column(nullable = false)
     private Long version;
@@ -62,6 +69,7 @@ public class UserProfile {
     public OffsetDateTime getUpdatedAt() { return updatedAt; }
     public Long getVersion() { return version; }
     public boolean isCommitmentsSet() { return commitmentsSet; }
+    public LocalDate getCaughtUpTo() { return caughtUpTo; }
 
     // Mutable through the profile PATCH only.
     public void setBirthYear(Integer birthYear) { this.birthYear = birthYear; }

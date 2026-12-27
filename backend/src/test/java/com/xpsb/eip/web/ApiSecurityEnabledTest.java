@@ -45,7 +45,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(controllers = {TransactionController.class, SummaryController.class, ReviewController.class,
         SuggestController.class, SplitReviewController.class, NlQueryController.class, AuthController.class,
         AdvisorController.class, ProfileController.class, BudgetController.class, LedgerController.class,
-        SalaryController.class, SetAsideController.class, PlanController.class})
+        SalaryController.class, SetAsideController.class, PlanController.class, EntryController.class})
 @Import(SecurityConfig.class)
 @TestPropertySource(properties = {
         "eip.security.enabled=true",
@@ -67,6 +67,8 @@ class ApiSecurityEnabledTest {
     private TransactionQueryService transactionQueryService;
     @MockitoBean
     private TransactionCreateService transactionCreateService;
+    @MockitoBean
+    private com.xpsb.eip.entry.EntryChangeService entryChangeService;
     @MockitoBean
     private SummaryService summaryService;
     @MockitoBean
@@ -91,6 +93,8 @@ class ApiSecurityEnabledTest {
     private com.xpsb.eip.setaside.SetAsideService setAsideService;
     @MockitoBean
     private com.xpsb.eip.plan.FlexibleMoneyService flexibleMoneyService;
+    @MockitoBean
+    private com.xpsb.eip.ledger.PastEntries pastEntries;
 
     // --- authentication ---------------------------------------------------------
 
@@ -320,6 +324,42 @@ class ApiSecurityEnabledTest {
                 .andExpect(status().isForbidden());
         mvc.perform(post("/api/set-asides/1/close").with(user("demo").roles("DEMO")).with(csrf()))
                 .andExpect(status().isForbidden());
+    }
+
+    // --- Phase 13.4: fixing entries and "Nothing since" are the owner's; reading isn't --
+
+    private static final String ENTRY = "/api/transactions/aaaaaaaa-0000-0000-0000-000000000001";
+
+    private static java.util.List<org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder> entryWrites() {
+        return java.util.List.of(put(ENTRY), post(ENTRY + "/delete"), patch(ENTRY + "/subcategory"), post("/api/entries/caught-up"));
+    }
+
+    @Test
+    void demoCanReadAnEntryAndTheUsuals_butEveryChangeIs403() throws Exception {
+        mvc.perform(get(ENTRY).with(user("demo").roles("DEMO"))).andExpect(status().isOk());
+        mvc.perform(get("/api/entries/usuals").with(user("demo").roles("DEMO"))).andExpect(status().isOk());
+
+        for (var write : entryWrites()) {
+            mvc.perform(write.with(user("demo").roles("DEMO")).with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"version\":0}"))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.detail").value("insufficient permissions"));
+        }
+        org.mockito.Mockito.verify(entryChangeService, org.mockito.Mockito.never()).caughtUp();
+    }
+
+    @Test
+    void ownerCanChangeEntries_onlyWithCsrf() throws Exception {
+        for (var write : entryWrites()) {
+            mvc.perform(write.with(user("owner").roles("OWNER"))
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"version\":0}"))
+                    .andExpect(status().isForbidden());
+        }
+        for (var write : entryWrites()) {
+            mvc.perform(write.with(user("owner").roles("OWNER")).with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"version\":0}"))
+                    .andExpect(status().is2xxSuccessful());
+        }
     }
 
     @Test

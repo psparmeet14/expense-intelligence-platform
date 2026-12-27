@@ -323,14 +323,16 @@ class SetAsideServiceIntegrationTest {
     @Test
     void aMove_survivesASaveOfTheSameEntryLoadedBeforeIt() {
         // Review fix: the review and split flows save the whole entry. A copy loaded before a
-        // move must not write the old set-aside back.
+        // move must not write the old set-aside back. Since 13.4 a move bumps the version, so
+        // that save is refused (409: read it again) rather than merged.
         Long id = phone();
         java.util.UUID txn = entry("2026-12-02", "expense", "6000");
         com.xpsb.eip.domain.Transaction loaded = transactions.findById(txn).orElseThrow();
 
         service.assign(txn, id);
         loaded.setMerchant("Corner shop");
-        transactions.saveAndFlush(loaded);
+        assertThatThrownBy(() -> transactions.saveAndFlush(loaded))
+                .isInstanceOf(org.springframework.orm.ObjectOptimisticLockingFailureException.class);
 
         assertThat(jdbc.queryForObject("SELECT set_aside_id FROM transactions WHERE txn_id = ?", Long.class, txn))
                 .isEqualTo(id);

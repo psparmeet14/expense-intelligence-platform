@@ -123,7 +123,7 @@ public class BudgetService {
         if (commitments) {
             // A direct update, so the profile's version stays put: Plan's profile form read it when
             // the tab opened, and saving the commitments mustn't turn its next save into a 409.
-            profiles.markCommitmentsSet();
+            profiles.markCommitmentsSet(from);
         }
         return current();
     }

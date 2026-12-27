@@ -3,6 +3,7 @@ package com.xpsb.eip.web.dto;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * POST /api/transactions body (Phase 3 entry form). {@code suggestionSource} echoes the
@@ -16,6 +17,9 @@ import java.util.List;
  *
  * <p>{@code setAsideId} (Phase 13.3): an expense paid from that set-aside; omitted/null = from
  * the month's own money.
+ *
+ * <p>{@code id} (Phase 13.4): a UUID the form made up for this entry, so that sending it twice adds
+ * it once. Omitted/null = the server makes one up.
  */
 public record CreateTransactionRequest(
         LocalDate date,
@@ -27,7 +31,8 @@ public record CreateTransactionRequest(
         String description,
         String suggestionSource,
         List<Item> items,
-        Long setAsideId) {
+        Long setAsideId,
+        UUID id) {
 
     public record Item(String label, BigDecimal amount, String subcategory) {
     }

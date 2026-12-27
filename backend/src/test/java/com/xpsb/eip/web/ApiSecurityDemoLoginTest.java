@@ -51,6 +51,8 @@ class ApiSecurityDemoLoginTest {
     @MockitoBean
     private TransactionCreateService transactionCreateService;
     @MockitoBean
+    private com.xpsb.eip.entry.EntryChangeService entryChangeService;
+    @MockitoBean
     private com.xpsb.eip.setaside.SetAsideService setAsideService;
 
     @Test

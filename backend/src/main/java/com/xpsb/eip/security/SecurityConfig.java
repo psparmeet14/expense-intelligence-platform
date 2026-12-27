@@ -109,6 +109,12 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/set-asides", "/api/set-asides/**").hasRole("OWNER")
                         .requestMatchers(HttpMethod.PUT, "/api/set-asides/**").hasRole("OWNER")
                         .requestMatchers("/api/transactions/*/set-aside").hasRole("OWNER")
+                        // Phase 13.4: changing or deleting an entry, choosing its subcategory, and
+                        // "Nothing since" are writes; reading one entry and the usuals isn't.
+                        .requestMatchers(HttpMethod.PUT, "/api/transactions/*").hasRole("OWNER")
+                        .requestMatchers("/api/transactions/*/delete").hasRole("OWNER")
+                        .requestMatchers("/api/transactions/*/subcategory").hasRole("OWNER")
+                        .requestMatchers("/api/entries/caught-up").hasRole("OWNER")
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().denyAll())
                 .formLogin(form -> form

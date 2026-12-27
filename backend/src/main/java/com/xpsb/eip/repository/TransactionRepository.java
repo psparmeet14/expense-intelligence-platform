@@ -40,14 +40,20 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
     List<String> months();
 
     /**
-     * The latest everyday expense dated on or before {@code today} — how current the data is
-     * (Phase 13.1 freshness). Fixed costs ({@link Categories#FIXED}) can be entered ahead and
+     * The day the data is logged up to, on or before {@code today} (Phase 13.1 freshness): the
+     * latest everyday expense, or the day the owner said nothing was missing ("Nothing since",
+     * Phase 13.4) when that is later. Fixed costs ({@link Categories#FIXED}) can be entered ahead and
      * transfers and investments aren't day-to-day spending, so none of them count; nor do
      * future-dated rows. Null when nothing qualifies.
      */
     default LocalDate lastEntryOnOrBefore(LocalDate today) {
-        return lastExpenseOnOrBefore(today, Categories.FIXED);
+        LocalDate expense = lastExpenseOnOrBefore(today, Categories.FIXED);
+        LocalDate caughtUp = caughtUpOnOrBefore(today);
+        return expense == null || (caughtUp != null && caughtUp.isAfter(expense)) ? caughtUp : expense;
     }
+
+    @Query("SELECT p.caughtUpTo FROM UserProfile p WHERE p.id = 1 AND p.caughtUpTo <= :today")
+    LocalDate caughtUpOnOrBefore(@Param("today") LocalDate today);
 
     @Query("SELECT MAX(t.txnDate) FROM Transaction t WHERE t.txnDate <= :today"
             + " AND t.txnType = 'expense' AND t.category NOT IN :excluded")
@@ -454,7 +460,7 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
      * {@code raw_ref='app:'||id} — never colliding with the loader's {@code import:...}
      * scheme, and ignored by reconciliation + {@code --replace-month} (both scoped to
      * {@code source='import'}). Native INSERT because the entity is deliberately immutable
-     * for trusted fields.
+     * for trusted fields. Returns 0 when an entry with this id is already there (Phase 13.4).
      */
     @Transactional
     @Modifying
@@ -469,8 +475,9 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
                  :description, NULL, 'app', 'confirmed', 1.00,
                  :categorizationSource, 1.00, 'HUMAN_CONFIRMED',
                  :rawRef, :splitStatus, 0)
+            ON CONFLICT DO NOTHING
             """, nativeQuery = true)
-    void insertAppTransaction(@Param("txnId") String txnId,
+    int insertAppTransaction(@Param("txnId") String txnId,
                               @Param("txnDate") LocalDate txnDate,
                               @Param("amount") BigDecimal amount,
                               @Param("txnType") String txnType,
@@ -583,7 +590,55 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
 
     /** Mark an entry as paid from a set-aside, or from the month again (null) — Phase 13.3. */
     @Modifying
-    @Query(value = "UPDATE transactions SET set_aside_id = :setAsideId, updated_at = now() WHERE txn_id = CAST(:txnId AS uuid)",
-            nativeQuery = true)
+    @Query(value = "UPDATE transactions SET set_aside_id = :setAsideId, version = version + 1, updated_at = now()"
+            + " WHERE txn_id = CAST(:txnId AS uuid)", nativeQuery = true)
     int assignSetAside(@Param("txnId") String txnId, @Param("setAsideId") Long setAsideId);
+
+    // ----------------------------------------------------------------- change and delete (Phase 13.4)
+    // Each names the version the form read: 0 rows means the entry changed meanwhile. Only an entry
+    // made in the app can change its trusted fields; an imported one belongs to the spreadsheet.
+
+    /** Rewrite an app entry. Direct SQL, because the entity has no setters for the trusted fields. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+            UPDATE transactions
+               SET txn_date = :txnDate, amount = :amount, txn_type = :txnType, category = :category,
+                   subcategory = :subcategory, merchant = :merchant, description = :description,
+                   categorization_source = :categorizationSource, categorization_confidence = 1.00,
+                   categorization_status = 'HUMAN_CONFIRMED', split_status = :splitStatus,
+                   set_aside_id = :setAsideId, version = version + 1, updated_at = now()
+             WHERE txn_id = CAST(:txnId AS uuid) AND version = :version AND source = 'app'
+            """, nativeQuery = true)
+    int updateAppTransaction(@Param("txnId") String txnId, @Param("version") long version,
+                             @Param("txnDate") LocalDate txnDate, @Param("amount") BigDecimal amount,
+                             @Param("txnType") String txnType, @Param("category") String category,
+                             @Param("subcategory") String subcategory, @Param("merchant") String merchant,
+                             @Param("description") String description,
+                             @Param("categorizationSource") String categorizationSource,
+                             @Param("splitStatus") String splitStatus, @Param("setAsideId") Long setAsideId);
+
+    /** Delete an app entry; its split items go with it (ON DELETE CASCADE). */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = "DELETE FROM transactions WHERE txn_id = CAST(:txnId AS uuid) AND version = :version AND source = 'app'",
+            nativeQuery = true)
+    int deleteAppTransaction(@Param("txnId") String txnId, @Param("version") long version);
+
+    /** The owner chose the subcategory: any entry, and no longer waiting for review. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+            UPDATE transactions
+               SET subcategory = :subcategory, categorization_source = 'HUMAN', categorization_confidence = 1.00,
+                   categorization_status = 'HUMAN_CONFIRMED', version = version + 1, updated_at = now()
+             WHERE txn_id = CAST(:txnId AS uuid) AND version = :version
+            """, nativeQuery = true)
+    int chooseSubcategory(@Param("txnId") String txnId, @Param("version") long version,
+                          @Param("subcategory") String subcategory);
+
+    /** The owner changed one of the split's items, so the split batch must leave it alone from now on. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+            UPDATE transactions SET split_status = 'HUMAN_CONFIRMED', version = version + 1, updated_at = now()
+             WHERE txn_id = CAST(:txnId AS uuid) AND version = :version
+            """, nativeQuery = true)
+    int ownSplit(@Param("txnId") String txnId, @Param("version") long version);
 }

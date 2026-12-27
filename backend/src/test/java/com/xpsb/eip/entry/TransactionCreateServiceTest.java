@@ -235,4 +235,18 @@ class TransactionCreateServiceTest {
 
         verify(repo, never()).assignSetAside(any(), any());
     }
+
+    // --- Phase 13.4: the same id twice adds one entry ---
+
+    @Test
+    void anIdBeingSavedAtThisVeryMoment_is409_notASecondEntry() {
+        // Two requests raced: ours inserted nothing, and the other's row isn't readable yet.
+        java.util.UUID id = java.util.UUID.randomUUID();
+        org.mockito.Mockito.when(repo.findById(id)).thenReturn(java.util.Optional.empty());   // insert returns 0
+
+        assertThatThrownBy(() -> service.create(new CreateTransactionCommand(TODAY, new BigDecimal("37"), "expense",
+                "Transport", null, null, "metro", null, null, 3L, id)))
+                .isInstanceOf(com.xpsb.eip.service.ConflictException.class);
+        verify(repo, never()).assignSetAside(any(), any());
+    }
 }

@@ -206,4 +206,17 @@ class LedgerServiceIntegrationTest {
         assertThat(lines).filteredOn(l -> !l.date().equals(DEC_6))
                 .allSatisfy(l -> assertThat(l.setAsideName()).isNull());
     }
+
+    // Phase 13.4: what a tap on the line can do — change all of it (made in the app), or its item.
+    @Test
+    void linesSayWhetherTheAppMadeThem_andWhichItemTheyAre() {
+        sql.update("UPDATE transactions SET source = 'app' WHERE raw_ref IN ('test:d6a', 'test:n29')");
+
+        List<LedgerService.Line> lines = ledger.page(new LedgerService.Query(0, 50, null, null, null)).lines();
+
+        assertThat(lines).filteredOn(LedgerService.Line::app).extracting(LedgerService.Line::label)
+                .containsExactly("sandwich", "juice", "cloud credits");
+        assertThat(lines).filteredOn(l -> l.itemId() != null).extracting(LedgerService.Line::label)
+                .containsExactly("sandwich", "juice");
+    }
 }

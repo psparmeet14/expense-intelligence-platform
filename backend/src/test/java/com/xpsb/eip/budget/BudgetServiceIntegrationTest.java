@@ -138,6 +138,22 @@ class BudgetServiceIntegrationTest {
     }
 
     @Test
+    void theMonthTheCommitmentsWereFirstSaved_isKept() {
+        // Phase 13.4: it can't be worked out later, and earlier months have nothing to compare with.
+        JdbcTemplate sql = new JdbcTemplate(dataSource);
+        service.update(List.of(new BudgetService.Change("Groceries", new BigDecimal("6000"))));
+        assertThat(sql.queryForObject("SELECT commitments_since FROM user_profile", LocalDate.class)).isNull();
+
+        service.update(List.of(new BudgetService.Change("Rent", new BigDecimal("12000"))), true);
+        assertThat(sql.queryForObject("SELECT commitments_since FROM user_profile", LocalDate.class)).isEqualTo(DEC_1);
+
+        sql.update("UPDATE user_profile SET commitments_since = DATE '2026-10-01'");
+        service.update(List.of(new BudgetService.Change("Rent", new BigDecimal("12500"))), true);
+        assertThat(sql.queryForObject("SELECT commitments_since FROM user_profile", LocalDate.class))
+                .isEqualTo(LocalDate.of(2026, 10, 1));
+    }
+
+    @Test
     void savingTheCommitments_leavesTheProfileVersionAlone_soAnOpenProfileFormStillSaves() {
         // Review fix: Plan's profile form reads the version once, when the tab opens. Saving the
         // commitments on the same tab must not make that version stale (409 on the next save).
