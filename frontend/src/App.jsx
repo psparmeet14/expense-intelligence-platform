@@ -11,6 +11,7 @@ import { PrivacyProvider, usePrivacy } from './lib/privacy.jsx';
 import Login from './components/Login.jsx';
 import AccountMenu from './components/AccountMenu.jsx';
 import AddSheet from './components/AddSheet.jsx';
+import Held from './components/Held.jsx';
 import Sheet from './components/Sheet.jsx';
 import { CantReach, WaitingButton, WaitingList, placeName } from './components/Waiting.jsx';
 import { DesktopTabs, EyeButton, TAB_BAR_HEIGHT, TabBar } from './components/Navigation.jsx';
@@ -25,15 +26,22 @@ export default function App() {
   // login/logout so every useApi re-fetches with the new session.
   const session = useSession();
   const { auth, reach } = session;
-  // Without the Mac (home build): known to be out of reach, or slow to say who this is.
-  const alone = reach === 'down' || (reach === 'slow' && auth.loading);
+  const [adding, setAdding] = useState(false);
+  // Without the Mac (home build): known to be out of reach, or slow to say who this is. Or it turned out
+  // to want a sign-in while an expense was being typed: that's finished first, and kept until then.
+  const alone = reach === 'down' || (reach === 'slow' && auth.loading) || (adding && !auth.authenticated);
 
-  if (!alone && auth.loading) return null;
-  if (!alone && !auth.authenticated) return <Login demoLogin={auth.demoLogin} onLogin={session.signedIn} />;
   return (
-    <PrivacyProvider>
-      <Dashboard key={session.version} auth={auth} session={session} alone={alone} />
-    </PrivacyProvider>
+    <>
+      {!auth.loading && !auth.authenticated && (
+        <Held away={alone}><Login demoLogin={auth.demoLogin} onLogin={session.signedIn} /></Held>
+      )}
+      {(alone || (!auth.loading && auth.authenticated)) && (
+        <PrivacyProvider>
+          <Dashboard key={session.version} auth={auth} session={session} alone={alone} adding={adding} setAdding={setAdding} />
+        </PrivacyProvider>
+      )}
+    </>
   );
 }
 
@@ -41,9 +49,9 @@ export default function App() {
  * The signed-in app (Phase 13.2): four tabs — Home, Activity, Plan, Insights — kept in the
  * address; a bottom tab bar on a phone, header tabs on desktop; Add as a sheet from anywhere.
  * Phase 13.4 part B: `alone`, without the Mac, there are no figures, only adding and what's waiting.
- * The add sheet stays open across the two, so nothing half typed is lost.
+ * The add sheet stays open across the two, and a page with something half typed comes back as it was.
  */
-function Dashboard({ auth, session, alone }) {
+function Dashboard({ auth, session, alone, adding, setAdding }) {
   const readOnly = auth.role === 'DEMO';
   const isMobile = useIsMobile();
   const { salaryHidden, toggleSalary } = usePrivacy();
@@ -51,7 +59,6 @@ function Dashboard({ auth, session, alone }) {
   // Bumped after a save anywhere so every view re-fetches (no page reload).
   const [dataVersion, setDataVersion] = useState(0);
   const refresh = () => setDataVersion((v) => v + 1);
-  const [adding, setAdding] = useState(false);
   // What was just done: { text }, plus `added` ({ id, version, what }) while it can be undone.
   const [note, setNote] = useState(null);
 
@@ -147,21 +154,23 @@ function Dashboard({ auth, session, alone }) {
           </div>
         </header>
 
-        {alone && (
+        {alone && session.reach !== 'ok' && (
           <CantReach trying={session.reach === 'slow'} canAdd={!!openAdd} mobile={isMobile} items={waiting}
                      onAdd={openAdd} onRemove={dropWaiting} onRetry={() => session.back(1)} />
         )}
-        {!alone && tab === 'home' && (
-          <Home refreshKey={dataVersion} mobile={isMobile} onAdd={openAdd} onNothingSince={readOnly ? undefined : nothingSince} onGo={setTab} />
-        )}
-        {!alone && tab === 'activity' && (
-          <Activity refreshKey={dataVersion} readOnly={readOnly}
-                    onChanged={(text) => { refresh(); if (text) setNote({ text }); }} />
-        )}
-        {!alone && tab === 'plan' && <Plan readOnly={readOnly} refreshKey={dataVersion} onSaved={refresh} />}
-        {!alone && tab === 'insights' && (
-          <Insights months={months} month={month} onMonth={setMonth} refreshKey={dataVersion} onSetSalary={() => setTab('plan')} />
-        )}
+        <Held away={alone}>
+          {tab === 'home' && (
+            <Home refreshKey={dataVersion} mobile={isMobile} onAdd={openAdd} onNothingSince={readOnly ? undefined : nothingSince} onGo={setTab} />
+          )}
+          {tab === 'activity' && (
+            <Activity refreshKey={dataVersion} readOnly={readOnly}
+                      onChanged={(text) => { refresh(); if (text) setNote({ text }); }} />
+          )}
+          {tab === 'plan' && <Plan readOnly={readOnly} refreshKey={dataVersion} onSaved={refresh} />}
+          {tab === 'insights' && (
+            <Insights months={months} month={month} onMonth={setMonth} refreshKey={dataVersion} onSetSalary={() => setTab('plan')} />
+          )}
+        </Held>
       </div>
 
       {isMobile && !alone && <TabBar tab={tab} onChange={setTab} onAdd={openAdd} />}

@@ -50,8 +50,8 @@ function looksMultiItem(desc) {
  * draws that balance down instead of this month's money; what the balance can't cover is
  * everyday spending, which the server works out.
  *
- * Part B: in the home build an expense the Mac didn't answer for is kept on this device, and
- * `onCreated` gets `{ waiting: true, what }`. `alone` says the Mac is known to be out of reach, so
+ * Part B: in the home build an expense the Mac didn't answer for, or wants a sign-in for, is kept on
+ * this device, and `onCreated` gets `{ waiting: true, what }`. `alone` says that's known already, so
  * it's kept at once instead of after five seconds. What the server refuses is shown here as before.
  */
 export default function AddTransaction({ entry = null, mobile = false, alone = false, onCreated, onChanged, note = null }) {
@@ -214,13 +214,13 @@ export default function AddTransaction({ entry = null, mobile = false, alone = f
         const saved = await createTransaction(body);
         return { id: saved.id, version: saved.version, what };
       } catch (err) {
-        if (!isHome() || !err.unreachable) throw err;
+        if (!isHome() || !(err.unreachable || err.status === 401)) throw err;
       }
     }
     try {
       keepWaiting(body, what);
     } catch {
-      throw new Error("Can't reach your Mac, and there's no room to keep this here. It isn't saved yet.");
+      throw new Error("This can't be sent now, and there's no room to keep it here. It isn't saved yet.");
     }
     return { waiting: true, what };
   }

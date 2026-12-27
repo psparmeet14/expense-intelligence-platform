@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchMe, logout } from '../api/auth.js';
-import { isHome, UNREACHED } from './home.js';
+import { isHome, SIGNED_OUT, UNREACHED } from './home.js';
 import { forgetKept } from './kept.js';
 import { sendWaiting } from './outbox.js';
 
@@ -14,7 +14,9 @@ const EVERY_MS = 30000;
  * doesn't answer looks signed out, as before.
  *
  * The home build asks again when the app comes back to the front, when the phone is back online, when
- * something else went unanswered, and every 30 seconds while the Mac is out of reach. Each time it answers, what's waiting is sent.
+ * something else went unanswered or was answered with "signed out", and every 30 seconds while the Mac
+ * is out of reach. When it's back, what's waiting is sent. Finding nobody signed in, for whatever reason,
+ * clears what the add form had kept here.
  * `returns` counts the times the figures should be read again because the app or the Mac came back;
  * `arrived` is `{ count }`, new each time waiting entries got there. `version` changes with who is
  * signed in.
@@ -41,6 +43,7 @@ export function useSession() {
         for (let left = tries; ; left -= 1) {
           try {
             const me = await fetchMe();
+            if (isHome() && !me.authenticated) forgetKept();
             setAuth({ loading: false, ...me });
             setReach('ok');
             return me.authenticated;
@@ -82,6 +85,7 @@ export function useSession() {
     const onBack = () => { if (visible()) back(); };
     // Only checks: sending or reading again here could go round in circles.
     const onUnreached = () => { if (reachRef.current === 'ok') check(2); };
+    const onSignedOut = () => { check(); };
     const tick = setInterval(() => {
       if (!visible()) return;
       if (reachRef.current === 'down') back(1); else send();
@@ -89,11 +93,13 @@ export function useSession() {
     document.addEventListener('visibilitychange', onBack);
     window.addEventListener('online', onBack);
     window.addEventListener(UNREACHED, onUnreached);
+    window.addEventListener(SIGNED_OUT, onSignedOut);
     return () => {
       clearInterval(tick);
       document.removeEventListener('visibilitychange', onBack);
       window.removeEventListener('online', onBack);
       window.removeEventListener(UNREACHED, onUnreached);
+      window.removeEventListener(SIGNED_OUT, onSignedOut);
     };
   }, [back, check, send]);
 
@@ -102,7 +108,7 @@ export function useSession() {
     try {
       await logout();
     } catch (err) {
-      if (isHome() && err.unreachable) return;   // still signed in, and the app says it can't reach the Mac
+      if (isHome() && err.unreachable) return;   // no pretending: the app says it can't reach the Mac, and asks who's signed in
     }
     forgetKept();             // what's waiting stays: it's the only copy, and goes after the next sign-in
     setArrived(null);

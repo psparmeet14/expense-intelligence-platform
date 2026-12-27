@@ -22,6 +22,9 @@ final class EntryRules {
 
     private static final Set<String> VALID_TXN_TYPES = Set.of("expense", "income", "investment", "transfer");
 
+    /** What {@code transactions.amount}, a DECIMAL(12,2), can hold. */
+    private static final BigDecimal MOST = new BigDecimal("9999999999.99");
+
     private final SubcategoryCatalog catalog;
     private final Clock clock;
 
@@ -42,6 +45,9 @@ final class EntryRules {
     Checked check(CreateTransactionCommand cmd) {
         if (cmd.amount() == null || cmd.amount().signum() <= 0) {
             throw new UnprocessableException("amount must be greater than 0");
+        }
+        if (cmd.amount().compareTo(MOST) > 0) {
+            throw new UnprocessableException("amount is too large");
         }
         if (cmd.date() == null || cmd.date().isAfter(LocalDate.now(clock))) {
             throw new UnprocessableException("date must not be in the future");

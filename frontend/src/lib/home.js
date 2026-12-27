@@ -7,10 +7,12 @@ export const isHome = () => import.meta.env.VITE_HOME === '1';
 
 /** How long to wait for the Mac before going on without it. */
 export const REACH_MS = 5000;
-/** Figures get longer: some take the server a moment. */
-export const READ_MS = 10000;
+/** Everything else gets longer: some figures take the server a moment. */
+export const ANSWER_MS = 10000;
 /** Told to the window when the Mac didn't answer something, so the app can check on it. */
 export const UNREACHED = 'eip:unreached';
+/** The same when it answered that nobody is signed in. */
+export const SIGNED_OUT = 'eip:signed-out';
 
 /** localStorage can throw (private mode, blocked site data): reading then finds nothing. */
 export function readStored(key, otherwise) {

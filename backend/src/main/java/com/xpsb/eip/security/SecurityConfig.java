@@ -2,6 +2,7 @@ package com.xpsb.eip.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xpsb.eip.web.dto.MeResponse;
+import jakarta.servlet.DispatcherType;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -100,6 +101,9 @@ public class SecurityConfig {
                 .addFilterAfter(new QueryRateLimitFilter(props.queryRateLimit().limit(),
                         props.queryRateLimit().window(), Clock.systemUTC(), om), AuthorizationFilter.class)
                 .authorizeHttpRequests(auth -> auth
+                        // The server's own error answers. Closed, a failure would reach the browser as
+                        // a 401 or 403, which means signed out. Asking for /error stays closed.
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         // /api/auth/demo is open either way: with demo-login off nothing serves
                         // it and it 404s instead of advertising itself with a 401.
                         .requestMatchers("/api/auth/me", "/api/auth/login", "/api/auth/demo").permitAll()

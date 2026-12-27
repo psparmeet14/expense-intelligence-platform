@@ -627,6 +627,13 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
             nativeQuery = true)
     int deleteAppTransaction(@Param("txnId") String txnId, @Param("version") long version);
 
+    @Modifying
+    @Query(value = "INSERT INTO deleted_entry (txn_id) VALUES (CAST(:txnId AS uuid)) ON CONFLICT DO NOTHING", nativeQuery = true)
+    void rememberDeleted(@Param("txnId") String txnId);
+
+    @Query(value = "SELECT EXISTS (SELECT 1 FROM deleted_entry WHERE txn_id = CAST(:txnId AS uuid))", nativeQuery = true)
+    boolean wasDeleted(@Param("txnId") String txnId);
+
     /** The owner chose the subcategory: any entry, and no longer waiting for review. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """

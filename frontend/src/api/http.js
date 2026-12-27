@@ -1,4 +1,4 @@
-import { isHome, READ_MS, UNREACHED } from '../lib/home.js';
+import { ANSWER_MS, isHome, SIGNED_OUT, UNREACHED } from '../lib/home.js';
 
 // The one fetch path for all API traffic (Phase 6). Everything the session-auth
 // flow needs lives here so the endpoint modules stay one-liners:
@@ -24,9 +24,11 @@ function cantReach(message) {
   return err;
 }
 
-async function problemError(res) {
+async function problemError(res, path) {
   if (res.status === 502 || res.status === 504) return cantReach(`${res.status} ${res.statusText}`);
-  let detail = `${res.status} ${res.statusText}`;
+  // At the sign-in itself a 401 is about the password.
+  if (isHome() && res.status === 401 && path !== '/api/auth/login') window.dispatchEvent(new Event(SIGNED_OUT));
+  let detail = isHome() && res.status >= 500 ? 'Something went wrong on your Mac.' : `${res.status} ${res.statusText}`;
   try {
     const problem = await res.json();
     if (problem.detail) detail = problem.detail;
@@ -40,10 +42,10 @@ async function problemError(res) {
  * `form: {...}` sends x-www-form-urlencoded (the login endpoint is Spring Security's
  * form-login filter); `body: {...}` sends JSON. 204 resolves to null. `timeoutMs` gives up on an
  * answer that takes longer, as unreachable; giving up through `signal` stays an AbortError. In the
- * home build every read has a limit, because a sleeping Mac doesn't refuse, it just never answers.
+ * home build everything has a limit, because a sleeping Mac doesn't refuse, it just never answers.
  */
 export async function apiFetch(path, { signal, timeoutMs, ...request } = {}) {
-  timeoutMs ??= isHome() && (request.method ?? 'GET') === 'GET' ? READ_MS : undefined;
+  timeoutMs ??= isHome() ? ANSWER_MS : undefined;
   if (!timeoutMs) return send(path, request, signal);
   const ctrl = new AbortController();
   const stop = () => ctrl.abort();
@@ -76,7 +78,7 @@ async function send(path, { method = 'GET', body, form }, signal) {
   }
   try {
     const res = await fetch(API_BASE + path, { method, credentials: 'include', headers, body: payload, signal });
-    if (!res.ok) throw await problemError(res);
+    if (!res.ok) throw await problemError(res, path);
     return res.status === 204 ? null : await res.json();
   } catch (err) {
     // Every browser reports a failed connection, halfway through the answer included, as a TypeError.

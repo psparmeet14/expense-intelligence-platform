@@ -1,12 +1,14 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 /**
  * A sheet over the current tab (Phase 13.2): from the bottom on a phone, a centred dialog on
  * desktop. Escape, the close button or the backdrop close it.
  */
 export default function Sheet({ title, mobile, onClose, children }) {
+  const box = useRef(null);
   useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    // Not while its page is hidden (Held): the key is for what's on screen.
+    const onKey = (e) => { if (e.key === 'Escape' && !box.current?.closest('[hidden]')) onClose(); };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [onClose]);
@@ -15,7 +17,7 @@ export default function Sheet({ title, mobile, onClose, children }) {
     <div onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
          style={{ position: 'fixed', inset: 0, zIndex: 60, background: 'oklch(0.2 0.01 260 / 0.32)',
                   display: 'flex', alignItems: mobile ? 'flex-end' : 'center', justifyContent: 'center' }}>
-      <div role="dialog" aria-modal="true" aria-label={title}
+      <div ref={box} role="dialog" aria-modal="true" aria-label={title}
            style={{ background: 'oklch(0.985 0.003 255)', width: mobile ? '100%' : 'min(520px, 92vw)',
                     maxHeight: mobile ? '92vh' : '88vh', overflowY: 'auto', boxSizing: 'border-box',
                     borderRadius: mobile ? '16px 16px 0 0' : 14,

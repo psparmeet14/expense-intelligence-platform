@@ -8,6 +8,7 @@ import com.xpsb.eip.domain.TransactionItem;
 import com.xpsb.eip.repository.TransactionItemRepository;
 import com.xpsb.eip.repository.TransactionRepository;
 import com.xpsb.eip.service.ConflictException;
+import com.xpsb.eip.service.GoneException;
 import com.xpsb.eip.setaside.SetAsideService;
 import com.xpsb.eip.split.ExtractedItem;
 import com.xpsb.eip.split.SplitStatus;
@@ -57,6 +58,7 @@ public class TransactionCreateService {
      * Adds the entry. When the form sent an id that is already saved (a double tap, or a retry after
      * a lost reply), the saved entry comes back and nothing is added. 409 if what's saved has other
      * details: the form was corrected after a reply went missing, and must not think it was heard.
+     * 410 if it was saved and then deleted: a late retry must not bring it back.
      */
     @Transactional
     public CreatedTransaction create(CreateTransactionCommand cmd) {
@@ -64,6 +66,9 @@ public class TransactionCreateService {
             Optional<CreatedTransaction> saved = saved(cmd);
             if (saved.isPresent()) {
                 return saved.get();
+            }
+            if (transactions.wasDeleted(cmd.id().toString())) {
+                throw new GoneException("This entry was deleted. Close this and add it again.");
             }
         }
         EntryRules.Checked e = rules.check(cmd);

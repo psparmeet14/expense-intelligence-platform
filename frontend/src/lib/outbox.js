@@ -1,4 +1,5 @@
 import { useMemo, useSyncExternalStore } from 'react';
+import { fetchMe } from '../api/auth.js';
 import { createTransaction, deleteEntry, getEntry } from '../api/entry.js';
 import { readStored } from './home.js';
 
@@ -8,7 +9,7 @@ import { readStored } from './home.js';
  * copy until it's sent, so nothing leaves the list except by arriving or by the owner's own Remove.
  */
 const WAITING = 'eip.waiting';   // [{ body, what, problem? }], oldest first; `body` is what the form sends
-const REMOVED = 'eip.removed';   // ids removed here that may have reached the Mac after all
+const REMOVED = 'eip.removed';   // [body] of those removed here, which may have reached the Mac after all
 
 const listeners = new Set();
 function store(key, list) {
@@ -42,7 +43,9 @@ export function keepWaiting(body, what) {
 
 /** The owner doesn't want it: it goes from here now, and from the Mac at the next contact if it got there. */
 export function removeWaiting(id) {
-  store(REMOVED, [...removed().filter((r) => r !== id), id]);
+  const entry = waiting().find((e) => e.body.id === id);
+  if (!entry) return;
+  store(REMOVED, [...removed().filter((b) => b.id !== id), entry.body]);
   store(WAITING, waiting().filter((e) => e.body.id !== id));
 }
 
@@ -54,24 +57,29 @@ export function sendWaiting() {
   return sending;
 }
 
-// Nothing more can be sent now: the Mac is out of reach, or wants a sign-in first.
-const mustStop = (err) => err.unreachable || err.status === 401 || err.status === 403;
+const refusedAccess = (err) => err.status === 401 || err.status === 403;
+
+/**
+ * Whether nothing more can be sent now: the Mac is out of reach, or wants a sign-in first. Being refused
+ * while still signed in is about that one entry, and must not hold up the ones behind it.
+ */
+const mustStop = async (err) => err.unreachable || (refusedAccess(err) && !(await fetchMe()).authenticated);
 
 async function sendAll() {
   let arrived = 0;
   const tried = new Set();
   try {
     for (;;) {
-      const gone = removed().find((id) => !tried.has(`removed ${id}`));
+      const gone = removed().find((b) => !tried.has(`removed ${b.id}`));
       const next = waiting().find((e) => !tried.has(e.body.id));
       if (gone) {
-        tried.add(`removed ${gone}`);
-        if (await takeBack(gone)) store(REMOVED, removed().filter((id) => id !== gone));
+        tried.add(`removed ${gone.id}`);
+        if (await takeBack(gone)) store(REMOVED, removed().filter((b) => b.id !== gone.id));
       } else if (next) {
         tried.add(next.body.id);
-        const problem = await deliver(next.body);
-        if (problem === null) {
-          arrived += 1;
+        const { problem, added } = await deliver(next.body);
+        if (!problem) {
+          arrived += added;
           store(WAITING, waiting().filter((e) => e.body.id !== next.body.id));
         } else {
           store(WAITING, waiting().map((e) => (e.body.id === next.body.id ? { ...e, problem } : e)));
@@ -81,21 +89,23 @@ async function sendAll() {
       }
     }
   } catch (err) {
-    if (!mustStop(err)) throw err;
+    if (!err.unreachable && !refusedAccess(err)) throw err;
     return arrived;
   }
 }
 
-/** Null once the Mac has it, else why it was refused. It's tried again next time: some reasons pass. */
-async function deliver(body) {
+/** `{ added }` once it needs no more sending, else `{ problem }`. It's tried again next time: some reasons pass. */
+async function deliver(body, again = true) {
   try {
     await createTransaction(body);
-    return null;
+    return { added: 1 };
   } catch (err) {
-    if (mustStop(err)) throw err;
-    // It got there before, and was changed on the Mac since: that one counts.
-    if (err.status === 409 && await onTheMac(body.id)) return null;
-    return err.message;
+    if (await mustStop(err)) throw err;
+    if (refusedAccess(err) && again) return deliver(body, false);   // asking who's signed in renewed the token
+    // It got there before. Changed on the Mac since: that one counts. Deleted there: it stays deleted.
+    if (err.status === 409 && await onTheMac(body.id)) return { added: 1 };
+    if (err.status === 410) return { added: 0 };
+    return { problem: err.message };
   }
 }
 
@@ -103,19 +113,20 @@ async function onTheMac(id) {
   try {
     return await getEntry(id);
   } catch (err) {
-    if (mustStop(err)) throw err;
+    if (await mustStop(err)) throw err;
     return null;
   }
 }
 
-/** True once the Mac doesn't have it (any more). */
-async function takeBack(id) {
+/** True once there's nothing left to take back: the Mac doesn't have it, or it was changed there since. */
+async function takeBack(body) {
   try {
-    const { version } = await getEntry(id);
-    await deleteEntry(id, version);
+    await getEntry(body.id);                               // not there: nothing to do
+    const { version } = await createTransaction(body);     // the saved one comes back only if it's still as sent
+    await deleteEntry(body.id, version);
     return true;
   } catch (err) {
-    if (mustStop(err)) throw err;
-    return err.status === 404;
+    if (await mustStop(err)) throw err;
+    return [404, 409, 410].includes(err.status);
   }
 }
