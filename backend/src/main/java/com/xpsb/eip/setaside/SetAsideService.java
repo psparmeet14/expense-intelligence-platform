@@ -111,6 +111,9 @@ public class SetAsideService {
         }
     }
 
+    /** One set-aside over a month (Phase 13.4 part D): put aside, paid from it, and what was in it at the end. */
+    public record MonthEnd(Long id, String name, BigDecimal added, BigDecimal paid, BigDecimal balance) {}
+
     // ----------------------------------------------------------------- reads
 
     @Transactional(readOnly = true)
@@ -137,21 +140,54 @@ public class SetAsideService {
     /** {@code month}'s amounts and draws, for flexible money and the past-month card. */
     @Transactional(readOnly = true)
     public MonthView month(YearMonth month) {
+        return month(month, month.atEndOfMonth());
+    }
+
+    /**
+     * The same with the draws up to and including {@code upTo}. Payments draw in date order, so what a
+     * later one took doesn't change an earlier day.
+     */
+    @Transactional(readOnly = true)
+    public MonthView month(YearMonth month, LocalDate upTo) {
         List<Line> monthAmounts = new ArrayList<>();
         List<Line> draws = new ArrayList<>();
         Map<String, BigDecimal> byCategory = new HashMap<>();
         for (Replay r : replayAll()) {
-            r.coveredByCategory.getOrDefault(month, Map.of()).forEach((c, v) -> byCategory.merge(c, v, BigDecimal::add));
             BigDecimal amount = r.amountIn(month);
             if (amount.signum() > 0) {
                 monthAmounts.add(new Line(r.setAside.getId(), r.setAside.getName(), amount));
             }
-            BigDecimal drawn = r.coveredIn.getOrDefault(month, ZERO);
+            for (Draw d : r.draws) {
+                if (d.within(month.atDay(1), upTo)) {
+                    byCategory.merge(d.category(), d.amount(), BigDecimal::add);
+                }
+            }
+            BigDecimal drawn = r.drawnBetween(month.atDay(1), upTo);
             if (drawn.signum() > 0) {
                 draws.add(new Line(r.setAside.getId(), r.setAside.getName(), drawn));
             }
         }
         return new MonthView(month, monthAmounts, draws, byCategory);
+    }
+
+    /** Every set-aside that had something put in, paid or left in {@code month}, as it stood at its end. */
+    @Transactional(readOnly = true)
+    public List<MonthEnd> monthEnds(YearMonth month) {
+        List<MonthEnd> out = new ArrayList<>();
+        for (Replay r : replayAll()) {
+            YearMonth start = YearMonth.from(r.setAside.getStartedOn());
+            BigDecimal balance = ZERO;
+            for (YearMonth m = start; !m.isAfter(month); m = m.plusMonths(1)) {
+                balance = balance.add(r.amountIn(m));
+            }
+            balance = balance.subtract(r.drawnBetween(r.setAside.getStartedOn(), month.atEndOfMonth()));
+            BigDecimal added = r.amountIn(month);
+            BigDecimal paid = r.drawnBetween(month.atDay(1), month.atEndOfMonth());
+            if (added.signum() > 0 || paid.signum() > 0 || balance.signum() > 0) {
+                out.add(new MonthEnd(r.setAside.getId(), r.setAside.getName(), added, paid, balance));
+            }
+        }
+        return out;
     }
 
     /** True when {@code id} names a set-aside that can still be paid from (it's listed). */
@@ -268,12 +304,18 @@ public class SetAsideService {
 
     // ----------------------------------------------------------------- the replay
 
+    /** What a payment drew from a set-aside: its covered part. */
+    private record Draw(LocalDate day, String category, BigDecimal amount) {
+        boolean within(LocalDate from, LocalDate to) {
+            return !day.isBefore(from) && !day.isAfter(to);
+        }
+    }
+
     /** One set-aside replayed up to the current month. */
     private static final class Replay {
         final SetAside setAside;
         final List<SetAsideAmount> rows;
-        final Map<YearMonth, BigDecimal> coveredIn = new HashMap<>();
-        final Map<YearMonth, Map<String, BigDecimal>> coveredByCategory = new HashMap<>();
+        final List<Draw> draws = new ArrayList<>();
         BigDecimal saved = ZERO;
         BigDecimal paid = ZERO;
         BigDecimal balance = ZERO;
@@ -281,6 +323,10 @@ public class SetAsideService {
         Replay(SetAside setAside, List<SetAsideAmount> rows) {
             this.setAside = setAside;
             this.rows = rows;
+        }
+
+        BigDecimal drawnBetween(LocalDate from, LocalDate to) {
+            return draws.stream().filter(d -> d.within(from, to)).map(Draw::amount).reduce(ZERO, BigDecimal::add);
         }
 
         /** The amount put aside in {@code month}: zero before it started or from its closing month. */
@@ -324,8 +370,7 @@ public class SetAsideService {
                     BigDecimal covered = p.getAmount().min(r.balance.max(ZERO)).setScale(2, RoundingMode.HALF_UP);
                     r.balance = r.balance.subtract(covered);
                     r.paid = r.paid.add(covered);
-                    r.coveredIn.merge(m, covered, BigDecimal::add);
-                    r.coveredByCategory.computeIfAbsent(m, k -> new HashMap<>()).merge(p.getCategory(), covered, BigDecimal::add);
+                    r.draws.add(new Draw(p.getTxnDate(), p.getCategory(), covered));
                 }
             }
             // Payments dated before the set-aside started draw nothing: nothing was put aside yet.

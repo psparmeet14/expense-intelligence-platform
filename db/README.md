@@ -90,6 +90,8 @@ is at risk. It's read back in full before it replaces the day's file. The newest
 
 - `backups/daily/backup.log` says what each run did. With the database off it skips quietly; any
   other failure shows a Mac notification, once a day.
+- **If the last good copy is more than three days old,** the weekly check-in and the month's wrap-up on
+  Home say so.
 - `./db/restore-check.sh` restores the newest iCloud copy into a scratch database, compares it with
   the live one, and removes the scratch database. Run it now and then.
 - `./db/install-backup.sh remove` stops it. Run the installer again after moving this folder.

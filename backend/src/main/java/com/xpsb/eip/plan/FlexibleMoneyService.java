@@ -8,6 +8,7 @@ import com.xpsb.eip.repository.CategoryBudgetRepository;
 import com.xpsb.eip.repository.TransactionRepository;
 import com.xpsb.eip.repository.UserProfileRepository;
 import com.xpsb.eip.repository.projection.CategoryMonthTotal;
+import com.xpsb.eip.repository.projection.CategoryTotal;
 import com.xpsb.eip.salary.SalaryService;
 import com.xpsb.eip.service.TypicalSpend;
 import com.xpsb.eip.service.model.Freshness;
@@ -21,6 +22,7 @@ import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -111,6 +113,14 @@ public class FlexibleMoneyService {
                               BigDecimal keeps, BigDecimal keepsPct, BigDecimal savingsTargetPct,
                               BigDecimal everydayBudgets, BigDecimal everydayOver) {}
 
+    /**
+     * A finished month against its plan (Phase 13.4 part D). {@code flexible} and {@code flexibleLeft}
+     * are null, and {@code commitmentItems} empty, for a month without a plan: before the commitments
+     * were first saved, or without a salary.
+     */
+    public record PastMonth(YearMonth month, BigDecimal flexible, BigDecimal everydaySpent, BigDecimal flexibleLeft,
+                            List<Commitment> commitmentItems) {}
+
     public FlexibleMonth current() {
         YearMonth month = YearMonth.now(clock);
         LocalDate today = LocalDate.now(clock);
@@ -121,46 +131,79 @@ public class FlexibleMoneyService {
         BigDecimal pay = salary.salaryFor(month);
         boolean commitmentsSet = profile().map(UserProfile::isCommitmentsSet).orElse(false);
         Map<String, BigDecimal> commitmentBy = commitmentsIn(month);
-        Map<String, BigDecimal> spentBy = totals("expense", month);
-        BigDecimal invested = sum(totals("investment", month).values());
-
-        List<Commitment> items = new ArrayList<>();
-        for (String category : Categories.ALL) {
-            BigDecimal amount = commitmentBy.get(category);
-            if (amount != null) {
-                BigDecimal paid = GoalType.forCategory(category) == GoalType.TARGET
-                        ? invested : spentBy.getOrDefault(category, ZERO);
-                items.add(new Commitment(category, amount, paid));
-            }
-        }
+        Spent spent = spentIn(month, month.atEndOfMonth());
         BigDecimal commitments = sum(commitmentBy.values());
-
-        SetAsideService.MonthView sa = setAsides.month(month);
+        SetAsideService.MonthView sa = spent.setAsides();
         BigDecimal setAsideTotal = sa.amountTotal();
-        BigDecimal paidFrom = sa.drawTotal();
-
-        BigDecimal everyday = ZERO;
-        Map<String, BigDecimal> netBy = new HashMap<>();
-        spentBy.forEach((c, v) -> netBy.put(c, v.subtract(sa.drawsByCategory().getOrDefault(c, ZERO))));
-        netBy.put(Categories.INVESTMENT, invested);
-        for (Map.Entry<String, BigDecimal> e : netBy.entrySet()) {
-            BigDecimal net = e.getValue();
-            BigDecimal commitment = Categories.FIXED.contains(e.getKey()) ? commitmentBy.get(e.getKey()) : null;
-            everyday = everyday.add(commitment == null ? net : net.subtract(commitment).max(ZERO));
-        }
-        everyday = everyday.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal everyday = sum(everydayBy(commitmentBy, spent).values());
 
         BigDecimal typical = typicalEveryday(month);
         BigDecimal flexible = null, left = null, perDay = null, projected = null;
         if (pay != null && commitmentsSet) {
-            flexible = pay.subtract(commitments).subtract(setAsideTotal).setScale(2, RoundingMode.HALF_UP);
+            flexible = flexible(pay, commitments, setAsideTotal);
             left = flexible.subtract(everyday);
             perDay = left.divide(BigDecimal.valueOf(daysLeft), 2, RoundingMode.HALF_UP);
             projected = typical == null ? null : left.subtract(typical.multiply(BigDecimal.valueOf(daysLeft))
                     .divide(BigDecimal.valueOf(daysInMonth), 2, RoundingMode.HALF_UP));
         }
-        return new FlexibleMonth(month, pay, commitmentsSet, commitments, items, setAsideTotal, sa.amounts(),
-                paidFrom, sa.draws(), flexible, everyday, left, daysLeft, daysInMonth, perDay, typical, projected, fresh);
+        return new FlexibleMonth(month, pay, commitmentsSet, commitments, commitmentItems(commitmentBy, spent),
+                setAsideTotal, sa.amounts(), sa.drawTotal(), sa.draws(), flexible, everyday, left, daysLeft,
+                daysInMonth, perDay, typical, projected, fresh);
+    }
+
+    // ------------------------------------------- past days and months (Phase 13.4 part D)
+
+    /** How a finished month went against its plan, by the same sums as {@link #current()}. */
+    public PastMonth past(YearMonth month) {
+        Map<String, BigDecimal> commitmentBy = commitmentsIn(month);
+        Spent spent = spentIn(month, month.atEndOfMonth());
+        BigDecimal everyday = sum(everydayBy(commitmentBy, spent).values());
+        BigDecimal flexible = plannedFlexible(month);
+        return new PastMonth(month, flexible, everyday, flexible == null ? null : flexible.subtract(everyday),
+                flexible == null ? List.of() : commitmentItems(commitmentBy, spent));
+    }
+
+    /**
+     * Everyday spending from {@code from} to {@code to}, both included, per category: how much
+     * "everyday spent" rose over those days. Days in two months add the two months' parts, because a
+     * commitment starts again on the 1st.
+     */
+    public Map<String, BigDecimal> everydayBetween(LocalDate from, LocalDate to) {
+        Map<String, BigDecimal> out = new HashMap<>();
+        for (YearMonth m = YearMonth.from(from); !m.isAfter(YearMonth.from(to)); m = m.plusMonths(1)) {
+            Map<String, BigDecimal> commitmentBy = commitmentsIn(m);
+            LocalDate last = to.isBefore(m.atEndOfMonth()) ? to : m.atEndOfMonth();
+            everydayBy(commitmentBy, spentIn(m, last)).forEach((c, v) -> out.merge(c, v, BigDecimal::add));
+            if (from.isAfter(m.atDay(1))) {
+                everydayBy(commitmentBy, spentIn(m, from.minusDays(1)))
+                        .forEach((c, v) -> out.merge(c, v.negate(), BigDecimal::add));
+            }
+        }
+        return out;
+    }
+
+    /**
+     * What the plan allows from {@code from} to {@code to}, both included: each day's share of its
+     * month's flexible money. Null when any of those days is in a month without a plan.
+     */
+    public BigDecimal allowedBetween(LocalDate from, LocalDate to) {
+        BigDecimal allowed = ZERO;
+        for (YearMonth m = YearMonth.from(from); !m.isAfter(YearMonth.from(to)); m = m.plusMonths(1)) {
+            BigDecimal flexible = plannedFlexible(m);
+            if (flexible == null) {
+                return null;
+            }
+            allowed = allowed.add(flexible.multiply(BigDecimal.valueOf(daysIn(m, from, to)))
+                    .divide(BigDecimal.valueOf(m.lengthOfMonth()), 2, RoundingMode.HALF_UP));
+        }
+        return allowed;
+    }
+
+    /** How many of the days from {@code from} to {@code to}, both included, are in {@code month}. */
+    public static int daysIn(YearMonth month, LocalDate from, LocalDate to) {
+        LocalDate first = from.isAfter(month.atDay(1)) ? from : month.atDay(1);
+        LocalDate last = to.isBefore(month.atEndOfMonth()) ? to : month.atEndOfMonth();
+        return (int) Math.max(0, ChronoUnit.DAYS.between(first, last) + 1);
     }
 
     public PlanSummary plan() {
@@ -192,7 +235,7 @@ public class FlexibleMoneyService {
             return new PlanSummary(month, pay, false, commitments, setAsideTotal, null, null,
                     null, null, target, everydayBudgets, null);
         }
-        BigDecimal flexible = pay.subtract(commitments).subtract(setAsideTotal).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal flexible = flexible(pay, commitments, setAsideTotal);
         BigDecimal perDay = flexible.divide(BigDecimal.valueOf(month.lengthOfMonth()), 2, RoundingMode.HALF_UP);
         BigDecimal keepsPct = keeps.multiply(HUNDRED).divide(pay, 1, RoundingMode.HALF_UP);
         BigDecimal over = everydayBudgets.subtract(flexible);
@@ -201,6 +244,61 @@ public class FlexibleMoneyService {
     }
 
     // ----------------------------------------------------------------- helpers
+
+    private static BigDecimal flexible(BigDecimal pay, BigDecimal commitments, BigDecimal setAsides) {
+        return pay.subtract(commitments).subtract(setAsides).setScale(2, RoundingMode.HALF_UP);
+    }
+
+    /** {@code month}'s flexible money; null before the commitments were first saved, or without a salary. */
+    private BigDecimal plannedFlexible(YearMonth month) {
+        LocalDate since = profile().filter(UserProfile::isCommitmentsSet).map(UserProfile::getCommitmentsSince).orElse(null);
+        BigDecimal pay = salary.salaryFor(month);
+        if (since == null || month.isBefore(YearMonth.from(since)) || pay == null) {
+            return null;
+        }
+        return flexible(pay, sum(commitmentsIn(month).values()), setAsides.month(month).amountTotal());
+    }
+
+    /** A month's money out up to a day: expenses per category, investments, and the set-asides' part. */
+    private record Spent(Map<String, BigDecimal> byCategory, BigDecimal invested, SetAsideService.MonthView setAsides) {}
+
+    /** Up to the month's last day means all of it, entries dated ahead included. */
+    private Spent spentIn(YearMonth month, LocalDate upTo) {
+        if (!upTo.isBefore(month.atEndOfMonth())) {
+            return new Spent(totals("expense", month), sum(totals("investment", month).values()), setAsides.month(month));
+        }
+        return new Spent(totals("expense", month, upTo), sum(totals("investment", month, upTo).values()),
+                setAsides.month(month, upTo));
+    }
+
+    /**
+     * Everyday spending per category, after what set-asides covered: only the part above the
+     * commitment in a fixed category that has one.
+     */
+    private static Map<String, BigDecimal> everydayBy(Map<String, BigDecimal> commitmentBy, Spent spent) {
+        Map<String, BigDecimal> out = new HashMap<>();
+        spent.byCategory().forEach((c, v) ->
+                out.put(c, v.subtract(spent.setAsides().drawsByCategory().getOrDefault(c, ZERO))));
+        out.put(Categories.INVESTMENT, spent.invested());
+        out.replaceAll((c, net) -> {
+            BigDecimal commitment = Categories.FIXED.contains(c) ? commitmentBy.get(c) : null;
+            return commitment == null ? net : net.subtract(commitment).max(ZERO);
+        });
+        return out;
+    }
+
+    private static List<Commitment> commitmentItems(Map<String, BigDecimal> commitmentBy, Spent spent) {
+        List<Commitment> items = new ArrayList<>();
+        for (String category : Categories.ALL) {
+            BigDecimal amount = commitmentBy.get(category);
+            if (amount != null) {
+                BigDecimal paid = GoalType.forCategory(category) == GoalType.TARGET
+                        ? spent.invested() : spent.byCategory().getOrDefault(category, ZERO);
+                items.add(new Commitment(category, amount, paid));
+            }
+        }
+        return items;
+    }
 
     /** The fixed categories' budgets in effect in {@code month}. */
     private Map<String, BigDecimal> commitmentsIn(YearMonth month) {
@@ -250,6 +348,14 @@ public class FlexibleMoneyService {
     private Map<String, BigDecimal> totals(String txnType, YearMonth month) {
         Map<String, BigDecimal> out = new HashMap<>();
         for (CategoryMonthTotal row : transactions.categoryMonthTotals(txnType, month.toString(), month.toString())) {
+            out.merge(row.getCategory(), row.getTotal(), BigDecimal::add);
+        }
+        return out;
+    }
+
+    private Map<String, BigDecimal> totals(String txnType, YearMonth month, LocalDate upTo) {
+        Map<String, BigDecimal> out = new HashMap<>();
+        for (CategoryTotal row : transactions.categoryTotalsBetween(txnType, month.atDay(1), upTo)) {
             out.merge(row.getCategory(), row.getTotal(), BigDecimal::add);
         }
         return out;

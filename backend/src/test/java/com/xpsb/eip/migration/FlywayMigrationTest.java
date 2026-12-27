@@ -169,6 +169,20 @@ class FlywayMigrationTest {
         assertThat(scalar("SELECT count(*) FROM user_profile WHERE commitments_since IS NULL")).isEqualTo(1);
     }
 
+    // Phase 13.4 part D: V10 adds which check-ins are done. A week starts on a Monday, a month on the 1st.
+    @Test
+    void v10_keepsOnlyRealWeeksAndMonths_eachOnce() throws Exception {
+        flyway().migrate();
+
+        exec("INSERT INTO check_in (kind, period_start) VALUES ('week', DATE '2026-12-14'), ('month', DATE '2026-12-01')");
+        assertThat(scalar("SELECT count(*) FROM check_in WHERE done_at IS NOT NULL")).isEqualTo(2);
+        for (String bad : new String[] {"('week', DATE '2026-12-15')", "('month', DATE '2026-12-02')",
+                "('year', DATE '2026-01-01')", "('week', DATE '2026-12-14')"}) {
+            assertThatThrownBy(() -> exec("INSERT INTO check_in (kind, period_start) VALUES " + bad))
+                    .isInstanceOf(java.sql.SQLException.class);
+        }
+    }
+
     // --- helpers ---------------------------------------------------------------
 
     private void exec(String sql) throws Exception {

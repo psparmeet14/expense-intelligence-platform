@@ -45,7 +45,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(controllers = {TransactionController.class, SummaryController.class, ReviewController.class,
         SuggestController.class, SplitReviewController.class, NlQueryController.class, AuthController.class,
         AdvisorController.class, ProfileController.class, BudgetController.class, LedgerController.class,
-        SalaryController.class, SetAsideController.class, PlanController.class, EntryController.class})
+        SalaryController.class, SetAsideController.class, PlanController.class, EntryController.class,
+        CheckInController.class})
 @Import(SecurityConfig.class)
 @TestPropertySource(properties = {
         "eip.security.enabled=true",
@@ -95,6 +96,10 @@ class ApiSecurityEnabledTest {
     private com.xpsb.eip.plan.FlexibleMoneyService flexibleMoneyService;
     @MockitoBean
     private com.xpsb.eip.ledger.PastEntries pastEntries;
+    @MockitoBean
+    private com.xpsb.eip.checkin.CheckInService checkInService;
+    @MockitoBean
+    private com.xpsb.eip.checkin.WrapUpService wrapUpService;
 
     // --- authentication ---------------------------------------------------------
 
@@ -364,6 +369,25 @@ class ApiSecurityEnabledTest {
                             .contentType(MediaType.APPLICATION_JSON).content("{\"version\":0}"))
                     .andExpect(status().is2xxSuccessful());
         }
+    }
+
+    @Test
+    void demoCanReadTheCheckInAndTheWrapUp_butOnlyTheOwnerMarksOneDone() throws Exception {
+        String body = "{\"kind\":\"week\",\"start\":\"2026-12-14\"}";
+        mvc.perform(get("/api/check-in").with(user("demo").roles("DEMO"))).andExpect(status().isOk());
+        mvc.perform(get("/api/wrap-up?month=2026-11").with(user("demo").roles("DEMO"))).andExpect(status().isOk());
+        mvc.perform(post("/api/check-in/done").with(user("demo").roles("DEMO")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/check-in/done").with(user("owner").roles("OWNER"))
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());          // no CSRF token
+        org.mockito.Mockito.verify(checkInService, org.mockito.Mockito.never()).done(any(), any());
+
+        mvc.perform(post("/api/check-in/done").with(user("owner").roles("OWNER")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isNoContent());
+        org.mockito.Mockito.verify(checkInService).done("week", java.time.LocalDate.of(2026, 12, 14));
     }
 
     @Test

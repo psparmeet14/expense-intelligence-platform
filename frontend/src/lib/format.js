@@ -22,6 +22,28 @@ export function monthLabel(ym) {
   return `${MONTH_NAMES[m]} ${y}`;
 }
 
+const MONTH_NAMES_FULL = ['', 'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October',
+  'November', 'December'];
+
+/** '2026-11' → 'November' */
+export const monthName = (ym) => MONTH_NAMES_FULL[Number(ym.slice(5, 7))];
+
+/** '2026-12' → '2027-01' */
+export function nextMonth(ym) {
+  const [y, m] = ym.split('-').map(Number);
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
+}
+
+/** '14 to 20 December', or '28 December to 3 January' when it crosses a month end. */
+export function weekRange(start, end) {
+  const day = (iso) => Number(iso.slice(8, 10));
+  const from = monthName(start) === monthName(end) ? day(start) : `${day(start)} ${monthName(start)}`;
+  return `${from} to ${day(end)} ${monthName(end)}`;
+}
+
+/** ['Rent', 'Bills', 'Home'] → 'Rent, Bills and Home' */
+export const listOf = (words) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`);
+
 /** '2026-06-03' → '3 Jun' (local-constructed so there's no timezone shift). */
 export function fmtDayMonth(iso) {
   const [, m, d] = iso.split('-').map(Number);
