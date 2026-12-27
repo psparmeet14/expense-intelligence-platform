@@ -17,6 +17,7 @@ Personal-finance app: Spring Boot 3.5 / Java 21 API (`backend/`), React 18 + Vit
 - **Frontend tests and build:** `cd frontend && npm test && npm run build`.
 - **Importer tests:** `backfill/.venv/bin/python -m unittest discover -s backfill` (a throwaway
   database on the local Postgres).
+- **Backup tests:** `python3 -m unittest discover -s db` (the same, in the Postgres container).
 - **Backups:** `./db/backup.sh` before anything risky; `./db/restore-check.sh` proves the newest
   automatic copy restores. `db/install-backup.sh` sets the hourly one up on the owner's Mac.
 

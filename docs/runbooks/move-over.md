@@ -64,9 +64,10 @@ docker exec eip-pg psql -U postgres -d eip -c "SELECT max(txn_date) FROM transac
 ## Afterwards
 
 - **A forgotten expense from before the switch** goes in the app too, with its own date. The importer
-  then draws the line at that earlier day, which is what you want: nothing is imported twice.
-- **The importer refuses a file:** it lists the rows and writes nothing. Clear them in the
-  spreadsheet, and log any that are missing in the app. `--allow-overlap` loads them anyway; use it
+  then draws the line at that earlier day. What it already imported still reloads, so an earlier month
+  can be corrected.
+- **The importer refuses a file:** it lists the new rows it won't take and writes nothing. Clear those
+  cells in the spreadsheet, and log any that are missing in the app. `--allow-overlap` loads them anyway; use it
   only when you're sure they aren't in the app.
 - **Changing your mind** before step 5 costs nothing. After it, the app's entries exist only in the
   database and its backups.

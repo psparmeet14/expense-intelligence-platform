@@ -5,6 +5,8 @@
 #   - One file a day, eip-YYYY-MM-DD.dump, replaced each hour: at most an hour of entries at risk.
 #   - Written to a temporary file and read back in full before it replaces the day's file, so a
 #     bad run never spoils a good copy.
+#   - An emptied database never replaces a good copy: that's refused, with a notification. When
+#     some entries are missing, the earlier copy stays too, as eip-YYYY-MM-DD-before-HHMMSS.dump.
 #   - Kept in backups/daily/ (gitignored: real financial data) and copied to iCloud Drive; the
 #     newest 30 days in each. db/backup.sh's hand-made copies are separate and never touched.
 #   - Docker or Postgres not running means nothing new was logged: skipped quietly. Any other
@@ -35,10 +37,30 @@ fail() {
   exit 1
 }
 
-# The newest $KEEP day files in a folder; anything else in there is left alone.
+DAY='^eip-[0-9]{4}-[0-9]{2}-[0-9]{2}\.dump$'
+BEFORE='^eip-[0-9]{4}-[0-9]{2}-[0-9]{2}-before-[0-9]{6}\.dump$'
+
+# The newest $KEEP day files in a folder, and as many "before" ones; anything else is left alone.
 prune() {
-  ls -1 "$1" | grep -E '^eip-[0-9]{4}-[0-9]{2}-[0-9]{2}\.dump$' | sort -r | tail -n +$((KEEP + 1)) |
-    while read -r old; do rm -f "$1/$old"; done
+  local kind
+  for kind in "$DAY" "$BEFORE"; do
+    ls -1 "$1" | grep -E "$kind" | sort -r | tail -n +$((KEEP + 1)) |
+      while read -r old; do rm -f "$1/$old"; done
+  done
+}
+
+# How many entries a copy holds, and how many of them were made in the app: "1449 12". Fails if it
+# can't be read. In a dump, a table is a COPY line naming its columns, then a line per row, then "\.".
+entries() {
+  docker exec -i "$CONTAINER" pg_restore --data-only -t transactions -f - < "$1" 2>/dev/null | LC_ALL=C awk -F '\t' '
+    !rows && /^COPY [^ ]*transactions \(/ {
+      sub(/^[^(]*\(/, ""); sub(/\).*/, "")
+      n = split($0, column, /, /); for (i = 1; i <= n; i++) if (column[i] == "source") source = i
+      rows = 1; next
+    }
+    rows && $0 == "\\." { rows = 0 }
+    rows { all++; if ($source == "app") app++ }
+    END { print all + 0, app + 0 }'
 }
 
 if ! docker exec "$CONTAINER" pg_isready -q -U postgres -d "$DB" >/dev/null 2>&1; then
@@ -53,6 +75,29 @@ trap 'rm -f "$TMP"' EXIT
 docker exec "$CONTAINER" pg_dump -U postgres -d "$DB" -Fc > "$TMP" || fail "The database couldn't be copied."
 # Reads the whole file, not just its table of contents: a cut-off copy fails here.
 docker exec -i "$CONTAINER" pg_restore -f /dev/null < "$TMP" 2>/dev/null || fail "The new copy can't be read back."
+
+# Compare it with the newest copy in each folder before touching either. Nothing to compare with
+# (a first backup) is fine; a copy that can't be read counts as one worth keeping.
+read -r all app <<< "$(entries "$TMP")"
+KEEP_EARLIER=()
+for folder in "$LOCAL" "$CLOUD"; do
+  newest=$(ls -1 "$folder" 2>/dev/null | grep -E "$DAY" | sort | tail -1)
+  [ -n "$newest" ] || continue
+  was=$(entries "$folder/$newest") || was="unknown unknown"
+  read -r was_all was_app <<< "$was"
+  if [ "$all" = 0 ] && [ "$was_all" != 0 ]; then
+    fail "The database has no expenses in it, so the last good copy was kept."
+  fi
+  if [ "$newest" = "$FILE" ] && { [ "$was_all" = unknown ] || [ "$all" -lt "$was_all" ] || [ "$app" -lt "$was_app" ]; }; then
+    KEEP_EARLIER+=("$folder")
+  fi
+done
+for folder in ${KEEP_EARLIER[@]+"${KEEP_EARLIER[@]}"}; do
+  earlier="${FILE%.dump}-before-$(date +%H%M%S).dump"
+  mv "$folder/$FILE" "$folder/$earlier" || fail "The earlier copy couldn't be kept, so nothing was replaced."
+  say "some entries are gone since the last copy, so that one is kept as $earlier"
+done
+
 mv -f "$TMP" "$LOCAL/$FILE" || fail "The new copy couldn't be saved on this Mac."
 prune "$LOCAL"
 

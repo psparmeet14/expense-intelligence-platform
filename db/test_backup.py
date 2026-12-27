@@ -118,9 +118,31 @@ class DailyBackup(unittest.TestCase):
             self.assertEqual(self.entries(folder, kept[0]), ["fuel", "metro"])
             self.assertEqual(self.entries(folder, self.today), ["filter coffee", "fuel"])
 
-    def test_the_first_backup_of_an_empty_database_is_fine(self):
+    def test_a_database_thats_still_empty_is_fine(self):
+        new_database(tables=False)
+        self.assertEqual(self.backup()[0], 0)    # a first setup, before the app has started
+        new_database()
+        self.assertEqual(self.backup()[0], 0)
+        add("app", "metro")
         self.assertEqual(self.backup()[0], 0)
         self.assertEqual(self.copies(self.folders[1]), [self.today])
+        self.assertEqual(self.entries(self.folders[1], self.today), ["metro"])
+
+    def test_copies_kept_aside_are_limited_too(self):
+        add("app", "metro")
+        for folder in self.folders:
+            os.makedirs(folder)
+            for n in range(10, 45):
+                for name in (f"eip-2025-01-{n - 9:02}-before-1200{n}.dump", f"eip-2025-03-01-before-1200{n}.dump"):
+                    open(os.path.join(folder, name), "w").close()
+            open(os.path.join(folder, "my own note.dump"), "w").close()
+        self.assertEqual(self.backup()[0], 0)
+        for folder in self.folders:
+            left = self.copies(folder)
+            self.assertEqual(len([f for f in left if "-before-" in f]), 30)
+            self.assertIn("eip-2025-03-01-before-120044.dump", left)
+            self.assertIn("my own note.dump", left)
+            self.assertIn(self.today, left)
 
 
 if __name__ == "__main__":

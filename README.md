@@ -115,12 +115,14 @@ through `backfill/backfill.py`, then `backfill/load.py`. The live-AI profile is
 
 ## Testing
 
-- **Backend (485 tests)**: service units, MockMvc contract tests per controller,
+- **Backend (488 tests)**: service units, MockMvc contract tests per controller,
   security-chain matrix (401/403/CSRF/rate-limit/demo sign-in), and Testcontainers
   integration tests including a from-scratch Flyway build. `cd backend && ./mvnw test`
-- **Frontend (167 tests)**: component tests + the session/CSRF fetch layer. `npm test`
-- **Importer (5 tests)**: the guard against counting an expense twice, against the real
+- **Frontend (170 tests)**: component tests + the session/CSRF fetch layer. `npm test`
+- **Importer (6 tests)**: the guard against counting an expense twice, against the real
   migrations. `backfill/.venv/bin/python -m unittest discover -s backfill`
+- **Backup (6 tests)**: a good copy is never replaced by a worse one, run for real against a
+  throwaway database. `python3 -m unittest discover -s db`
 - **Manual evals** (spend tokens, run on demand, never in CI): the NL-query golden set
   (26 question → figure pairs over the synthetic dataset) and the advisor guardrails
   (an adversarial "just say yes" must not flip a computed POSTPONE). Load

@@ -49,7 +49,8 @@ backup below isn't optional once the app is where you log. Keep the spreadsheet 
 ## Month-end close (per month, imported months only)
 Until the move-over, or for a correction to an imported month. The importer refuses rows dated on or
 after the first entry made in the app, in both modes, and writes nothing: those may be the same
-expense again (`--allow-overlap` overrides it).
+expense again (`--allow-overlap` overrides it). Rows it imported before still reload, so a month can be
+corrected.
 
 When a month's pivot sheet is final, refresh just that month and re-run the pipeline:
 ```bash
@@ -84,6 +85,11 @@ it wakes. One file a day, `eip-YYYY-MM-DD.dump`, refreshed each hour, so at most
 is at risk. It's read back in full before it replaces the day's file. The newest 30 days are kept in
 `backups/daily/` (gitignored) and in iCloud Drive → *Expense backups*.
 
+- **An emptied database never replaces a good copy.** If the volume was lost, the backup stops with a
+  notification until the data is restored.
+- **If some entries are missing** since the last copy, that copy stays too, as
+  `eip-YYYY-MM-DD-before-HHMMSS.dump` (the newest 30). Deleting an entry in the app does this as well.
+
 - `backups/daily/backup.log` says what each run did. With the database off it skips quietly; any
   other failure shows a Mac notification, once a day.
 - `./db/restore-check.sh` restores the newest iCloud copy into a scratch database, compares it with
@@ -93,7 +99,8 @@ is at risk. It's read back in full before it replaces the day's file. The newest
 **By hand,** before anything risky: `./db/backup.sh` → `backups/eip-<ts>.sql`, the latest 14 kept.
 
 ## Restore
-From a daily copy, on this Mac or a new one. Stop the API first. The current database is renamed,
+From a daily copy, on this Mac or a new one. If entries went missing during the day, use the
+`-before-` copy from just before that. Stop the API first. The current database is renamed,
 not deleted, so this can be undone.
 
 ```bash
@@ -160,7 +167,9 @@ files are already loaded and reconciled — don't reload or edit them.
 `source='import'` (spreadsheet → loader) and `source='app'` (the form) must never describe the
 **same** expense, or it counts twice.
 
-- **The importer enforces it:** it refuses rows dated on or after the first entry made in the app.
+- **The importer enforces it:** it refuses new rows dated on or after the first entry made in the app.
+  It compares dates, not amounts, so don't add an expense to a cell that's already imported if it's
+  in the app too.
 - **Reconciliation covers `source='import'` only.** App rows have no sheet counterpart, so
   `reconcile_sql.py` leaves them out and prints how many it skipped.
 - **`--replace-month` deletes only `source='import'` rows,** so a reload never touches app entries.

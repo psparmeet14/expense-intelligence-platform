@@ -62,3 +62,7 @@ jobs:
         run: pip install "psycopg[binary]==3.2.13"
       - name: Tests (the guard against counting an expense twice)
         run: python -m unittest discover -s backfill
+      - name: Backup tests (a good copy is never replaced by a worse one)
+        env:
+          EIP_PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: python -m unittest discover -s db
