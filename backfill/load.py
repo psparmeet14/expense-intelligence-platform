@@ -25,7 +25,8 @@ Two modes:
 
 Both modes refuse rows dated on or after the first entry made in the app (source='app'): from that
 day the app is where expenses are logged, so such a row may be the same money again. Nothing is
-written; the rows are listed. --allow-overlap loads them anyway.
+written; the rows are listed. Rows imported earlier (same raw_ref) still reload, so an imported month
+can be corrected. --allow-overlap loads the refused ones anyway.
 
 Usage:
     python load.py data/tidy_capture.csv                       # daily entries
@@ -177,28 +178,30 @@ def read_rows(paths: list[str]) -> list[list]:
     return rows
 
 
-# Dates are compared by Postgres, which reads them exactly as the insert will.
+# Dates are compared by Postgres, which reads them exactly as the insert will. A row that's already
+# imported isn't new money: refusing it would send the owner to clear its cell, and so delete it.
 OVERLAP = """
 SELECT line.n - 1, app.first_day
-FROM unnest(%s::text[]) WITH ORDINALITY AS line(day, n),
+FROM unnest(%s::text[], %s::text[]) WITH ORDINALITY AS line(day, raw_ref, n),
      (SELECT min(txn_date) AS first_day FROM transactions WHERE source = 'app') AS app
 WHERE line.day::date >= app.first_day
+  AND NOT EXISTS (SELECT 1 FROM transactions t WHERE t.raw_ref = line.raw_ref)
 ORDER BY line.day::date, line.n
 """
 
 
 def refuse_overlap(conn, paths: list[str]) -> None:
-    """Stop, before anything is written, if a row falls on or after the app's first entry."""
+    """Stop, before anything is written, if a new row falls on or after the app's first entry."""
     rows = read_rows(paths)
-    date_idx, amount_idx, what_idx = (COLS.index(c) for c in ("txn_date", "amount", "description"))
-    late = conn.execute(OVERLAP, ([vals[date_idx] for vals in rows],)).fetchall()
+    date_idx, amount_idx, what_idx, ref_idx = (COLS.index(c) for c in ("txn_date", "amount", "description", "raw_ref"))
+    late = conn.execute(OVERLAP, ([vals[date_idx] for vals in rows], [vals[ref_idx] for vals in rows])).fetchall()
     if not late:
         return
     since = late[0][1]
     listed = "\n".join(f"  {rows[i][date_idx]}  {rows[i][amount_idx]:>10}  {rows[i][what_idx] or '(no description)'}"
                        for i, _ in late)
     raise SystemExit(
-        f"refusing to load: {len(late)} row(s) are dated on or after {since}, the first entry made in the "
+        f"refusing to load: {len(late)} new row(s) are dated on or after {since}, the first entry made in the "
         f"app, so they may already be there:\n{listed}\nNothing was written. Clear these cells and log "
         "anything missing in the app, or pass --allow-overlap if you're sure they aren't in it.")
 
