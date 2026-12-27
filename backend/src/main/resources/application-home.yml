@@ -1,0 +1,37 @@
+# Profile: home — the copy the owner uses every day, on the Mac and the phone (Phase 13.4 part B).
+# deploy/mac/install.sh installs it and starts it at login; Tailscale puts HTTPS in front of it, for
+# the owner's own devices only (docs/runbooks/phone.md). Combine with `live` for the AI features.
+#
+# Different from `secure` (the public demo): the owner is the only account, signed-in devices are
+# remembered, and the app serves the built dashboard itself.
+#
+# From the environment, which the installer writes:
+#   EIP_OWNER_PASSWORD_HASH   {bcrypt}$2y$10$...
+#   EIP_REMEMBER_KEY          random; a new one signs every device out
+eip:
+  security:
+    enabled: true
+    owner:
+      username: ${EIP_OWNER_USER:owner}
+      password: ${EIP_OWNER_PASSWORD_HASH}
+    remember-me:
+      key: ${EIP_REMEMBER_KEY}
+      validity: 30d
+    serve-pages: true
+    query-rate-limit:
+      limit: 10
+      window: 60s
+
+server:
+  port: ${EIP_HOME_PORT:8090}
+  address: 127.0.0.1      # Tailscale is the only way in from another device
+  # Tailscale says how the request really arrived (https, and the address used). Without this the
+  # browser's own address wouldn't match and every write would be refused. Safe on 127.0.0.1.
+  forward-headers-strategy: framework
+  mime-mappings:
+    webmanifest: application/manifest+json
+  servlet:
+    session:
+      cookie:
+        same-site: lax
+        secure: true

@@ -6,6 +6,9 @@ import PayFromSelect, { paySources } from './PayFromSelect.jsx';
 import SubcategorySelect from './SubcategorySelect.jsx';
 import Usuals from './Usuals.jsx';
 import { fmtMoney, localDay } from '../lib/format.js';
+import { isHome } from '../lib/home.js';
+import { CATEGORIES, useKept } from '../lib/kept.js';
+import { keepWaiting } from '../lib/outbox.js';
 
 const MUTED = 'oklch(0.52 0.012 260)';
 const RED = 'oklch(0.5 0.15 25)';
@@ -46,10 +49,13 @@ function looksMultiItem(desc) {
  * Phase 13.3: an expense can be paid from a set-aside ("Pay from", shown once one exists). It
  * draws that balance down instead of this month's money; what the balance can't cover is
  * everyday spending, which the server works out.
+ *
+ * Part B: in the home build an expense the Mac didn't answer for, or wants a sign-in for, is kept on
+ * this device, and `onCreated` gets `{ waiting: true, what }`. `alone` says that's known already, so
+ * it's kept at once instead of after five seconds. What the server refuses is shown here as before.
  */
-export default function AddTransaction({ entry = null, mobile = false, onCreated, onChanged, note = null }) {
-  const taxonomyRes = useApi('/api/taxonomy');
-  const taxonomy = taxonomyRes.data;
+export default function AddTransaction({ entry = null, mobile = false, alone = false, onCreated, onChanged, note = null }) {
+  const taxonomy = useKept(CATEGORIES);
   const categories = taxonomy ? Object.keys(taxonomy) : [];
   const setAsides = useApi('/api/set-asides').data?.items ?? [];
 
@@ -201,6 +207,24 @@ export default function AddTransaction({ entry = null, mobile = false, onCreated
     return wasSplit && splitBalanced ? [] : undefined;
   }
 
+  /** On the Mac, or kept here until it can be reached. */
+  async function add(body, what) {
+    if (!alone) {
+      try {
+        const saved = await createTransaction(body);
+        return { id: saved.id, version: saved.version, what };
+      } catch (err) {
+        if (!isHome() || !(err.unreachable || err.status === 401)) throw err;
+      }
+    }
+    try {
+      keepWaiting(body, what);
+    } catch {
+      throw new Error("This can't be sent now, and there's no room to keep it here. It isn't saved yet.");
+    }
+    return { waiting: true, what };
+  }
+
   async function save(another) {
     if (!valid || busy || checkingSplit) return;
     setBusy(true);
@@ -224,9 +248,9 @@ export default function AddTransaction({ entry = null, mobile = false, onCreated
         await changeEntry(entry.id, { ...body, version: entry.version });
         onChanged?.(`Saved ${what}`);
       } else {
-        const saved = await createTransaction({ ...body, id: idRef.current });
+        const added = await add({ ...body, id: idRef.current }, what);
         if (another) clearForAnother();
-        onCreated?.({ id: saved.id, version: saved.version, what }, another);
+        onCreated?.(added, another);
       }
     } catch (err) {
       // 403 = the demo role hit the server-side write gate (the disabled UI is advisory only).
@@ -391,7 +415,7 @@ export default function AddTransaction({ entry = null, mobile = false, onCreated
                   style={{ ...quietBtn, border: 'none', padding: '10px 26px', cursor: primary ? 'pointer' : 'default',
                            background: primary ? 'oklch(0.55 0.12 150)' : 'oklch(0.9 0.01 150)',
                            color: primary ? '#fff' : 'oklch(0.6 0.02 150)' }}>
-            {entry ? 'Save' : 'Add'}
+            {entry ? 'Save' : busy ? 'Adding…' : 'Add'}
           </button>
           {entry
             ? <button type="button" onClick={() => setAsking(true)} style={{ ...quietBtn, marginLeft: 'auto', color: RED }}>Delete</button>

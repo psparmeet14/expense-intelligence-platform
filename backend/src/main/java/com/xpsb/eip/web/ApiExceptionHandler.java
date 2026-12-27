@@ -2,6 +2,7 @@ package com.xpsb.eip.web;
 
 import com.xpsb.eip.service.BadRequestException;
 import com.xpsb.eip.service.ConflictException;
+import com.xpsb.eip.service.GoneException;
 import com.xpsb.eip.service.NotFoundException;
 import com.xpsb.eip.service.ServiceUnavailableException;
 import com.xpsb.eip.service.UnprocessableException;
@@ -17,7 +18,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /**
  * Maps the typed client-error family to HTTP statuses: 400 bad input, 404 unknown
- * resource, 409 state/version conflict, 422 domain-rule violation. A JPA optimistic-lock
+ * resource, 409 state/version conflict, 410 deleted on purpose, 422 domain-rule violation. A JPA optimistic-lock
  * failure at flush (a racing write that slipped past the service's version check) is
  * also a 409. Without these, all would surface as 500s — misreporting client error as
  * server fault.
@@ -44,6 +45,11 @@ public class ApiExceptionHandler {
     @ExceptionHandler(ConflictException.class)
     public ProblemDetail handleConflict(ConflictException ex) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+    }
+
+    @ExceptionHandler(GoneException.class)
+    public ProblemDetail handleGone(GoneException ex) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.GONE, ex.getMessage());
     }
 
     @ExceptionHandler(UnprocessableException.class)

@@ -1,4 +1,5 @@
 import { apiFetch } from './http.js';
+import { isHome, REACH_MS } from '../lib/home.js';
 
 /**
  * An id for an entry before it's saved (Phase 13.4), so sending it twice adds it once. Browsers
@@ -8,7 +9,7 @@ export const newEntryId = () => globalThis.crypto?.randomUUID?.();
 
 /** Create a transaction (Phase 3). Returns the created row on 201; throws with `.status` on 4xx. */
 export function createTransaction(body) {
-  return apiFetch('/api/transactions', { method: 'POST', body });
+  return apiFetch('/api/transactions', { method: 'POST', body, ...(isHome() ? { timeoutMs: REACH_MS } : {}) });
 }
 
 /** One whole entry with its split items: `{ id, version, app, date, amount, …, items, setAsideId }`. */

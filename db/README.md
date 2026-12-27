@@ -180,21 +180,12 @@ Don't log the card bill, in the app or the sheet. Every purchase is
 already logged individually in its own category, so the bill is a pure duplicate
 that double-counts spend (data-fix-cc-settlement-spec, Part 2).
 
-## ⚠️ Before this leaves localhost: add authentication
-
-The mutating/paid endpoints have **no authn/authz** — they trust the caller:
-- `POST /api/transactions` — create (Phase 3)
-- `PATCH /api/transactions/{id}/categorization` — review confirm/reject (Phase 2)
-- `POST /api/categorization/suggest` — read-only, but spends OpenAI tokens per call
-  under the `live` profile (Phase 3)
-- `POST /api/query` — read-only NL query; spends tokens per call under `live` (Phase 4)
-- `PATCH /api/transactions/{id}/split` — split-review confirm/reject (Phase 5)
-
-That is fine on a single-user localhost box and **nothing else**. CORS is currently
-open to the Vite dev origin for `GET`/`POST`/`PATCH`. Before exposing the app on any
-network, gate these behind authentication and lock CORS to the real origin. The LLM
-key stays env-only (`OPENAI_API_KEY`) — never commit it, never put it in
-`application*.yml`.
+## Who can reach it
+Development has no sign-in (`eip.security.enabled=false`), so the API and this database accept
+connections from this computer only. Anything that leaves it needs a profile with a sign-in: `secure`
+(the public demo) or `home` (the owner's own copy, [runbook](../docs/runbooks/phone.md)). Every write
+is owner-only, by path, in `SecurityConfig`. The LLM key stays env-only (`OPENAI_API_KEY`): never
+commit it, never put it in `application*.yml`.
 
 ## Ask — natural-language query (Phase 4)
 
@@ -345,9 +336,7 @@ backfill/.venv/bin/python backfill/export_merchant_map.py   # -> data/merchant_m
 Full rebuild order after `down -v`: app boot (Flyway) → `load.py` → `reclassify.py` →
 `recategorize.py` → `apply_merchant_map.py` (applies curated + learned) → enrich.
 
-⚠ **Pre-deploy gate:** `PATCH /api/transactions/{id}/categorization` is the first
-mutable endpoint and has **no authentication** — fine on localhost, but add authn/authz
-before exposing the app anywhere beyond it.
+Confirming and rejecting are owner-only wherever there's a sign-in (see "Who can reach it").
 
 ### How manual rows stay unique (raw_ref)
 The loader needs a stable key per row so re-running upserts instead of

@@ -10,6 +10,7 @@ import Plan from './Plan.jsx';
 import Insights from './Insights.jsx';
 import AffordCheck from './AffordCheck.jsx';
 import AddTransaction from './AddTransaction.jsx';
+import { CantReach, WaitingList } from './Waiting.jsx';
 import { PrivacyProvider } from '../lib/privacy.jsx';
 import { routeFetch } from '../testing/routeFetch.js';
 
@@ -233,6 +234,23 @@ describe('plain language on every tab (13.2)', () => {
     await screen.findByText(/Split into 2 items/);
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     expect(onScreen(container)).not.toMatch(RETIRED);
+  });
+
+  it("the Mac out of reach, with entries waiting (13.4 part B)", () => {
+    const TECHNICAL = /offline|sync|queue|server|network|outbox|cache/i;
+    const items = [{ body: { id: 'a', amount: 37, date: `${CUR}-05`, category: 'Eat Out/Order', description: 'filter coffee' } },
+      { body: { id: 'b', amount: 120, date: `${CUR}-06`, category: 'Transport', description: null }, problem: 'amount must be greater than 0' }];
+    for (const mobile of [true, false]) {
+      for (const canAdd of [true, false]) {
+        const { container, unmount } = render(<CantReach items={items} mobile={mobile} canAdd={canAdd} onAdd={() => {}} onRemove={() => {}} onRetry={() => {}} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Remove Filter coffee' }));
+        expect(onScreen(container)).not.toMatch(RETIRED);
+        expect(onScreen(container)).not.toMatch(TECHNICAL);
+        unmount();
+      }
+    }
+    const { container } = render(<WaitingList items={[]} onRemove={() => {}} />);
+    expect(onScreen(container)).not.toMatch(TECHNICAL);
   });
 
   it('Activity, with an imported line paid from a set-aside open', async () => {

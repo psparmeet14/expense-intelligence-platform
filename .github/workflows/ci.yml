@@ -42,6 +42,9 @@ jobs:
       - name: Production build
         working-directory: frontend
         run: npm run build
+      - name: Home build (the owner's own copy)
+        working-directory: frontend
+        run: npm run build:home && ! grep -q "__FILES__\|__VERSION__" dist-home/sw.js
 
   importer:
     runs-on: ubuntu-latest

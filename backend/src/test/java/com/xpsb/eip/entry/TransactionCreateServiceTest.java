@@ -105,6 +105,15 @@ class TransactionCreateServiceTest {
     }
 
     @Test
+    void anAmountTheDatabaseCannotHold_is422_noWrite() {
+        assertThatThrownBy(() -> service.create(cmd(new BigDecimal("10000000000"), TODAY, "expense", "Bills", "Other", null)))
+                .isInstanceOf(UnprocessableException.class).hasMessageContaining("too large");
+        verify(repo, never()).insertAppTransaction(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+
+        service.create(cmd(new BigDecimal("9999999999.99"), TODAY, "expense", "Bills", "Other", null));
+    }
+
+    @Test
     void categoryWithNoChildren_acceptsNullSubcategory() {
         CreatedTransaction created = service.create(
                 new CreateTransactionCommand(TODAY, new BigDecimal("15000"), "expense", "Rent", null, "Landlord", "rent", null, null, null));

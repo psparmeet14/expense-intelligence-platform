@@ -1,4 +1,7 @@
 import { apiFetch } from './http.js';
+import { isHome } from '../lib/home.js';
+
+const ASK_MS = 60000;   // the AI looks up several figures before it answers
 
 /**
  * Ask a natural-language question about the user's own data (Phase 4). Read-only.
@@ -8,5 +11,5 @@ import { apiFetch } from './http.js';
  * which, in words fit to show the user.
  */
 export function askQuery(question, signal) {
-  return apiFetch('/api/query', { method: 'POST', body: { question }, signal });
+  return apiFetch('/api/query', { method: 'POST', body: { question }, signal, ...(isHome() ? { timeoutMs: ASK_MS } : {}) });
 }

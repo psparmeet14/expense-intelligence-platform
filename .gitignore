@@ -30,6 +30,7 @@ env/
 # --- Node / frontend build --------------------------------------------------
 node_modules/
 frontend/dist/
+frontend/dist-home/
 
 # --- Python caches ----------------------------------------------------------
 __pycache__/

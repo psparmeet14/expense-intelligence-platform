@@ -139,13 +139,17 @@ public class EntryChangeService {
         return get(id);
     }
 
-    /** Deletes an app entry for good; what it drew from a set-aside goes back to its balance. */
+    /**
+     * Deletes an app entry for good; what it drew from a set-aside goes back to its balance. Its id is
+     * remembered, so a phone that sends it once more doesn't bring it back.
+     */
     @Transactional
     public void delete(UUID id, Long version) {
         Transaction t = find(id);
         requireApp(t, "deleted");
         requireVersion(t, version);
         requireChanged(transactions.deleteAppTransaction(id.toString(), version));
+        transactions.rememberDeleted(id.toString());
     }
 
     /**

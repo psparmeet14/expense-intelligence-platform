@@ -11,8 +11,11 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: eip
       POSTGRES_DB: eip
+    # Back up again with Docker, unless it was stopped on purpose.
+    restart: unless-stopped
+    # This computer only: the password is in this public file.
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - eip-pgdata:/var/lib/postgresql/data
       # Schema + reference seeds (taxonomy, budgets) are owned by Flyway now — it migrates
