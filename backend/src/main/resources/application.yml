@@ -34,6 +34,9 @@ spring:
 
 server:
   port: 8080
+  # This computer only (Phase 13.4): the default setup has no sign-in. The demo's image sets
+  # SERVER_ADDRESS, because there the web server reaches the app from another container.
+  address: 127.0.0.1
 
 eip:
   security:
