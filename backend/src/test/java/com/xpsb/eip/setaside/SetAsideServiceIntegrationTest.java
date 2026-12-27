@@ -322,7 +322,7 @@ class SetAsideServiceIntegrationTest {
 
     @Test
     void aMove_survivesASaveOfTheSameEntryLoadedBeforeIt() {
-        // Review fix: the review and split flows save the whole entry. A copy loaded before a
+        // Review fix: the split flow saves the whole entry. A copy loaded before a
         // move must not write the old set-aside back. Since 13.4 a move bumps the version, so
         // that save is refused (409: read it again) rather than merged.
         Long id = phone();
@@ -330,7 +330,7 @@ class SetAsideServiceIntegrationTest {
         com.xpsb.eip.domain.Transaction loaded = transactions.findById(txn).orElseThrow();
 
         service.assign(txn, id);
-        loaded.setMerchant("Corner shop");
+        loaded.setSplitStatus("NOT_SPLITTABLE");
         assertThatThrownBy(() -> transactions.saveAndFlush(loaded))
                 .isInstanceOf(org.springframework.orm.ObjectOptimisticLockingFailureException.class);
 

@@ -12,12 +12,9 @@ import java.time.OffsetDateTime;
 import java.util.UUID;
 
 /**
- * Mapping of the {@code transactions} table (schema owned by Flyway). Historically a
- * read-only host for the aggregate queries; the Task 3 review write path added the one
- * mutable slice — the categorization fields ({@code merchant}, {@code subcategory},
- * {@code categorization_*}) plus {@code @Version} optimistic locking. Everything else
- * (amount, date, txn_type, category, raw_ref) stays immutable through the app: the
- * review flow exposes setters only for the categorization slice, never the trusted row.
+ * Mapping of the {@code transactions} table (schema owned by Flyway). Only {@code split_status} is
+ * saved through here, guarded by {@code @Version}; every other change to an entry is an UPDATE in
+ * {@code TransactionRepository}.
  */
 @Entity
 @Table(name = "transactions")
@@ -103,12 +100,7 @@ public class Transaction {
     public Long getVersion() { return version; }
     public Long getSetAsideId() { return setAsideId; }
 
-    // Review/split-mutable slice only — no setters exist for the trusted row fields.
+    // Only what the split flow writes: no setters exist for the rest.
     public void setSplitStatus(String splitStatus) { this.splitStatus = splitStatus; }
-    public void setSubcategory(String subcategory) { this.subcategory = subcategory; }
-    public void setMerchant(String merchant) { this.merchant = merchant; }
-    public void setCategorizationSource(String categorizationSource) { this.categorizationSource = categorizationSource; }
-    public void setCategorizationConfidence(BigDecimal categorizationConfidence) { this.categorizationConfidence = categorizationConfidence; }
-    public void setCategorizationStatus(String categorizationStatus) { this.categorizationStatus = categorizationStatus; }
     public void setUpdatedAt(OffsetDateTime updatedAt) { this.updatedAt = updatedAt; }
 }

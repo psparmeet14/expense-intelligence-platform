@@ -12,7 +12,7 @@ than model confidence.
 (no sign-up). Read-only role on a fully **synthetic** dataset; the real data lives on
 the owner's own machine, phone and backup folder. Try the **Ask** tab ("how much did I
 spend on groceries in September 2026?"), the **Advisor** ("can I afford ₹500 on eating
-out?") and the **Review** queue.
+out?") and, in **Activity**, what waits for review.
 
 > Developed privately Jul–Nov 2026; this public repo starts from a clean snapshot (the
 > real financial data and its correction lists live in a separate private repo). Every
@@ -69,9 +69,10 @@ The recurring theme: **the model proposes, an oracle disposes.**
   same accuracy, radically better calibration — the newer model's high-confidence
   band is ~91% precise vs ~76%); gpt-5.4-nano is now the default.
 - **Enrichment with a review gate** — merchant/subcategory fill is rule-first
-  (zero-cost learned rules), LLM fallback; low-confidence output lands in a human
-  **Review** queue instead of the table. Confirming a row teaches a new rule in the
-  same transaction.
+  (zero-cost learned rules), LLM fallback; low-confidence output waits for a human
+  instead of counting as known. Entries with the same suggestion are reviewed as one
+  group. Accepting everything unread is possible too, but stays on record as the
+  model's choice, not the owner's.
 - **Line-item splitting with an arithmetic oracle** — multi-item descriptions
   ("tea (30) + lunch (80)") are split into child rows only when the items sum to
   the parent **exactly** (BigDecimal, no epsilon). Anything else goes to review.
@@ -122,10 +123,10 @@ through `backfill/backfill.py`, then `backfill/load.py`. The live-AI profile is
 
 ## Testing
 
-- **Backend (502 tests)**: service units, MockMvc contract tests per controller,
+- **Backend (495 tests)**: service units, MockMvc contract tests per controller,
   security-chain matrix (401/403/CSRF/rate-limit/demo sign-in), and Testcontainers
   integration tests including a from-scratch Flyway build. `cd backend && ./mvnw test`
-- **Frontend (231 tests)**: component tests, the session/CSRF fetch layer, and expenses waiting
+- **Frontend (240 tests)**: component tests, the session/CSRF fetch layer, and expenses waiting
   on the phone while the server sleeps, loses replies or refuses. `npm test`
 - **Importer (6 tests)**: the guard against counting an expense twice, against the real
   migrations. `backfill/.venv/bin/python -m unittest discover -s backfill`

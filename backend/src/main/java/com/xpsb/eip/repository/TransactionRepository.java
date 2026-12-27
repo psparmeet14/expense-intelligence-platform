@@ -490,8 +490,8 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
                               @Param("splitStatus") String splitStatus);
 
     /**
-     * The whole review queue (Task 3): every PENDING_REVIEW row across all months and
-     * categories, oldest first. Exposes id + version — the write path's addressing needs
+     * Everything that waits for review: every PENDING_REVIEW row across all months and
+     * categories, newest first. Exposes id + version — the write path's addressing needs
      * them (unlike the drill-down, which deliberately hides ids).
      */
     @Query(value = """
@@ -506,7 +506,7 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
                    categorization_confidence  AS confidence
             FROM transactions
             WHERE categorization_status = 'PENDING_REVIEW'
-            ORDER BY txn_date, txn_id
+            ORDER BY txn_date DESC, created_at DESC, txn_id
             """, nativeQuery = true)
     List<ReviewQueueProjection> findReviewQueue();
 
@@ -644,6 +644,18 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
             """, nativeQuery = true)
     int chooseSubcategory(@Param("txnId") String txnId, @Param("version") long version,
                           @Param("subcategory") String subcategory);
+
+    /**
+     * The owner took the suggestion without checking it: no longer waiting, and still on record as
+     * the model's, with the confidence it had.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+            UPDATE transactions
+               SET categorization_status = 'AUTO_CONFIRMED', version = version + 1, updated_at = now()
+             WHERE txn_id = CAST(:txnId AS uuid) AND version = :version
+            """, nativeQuery = true)
+    int acceptSuggestion(@Param("txnId") String txnId, @Param("version") long version);
 
     /** The owner changed one of the split's items, so the split batch must leave it alone from now on. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)

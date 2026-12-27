@@ -33,8 +33,9 @@ you sign in**. Then bring the database's own settings up to date. This restarts 
 docker compose up -d
 ```
 
-**4. Install the app.** It asks you to choose a password. Nothing shows while you type. Use one you don't
-use anywhere else, and save it in your password manager.
+**4. Install the app.** Run this one in the project's folder, because a new Terminal window opens in your
+home folder: `cd` to it first, or type the file's whole path. It asks you to choose a password. Nothing
+shows while you type. Use one you don't use anywhere else, and save it in your password manager.
 
 ```bash
 ./deploy/mac/install.sh
@@ -68,7 +69,7 @@ open the app: the second one arrives, once.
 
 ## Updating
 
-After merging a change, run the installer again. It backs up, builds what's on GitHub's `main`, and goes back
+After merging a change, run the installer again, in the project's folder. It backs up, builds what's on GitHub's `main`, and goes back
 to the version before if the new one doesn't answer. (That undoes the program, not a change it made to the
 database; for that there's the backup.)
 

@@ -53,7 +53,7 @@ describe('SplitReview', () => {
     expect(confirm.disabled).toBe(false);
 
     fireEvent.click(confirm);
-    await waitFor(() => expect(screen.getByText(/No splits waiting/)).toBeTruthy());
+    await waitFor(() => expect(screen.queryByText(/Proposed line-item splits/)).toBeNull());
 
     const patchCall = global.fetch.mock.calls.find(([u, opts]) => String(u).includes('/split') && opts?.method === 'PATCH');
     expect(patchCall).toBeTruthy();
@@ -81,7 +81,7 @@ describe('SplitReview', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: /don't split/i })).toBeTruthy());
 
     fireEvent.click(screen.getByRole('button', { name: /don't split/i }));
-    await waitFor(() => expect(screen.getByText(/No splits waiting/)).toBeTruthy());
+    await waitFor(() => expect(screen.queryByText(/Proposed line-item splits/)).toBeNull());
 
     const patchCall = global.fetch.mock.calls.find(([u, opts]) => String(u).includes('/split') && opts?.method === 'PATCH');
     const body = JSON.parse(patchCall[1].body);

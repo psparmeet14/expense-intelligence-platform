@@ -107,13 +107,12 @@ public class SecurityConfig {
                         // /api/auth/demo is open either way: with demo-login off nothing serves
                         // it and it 404s instead of advertising itself with a 401.
                         .requestMatchers("/api/auth/me", "/api/auth/login", "/api/auth/demo").permitAll()
-                        // The three mutating endpoints are owner-only, matched by PATH —
+                        // Endpoints that change something are owner-only, matched by PATH —
                         // /api/query and the two suggest endpoints are POST but read-only,
                         // so a method-based rule would wrongly block the demo role.
                         // /api/transactions is the one path serving both GET (read) and
                         // POST (write); it alone needs the method qualifier.
                         .requestMatchers(HttpMethod.POST, "/api/transactions").hasRole("OWNER")
-                        .requestMatchers("/api/transactions/*/categorization").hasRole("OWNER")
                         .requestMatchers("/api/transactions/*/split").hasRole("OWNER")
                         // Editing the profile is a write — owner only. GET /api/profile and the
                         // read-only advisor endpoints fall through to authenticated() (demo can read).
@@ -133,6 +132,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/transactions/*/delete").hasRole("OWNER")
                         .requestMatchers("/api/transactions/*/subcategory").hasRole("OWNER")
                         .requestMatchers("/api/entries/caught-up").hasRole("OWNER")
+                        // Deciding what waits for review; reading the groups isn't a write.
+                        .requestMatchers(HttpMethod.POST, "/api/review/**").hasRole("OWNER")
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().denyAll())
                 .formLogin(form -> form

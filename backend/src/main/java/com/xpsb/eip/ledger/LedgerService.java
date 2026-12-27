@@ -174,7 +174,7 @@ public class LedgerService {
         return clauses.isEmpty() ? "" : " WHERE " + String.join(" AND ", clauses);
     }
 
-    static String displayLabel(String label, BigDecimal amount, String category) {
+    public static String displayLabel(String label, BigDecimal amount, String category) {
         if (label == null || label.isBlank()) {
             return category;
         }

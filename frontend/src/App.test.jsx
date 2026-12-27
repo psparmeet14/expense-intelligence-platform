@@ -32,7 +32,7 @@ function api(auth = OWNER) {
     '/api/months': ['2026-10', '2026-11', MONTH],
     '/api/salary/month': SALARY,
     '/api/advisor/insights': [],
-    '/api/review/queue': { items: [] },
+    '/api/review/groups': [],
     '/api/splits/queue': { items: [] },
     '/api/taxonomy': { Groceries: [] },
     '/api/ledger': { page: 0, size: 50, hasMore: false, count: 0, totalSpent: 0, totalInvested: 0, lines: [] },
