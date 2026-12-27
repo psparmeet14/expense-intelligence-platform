@@ -1,6 +1,6 @@
 package com.xpsb.eip.review;
 
-/** What the human decided about a {@code PENDING_REVIEW} categorization. */
+/** What the owner decided about a proposed split. */
 public enum ReviewAction {
     CONFIRM,
     REJECT

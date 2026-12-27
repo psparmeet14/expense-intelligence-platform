@@ -1,30 +1,19 @@
 package com.xpsb.eip.web;
 
-import com.xpsb.eip.domain.Transaction;
-import com.xpsb.eip.review.ReviewCommand;
 import com.xpsb.eip.review.ReviewService;
-import com.xpsb.eip.web.dto.ReviewQueueResponse;
-import com.xpsb.eip.web.dto.ReviewRequest;
-import com.xpsb.eip.web.dto.ReviewResponse;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PatchMapping;
-import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 
 /**
- * Adapter-in for the review flow (Task 3) — the app's first write endpoint. Thin:
- * maps DTOs to the service command; all invariants (category immutability,
- * PENDING_REVIEW-only, optimistic lock, taxonomy validation) are enforced in
- * {@link ReviewService}, never here.
- *
- * <p>⚠ Pre-deploy gate: this endpoint mutates data and has NO authentication —
- * acceptable on localhost only. Add authn/authz before exposing the app anywhere.
+ * Reviewing suggested subcategories, a group at a time (Phase 13.4 part C). Reading is open to
+ * anyone signed in; the two writes are the owner's (see {@code SecurityConfig}). Every rule is
+ * enforced in {@link ReviewService}, never here.
  */
 @RestController
 @RequestMapping("/api")
@@ -36,32 +25,28 @@ public class ReviewController {
         this.reviewService = reviewService;
     }
 
-    @GetMapping("/review/queue")
-    public ReviewQueueResponse queue() {
-        List<ReviewQueueResponse.Item> items = reviewService.queue().stream()
-                .map(row -> new ReviewQueueResponse.Item(
-                        row.getTxnId(), row.getVersion(), row.getTxnDate(), row.getAmount(),
-                        row.getDescription(), row.getCategory(), row.getMerchant(),
-                        row.getSubcategory(), row.getConfidence()))
-                .toList();
-        return new ReviewQueueResponse(items.size(), items);
+    public record ChooseRequest(List<ReviewService.Ref> entries, String subcategory) {}
+
+    public record AcceptRequest(List<ReviewService.Ref> entries) {}
+
+    @GetMapping("/review/groups")
+    public List<ReviewService.Group> groups() {
+        return reviewService.groups();
+    }
+
+    @PostMapping("/review/choose")
+    public ReviewService.Saved choose(@RequestBody ChooseRequest request) {
+        return reviewService.choose(request.entries(), request.subcategory());
+    }
+
+    @PostMapping("/review/accept")
+    public ReviewService.Saved accept(@RequestBody AcceptRequest request) {
+        return reviewService.accept(request.entries());
     }
 
     /** The closed taxonomy (category → valid children) for the UI's dropdowns. */
     @GetMapping("/taxonomy")
     public Map<String, List<String>> taxonomy() {
         return reviewService.taxonomy();
-    }
-
-    @PatchMapping("/transactions/{id}/categorization")
-    public ReviewResponse review(@PathVariable("id") UUID id, @RequestBody ReviewRequest request) {
-        Transaction updated = reviewService.review(id, new ReviewCommand(
-                request.action(), request.version(), request.merchant(),
-                request.subcategory(), request.category()));
-        return new ReviewResponse(
-                updated.getTxnId().toString(), updated.getVersion(), updated.getCategory(),
-                updated.getMerchant(), updated.getSubcategory(),
-                updated.getCategorizationStatus(), updated.getCategorizationSource(),
-                updated.getCategorizationConfidence());
     }
 }

@@ -110,6 +110,8 @@ class ApiSecurityEnabledTest {
     void authenticatedDemo_canRead() throws Exception {
         mvc.perform(get("/api/months").with(user("demo").roles("DEMO")))
                 .andExpect(status().isOk());
+        mvc.perform(get("/api/review/groups").with(user("demo").roles("DEMO")))
+                .andExpect(status().isOk());
     }
 
     // --- role split on the mutating endpoints ------------------------------------
@@ -120,10 +122,12 @@ class ApiSecurityEnabledTest {
                         .contentType(MediaType.APPLICATION_JSON).content(CREATE_BODY))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.detail").value("insufficient permissions"));
-        mvc.perform(patch("/api/transactions/00000000-0000-0000-0000-000000000001/categorization")
-                        .with(user("demo").roles("DEMO")).with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
-                .andExpect(status().isForbidden());
+        for (String path : new String[] {"/api/review/choose", "/api/review/accept"}) {
+            mvc.perform(post(path).with(user("demo").roles("DEMO")).with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"entries\":[]}"))
+                    .andExpect(status().isForbidden());
+        }
+        org.mockito.Mockito.verifyNoInteractions(reviewService);
         mvc.perform(patch("/api/transactions/00000000-0000-0000-0000-000000000001/split")
                         .with(user("demo").roles("DEMO")).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content("{}"))

@@ -103,7 +103,8 @@ public class PastEntries {
     private static final String WORDS_SQL = "btrim(lower(regexp_replace(regexp_replace(btrim(label), '"
             + AMOUNT_AT_END + "', ''), '\\s+', ' ', 'g')))";
 
-    static String words(String label) {
+    /** What makes two labels "the same words". */
+    public static String words(String label) {
         return label.strip().replaceFirst(AMOUNT_AT_END, "").replaceAll("\\s+", " ").strip().toLowerCase(Locale.ROOT);
     }
 

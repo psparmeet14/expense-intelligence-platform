@@ -2,7 +2,6 @@ package com.xpsb.eip.repository;
 
 import com.xpsb.eip.domain.MerchantMapRow;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -34,23 +33,4 @@ public interface MerchantMapRepository extends JpaRepository<MerchantMapRow, Str
             LIMIT 1
             """, nativeQuery = true)
     Optional<MerchantMapRow> findBestMatchAnyCategory(@Param("description") String description);
-
-    /**
-     * Learn a rule from a human CONFIRM (Task 3 §feedback): runtime-learned rules live in
-     * the TABLE (they must survive deployment), unlike the pre-runtime curated .txt seeds.
-     * Called inside the review transaction, so the rule commits atomically with the row.
-     */
-    @Modifying
-    @Query(value = """
-            INSERT INTO merchant_map (merchant_pattern, merchant, category, subcategory)
-            VALUES (:pattern, :merchant, :category, :subcategory)
-            ON CONFLICT (merchant_pattern)
-            DO UPDATE SET merchant = EXCLUDED.merchant,
-                          category = EXCLUDED.category,
-                          subcategory = EXCLUDED.subcategory
-            """, nativeQuery = true)
-    void upsertLearnedRule(@Param("pattern") String pattern,
-                           @Param("merchant") String merchant,
-                           @Param("category") String category,
-                           @Param("subcategory") String subcategory);
 }
