@@ -40,7 +40,8 @@ function looksMultiItem(desc) {
  *
  * Without `entry` it adds: `onCreated(saved, another)` gets `{ id, version, what }`, and Add another
  * clears the form but keeps the day. With an `entry` made in the app it changes that entry, or
- * deletes it after asking once: `onChanged(text)`. `note` shows under the buttons.
+ * deletes it after asking once: `onChanged(text)`. `note` shows under the buttons. A change that
+ * would cost the entry its split says so first.
  *
  * Phase 13.3: an expense can be paid from a set-aside ("Pay from", shown once one exists). It
  * draws that balance down instead of this month's money; what the balance can't cover is
@@ -66,6 +67,7 @@ export default function AddTransaction({ entry = null, mobile = false, onCreated
   const [usual, setUsual] = useState(null);                // the usual that filled the form, while it's untouched
   const [splitItems, setSplitItems] = useState(entry?.items?.length ? entry.items : null);   // proposed or saved line items
   const [useSplit, setUseSplit] = useState(true);          // the one-tap toggle (on by default)
+  const [splitting, setSplitting] = useState(false);       // waiting to hear whether there's a split to offer
   const [more, setMore] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -117,12 +119,15 @@ export default function AddTransaction({ entry = null, mobile = false, onCreated
   const sameWords = entry != null && description.trim() === (entry.description ?? '') && category === entry.category;
   useEffect(() => {
     const desc = description.trim();
+    setSplitting(false);
     if (sameWords) {
       setSplitItems(entry.items?.length ? entry.items : null);
       return undefined;
     }
     setSplitItems(null);
     if (!looksMultiItem(desc) || !category) return undefined;
+    setSplitting(true);
+    let current = true;
     const ctrl = new AbortController();
     const debounce = setTimeout(() => {
       const timeout = setTimeout(() => ctrl.abort(), SPLIT_TIMEOUT_MS);
@@ -132,9 +137,10 @@ export default function AddTransaction({ entry = null, mobile = false, onCreated
           setSplitItems(r.items && r.items.length >= 2 ? r.items : null);
           setUseSplit(true);
         })
-        .catch(() => setSplitItems(null));   // failure/timeout → no proposal, never error
+        .catch(() => setSplitItems(null))    // failure/timeout → no proposal, never error
+        .finally(() => { if (current) setSplitting(false); });
     }, SUGGEST_DEBOUNCE_MS);
-    return () => { clearTimeout(debounce); ctrl.abort(); };
+    return () => { current = false; clearTimeout(debounce); ctrl.abort(); };
   }, [description, category, sameWords, entry]);
 
   function pickUsual(u) {
@@ -178,6 +184,10 @@ export default function AddTransaction({ entry = null, mobile = false, onCreated
     && paise(amount) === splitItems.reduce((s, i) => s + paise(i.amount), 0);
   const willSplit = useSplit && splitBalanced;
   const wasSplit = sameWords && entry.items?.length > 0;
+  // Its split no longer matches, and there's no other to put in its place: never let it go quietly.
+  // (Unticked is the owner's own choice, and the box still shows it.)
+  const losesSplit = entry?.items?.length > 0 && !splitBalanced;
+  const checkingSplit = losesSplit && splitting;
 
   const sources = paySources(setAsides, entry);
   const fromSetAside = txnType === 'expense' && payFrom !== '' ? sources.find((a) => String(a.id) === payFrom) : null;
@@ -192,7 +202,7 @@ export default function AddTransaction({ entry = null, mobile = false, onCreated
   }
 
   async function save(another) {
-    if (!valid || busy) return;
+    if (!valid || busy || checkingSplit) return;
     setBusy(true);
     setError(null);
     const body = {
@@ -248,7 +258,7 @@ export default function AddTransaction({ entry = null, mobile = false, onCreated
                             ...(on ? { border: '1px solid oklch(0.45 0.08 255)', background: 'oklch(0.95 0.025 255)', color: 'oklch(0.35 0.09 255)' } : {}) });
   // What's set under More, so a value filled in for you is never out of sight.
   const underMore = [subcategory, txnType !== 'expense' && txnType, merchant.trim(), fromSetAside && `from ${fromSetAside.name}`].filter(Boolean);
-  const primary = valid && !busy;
+  const primary = valid && !busy && !checkingSplit;
 
   return (
     <form onSubmit={(e) => { e.preventDefault(); save(false); }}>
@@ -357,6 +367,12 @@ export default function AddTransaction({ entry = null, mobile = false, onCreated
               </li>
             ))}
           </ul>
+        </div>
+      )}
+
+      {losesSplit && (
+        <div role="status" style={{ marginTop: 14, fontSize: 13.5, color: 'oklch(0.35 0.015 260)' }}>
+          {checkingSplit ? 'Checking its split…' : `Saving will remove its split into ${entry.items.length} items.`}
         </div>
       )}
 
