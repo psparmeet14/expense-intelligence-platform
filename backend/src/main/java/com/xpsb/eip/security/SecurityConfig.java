@@ -132,6 +132,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/transactions/*/delete").hasRole("OWNER")
                         .requestMatchers("/api/transactions/*/subcategory").hasRole("OWNER")
                         .requestMatchers("/api/entries/caught-up").hasRole("OWNER")
+                        .requestMatchers("/api/check-in/done").hasRole("OWNER")
                         // Deciding what waits for review; reading the groups isn't a write.
                         .requestMatchers(HttpMethod.POST, "/api/review/**").hasRole("OWNER")
                         .requestMatchers("/api/**").authenticated()
