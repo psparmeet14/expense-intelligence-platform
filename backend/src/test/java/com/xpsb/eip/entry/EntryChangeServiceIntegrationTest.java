@@ -330,10 +330,21 @@ class EntryChangeServiceIntegrationTest {
 
         CreatedTransaction first = create.create(once);
         CreatedTransaction again = create.create(once);
+        Long phone = phone(LocalDate.of(2026, 12, 1));
+        CreateTransactionCommand paid = new CreateTransactionCommand(TODAY, new BigDecimal("500.50"), "expense",
+                "Shopping & Salon", " ", "Corner shop", " phone case ", null, null, phone, UUID.randomUUID());
+        assertThat(create.create(paid)).isEqualTo(create.create(paid));
+        sql.update("DELETE FROM transactions WHERE txn_id = ?", paid.id());
 
         assertThat(first.id()).isEqualTo(id);
         assertThat(again).isEqualTo(first);
         assertThat(count("transactions")).isEqualTo(1);
+
+        // Corrected after a lost reply: say so, instead of keeping the old amount without a word.
+        assertThatThrownBy(() -> create.create(new CreateTransactionCommand(TODAY, new BigDecimal("45"), "expense",
+                EATING_OUT, null, null, "filter coffee", null, null, null, id)))
+                .isInstanceOf(ConflictException.class).hasMessageContaining("already saved");
+        assertThat(changes.get(id).amount()).isEqualByComparingTo("37");
 
         UUID taken = imported("Transport", null);
         assertThatThrownBy(() -> create.create(new CreateTransactionCommand(TODAY, new BigDecimal("37"), "expense",

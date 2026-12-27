@@ -3,6 +3,7 @@ package com.xpsb.eip.entry;
 import com.xpsb.eip.categorization.Source;
 import com.xpsb.eip.categorization.Status;
 import com.xpsb.eip.categorization.SubcategoryCatalog;
+import com.xpsb.eip.domain.Transaction;
 import com.xpsb.eip.domain.TransactionItem;
 import com.xpsb.eip.repository.TransactionItemRepository;
 import com.xpsb.eip.repository.TransactionRepository;
@@ -14,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -51,12 +53,13 @@ public class TransactionCreateService {
 
     /**
      * Adds the entry. When the form sent an id that is already saved (a double tap, or a retry after
-     * a lost reply), the saved entry comes back and nothing is added.
+     * a lost reply), the saved entry comes back and nothing is added. 409 if what's saved has other
+     * details: the form was corrected after a reply went missing, and must not think it was heard.
      */
     @Transactional
     public CreatedTransaction create(CreateTransactionCommand cmd) {
         if (cmd.id() != null) {
-            Optional<CreatedTransaction> saved = saved(cmd.id());
+            Optional<CreatedTransaction> saved = saved(cmd);
             if (saved.isPresent()) {
                 return saved.get();
             }
@@ -75,7 +78,7 @@ public class TransactionCreateService {
                 e.category(), e.subcategory(), e.merchant(), e.description(), e.source(), rawRef,
                 e.split() ? SplitStatus.HUMAN_CONFIRMED.name() : null);
         if (added == 0 && cmd.id() != null) {   // the same id was being saved at this very moment
-            return saved(cmd.id()).orElseThrow(() -> new ConflictException("this entry is already being saved"));
+            return saved(cmd).orElseThrow(() -> new ConflictException("this entry is already being saved"));
         }
 
         long version = 0L;
@@ -97,14 +100,27 @@ public class TransactionCreateService {
                 e.subcategory(), e.merchant(), Status.HUMAN_CONFIRMED.name(), e.source());
     }
 
-    /** The entry already saved under {@code id}; 409 if that id belongs to an imported one. */
-    private Optional<CreatedTransaction> saved(UUID id) {
-        return transactions.findById(id).map(t -> {
-            if (!APP.equals(t.getSource())) {
-                throw new ConflictException("id " + id + " is already in use");
+    /** The entry already saved under the form's id, if it's this one. */
+    private Optional<CreatedTransaction> saved(CreateTransactionCommand cmd) {
+        return transactions.findById(cmd.id()).map(t -> {
+            if (!APP.equals(t.getSource()) || !sameDetails(t, cmd)) {
+                throw new ConflictException("This entry is already saved, with other details. "
+                        + "Close this and change it in Activity.");
             }
-            return new CreatedTransaction(id, t.getVersion(), APP, "app:" + id, t.getTxnDate(), t.getCategory(),
-                    t.getSubcategory(), t.getMerchant(), t.getCategorizationStatus(), t.getCategorizationSource());
+            return new CreatedTransaction(t.getTxnId(), t.getVersion(), APP, "app:" + t.getTxnId(), t.getTxnDate(),
+                    t.getCategory(), t.getSubcategory(), t.getMerchant(), t.getCategorizationStatus(),
+                    t.getCategorizationSource());
         });
+    }
+
+    private static boolean sameDetails(Transaction t, CreateTransactionCommand cmd) {
+        return cmd.amount() != null && cmd.amount().compareTo(t.getAmount()) == 0
+                && t.getTxnDate().equals(cmd.date())
+                && t.getTxnType().equals(cmd.txnType())
+                && t.getCategory().equals(cmd.category())
+                && Objects.equals(t.getSubcategory(), EntryRules.blankToNull(cmd.subcategory()))
+                && Objects.equals(t.getMerchant(), EntryRules.blankToNull(cmd.merchant()))
+                && Objects.equals(t.getDescription(), EntryRules.blankToNull(cmd.description()))
+                && Objects.equals(t.getSetAsideId(), cmd.setAsideId());
     }
 }
