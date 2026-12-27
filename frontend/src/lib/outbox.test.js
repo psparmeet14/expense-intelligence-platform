@@ -137,6 +137,73 @@ describe('expenses waiting on the phone', () => {
     expect(waiting()).toEqual([]);
   });
 
+  it.each([401, 403, 500])('one answered with %s while still signed in stays with a reason, and the ones behind it go', async (status) => {
+    keepWaiting(expense('a'), 'a');
+    keepWaiting(expense('b', 120), 'b');
+    mac.refuse.a = status;
+    expect(await sendWaiting()).toBe(1);
+    expect(waiting().map((e) => [e.body.id, e.problem])).toEqual([['a', `refused: ${status}`]]);
+    expect([...mac.entries.keys()]).toEqual(['b']);
+  });
+
+  it('a refusal that passes at once, like a renewed token, is no problem', async () => {
+    keepWaiting(expense('a'), 'a');
+    mac.refuse.a = 403;
+    const real = mac.fetch;
+    global.fetch = (url, opts) => real(url, opts).finally(() => { delete mac.refuse.a; });
+    expect(await sendWaiting()).toBe(1);
+    expect(waiting()).toEqual([]);
+  });
+
+  it('a delete that never answers does not hold up what is added later', async () => {
+    mac.mode = 'lost';
+    keepWaiting(expense('a'), 'a');
+    await sendWaiting();
+    mac.mode = null;
+    removeWaiting('a');
+    vi.useFakeTimers();
+    global.fetch = (url, opts) => {
+      mac.mode = String(url).endsWith('/delete') ? 'silent' : null;
+      return mac.fetch(url, opts);
+    };
+    let settled = false;
+    sendWaiting().then(() => { settled = true; });
+    await vi.advanceTimersByTimeAsync(15000);
+    expect(settled).toBe(true);
+
+    global.fetch = mac.fetch;
+    mac.mode = null;
+    keepWaiting(expense('b', 120), 'b');
+    expect(await sendWaiting()).toBe(1);
+    expect([...mac.entries.keys()]).toEqual(['b']);
+  });
+
+  it('removing one that was corrected on the Mac since leaves the corrected one', async () => {
+    mac.mode = 'lost';
+    keepWaiting(expense('a', 37), 'a');
+    await sendWaiting();
+    mac.mode = null;
+    Object.assign(mac.entries.get('a'), { amount: 40, version: 1 });
+    removeWaiting('a');
+    await sendWaiting();
+    expect(mac.entries.get('a')?.amount).toBe(40);
+    const asked = mac.fetch.mock.calls.length;
+    await sendWaiting();
+    expect(mac.fetch.mock.calls.length).toBe(asked);      // settled
+  });
+
+  it('one that had arrived and was deleted on the Mac since does not come back', async () => {
+    mac.mode = 'lost';
+    keepWaiting(expense('a'), 'a');
+    await sendWaiting();
+    mac.mode = null;
+    mac.entries.delete('a');
+    mac.deleted.add('a');
+    expect(await sendWaiting()).toBe(0);                   // nothing was added just now
+    expect(waiting()).toEqual([]);
+    expect(mac.entries.size).toBe(0);
+  });
+
   it("never says it's kept when the phone can't store it", () => {
     vi.spyOn(window.localStorage, 'setItem').mockImplementation(() => { throw new Error('full'); });
     expect(() => keepWaiting(expense('a'), 'a')).toThrow('full');

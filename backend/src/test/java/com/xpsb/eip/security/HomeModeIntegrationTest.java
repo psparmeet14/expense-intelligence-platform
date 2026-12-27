@@ -129,6 +129,42 @@ class HomeModeIntegrationTest {
         assertThat(phone.get("/api/months").statusCode()).isEqualTo(401);
     }
 
+    // --- what a phone's waiting list hears ----------------------------------------
+
+    @Test
+    void anErrorIsNotMistakenForASignOut() throws Exception {
+        start(HASH, KEY);
+        Browser phone = new Browser();
+        phone.signIn("invented-password");
+
+        String withNul = "{\"date\":\"2026-12-01\",\"amount\":37,\"txnType\":\"expense\",\"category\":\"Eat Out/Order\","
+                + "\"description\":\"cof\\u0000fee\"}";                 // the database can't store it
+        assertThat(phone.post("/api/transactions", "application/json", withNul).statusCode()).isEqualTo(500);
+        assertThat(phone.post("/api/transactions", "application/json", "{not json").statusCode()).isEqualTo(400);
+
+        phone.cookies.remove("JSESSIONID");                               // a remembered device, without a session
+        HttpResponse<String> remembered = phone.post("/api/transactions", "application/json", withNul);
+        assertThat(remembered.statusCode()).isEqualTo(500);
+        assertThat(remembered.body()).doesNotContain("Exception", "0x00");
+        assertThat(new Browser().get("/error").statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    void anExpenseDeletedOnTheMac_isGone_whenThePhoneSendsItAgain() throws Exception {
+        start(HASH, KEY);
+        Browser phone = new Browser();
+        phone.signIn("invented-password");
+        String id = "0b9a3c52-7d5e-4f0c-9a55-3f1f4d1f2a10";
+        String coffee = "{\"id\":\"" + id + "\",\"date\":\"2026-12-01\",\"amount\":37,\"txnType\":\"expense\","
+                + "\"category\":\"Eat Out/Order\"}";
+        assertThat(phone.post("/api/transactions", "application/json", coffee).statusCode()).isEqualTo(201);
+        assertThat(phone.post("/api/transactions/" + id + "/delete", "application/json", "{\"version\":0}").statusCode())
+                .isEqualTo(204);
+
+        assertThat(phone.post("/api/transactions", "application/json", coffee).statusCode()).isEqualTo(410);
+        assertThat(phone.get("/api/transactions/" + id).statusCode()).isEqualTo(404);
+    }
+
     // --- who can sign in, and from where ------------------------------------------
 
     @Test

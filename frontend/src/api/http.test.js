@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { apiFetch } from './http.js';
+import { login } from './auth.js';
+import { changeEntry, deleteEntry } from './entry.js';
+import { askQuery } from './query.js';
 
 const ok = (json = {}, status = 200) =>
   Promise.resolve({ ok: true, status, json: () => Promise.resolve(json) });
@@ -77,6 +80,43 @@ describe('apiFetch when nobody answers (Phase 13.4)', () => {
   it('a connection lost halfway through the answer counts as not reached', async () => {
     global.fetch = vi.fn(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.reject(new TypeError('network lost')) }));
     await expect(apiFetch('/api/months')).rejects.toMatchObject({ unreachable: true });
+  });
+
+  describe('a Mac that never answers, in the home build', () => {
+    const outcome = (asked) => { const seen = {}; asked.catch((err) => { seen.err = err; }); return seen; };
+    beforeEach(() => {
+      vi.stubEnv('VITE_HOME', '1');
+      vi.useFakeTimers();
+      global.fetch = vi.fn((_, { signal } = {}) => new Promise((_ok, reject) => {
+        signal?.addEventListener('abort', () => reject(new DOMException('stopped', 'AbortError')));
+      }));
+    });
+    afterEach(() => vi.useRealTimers());
+
+    it.each([
+      ['signing in', () => login('owner', 'invented')],
+      ['changing an entry', () => changeEntry('a', {})],
+      ['deleting one', () => deleteEntry('a', 0)],
+      ['any other save', () => apiFetch('/api/budgets', { method: 'PUT', body: {} })],
+    ])('%s says so within fifteen seconds', async (_, ask) => {
+      const seen = outcome(ask());
+      await vi.advanceTimersByTimeAsync(15000);
+      expect(seen.err).toMatchObject({ unreachable: true, message: "Can't reach your Mac. Is it awake?" });
+    });
+
+    it('a question to the AI gets longer, not forever', async () => {
+      const seen = outcome(askQuery('how much on coffee?'));
+      await vi.advanceTimersByTimeAsync(30000);
+      expect(seen.err).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(60000);
+      expect(seen.err).toMatchObject({ unreachable: true });
+    });
+  });
+
+  it('in the home build a server that failed says so in words', async () => {
+    vi.stubEnv('VITE_HOME', '1');
+    global.fetch = vi.fn(() => Promise.resolve({ ok: false, status: 500, statusText: '', json: () => Promise.resolve({ status: 500, error: 'x' }) }));
+    await expect(apiFetch('/api/months')).rejects.toMatchObject({ status: 500, message: 'Something went wrong on your Mac.' });
   });
 
   it('giving up on purpose stays an AbortError, with a time limit too', async () => {

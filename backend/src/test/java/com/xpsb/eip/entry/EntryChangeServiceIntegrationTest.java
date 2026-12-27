@@ -289,6 +289,20 @@ class EntryChangeServiceIntegrationTest {
         assertThatThrownBy(() -> changes.delete(paid, 1L)).isInstanceOf(NotFoundException.class);
     }
 
+    @Test
+    void aDeletedEntry_isNotAddedAgain_underItsOwnId() {
+        CreateTransactionCommand coffee = new CreateTransactionCommand(TODAY, new BigDecimal("37"), "expense",
+                EATING_OUT, null, null, "filter coffee", null, null, null, UUID.randomUUID());
+        create.create(coffee);
+        changes.delete(coffee.id(), 0L);
+
+        assertThatThrownBy(() -> create.create(coffee)).hasMessageContaining("deleted");
+        assertThat(count("transactions")).isZero();
+
+        create.create(coffee("37"));      // the same expense, logged anew
+        assertThat(count("transactions")).isEqualTo(1);
+    }
+
     // ----------------------------------------------------------------- imported entries
 
     @Test
