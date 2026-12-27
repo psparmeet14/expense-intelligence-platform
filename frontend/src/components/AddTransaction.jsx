@@ -3,7 +3,7 @@ import { useApi } from '../api/useApi.js';
 import { createTransaction, suggestCategory } from '../api/entry.js';
 import { suggestSplit } from '../api/split.js';
 import SubcategorySelect from './SubcategorySelect.jsx';
-import { fmtINR } from '../lib/format.js';
+import { fmtINR, localDay } from '../lib/format.js';
 
 const MUTED = 'oklch(0.52 0.012 260)';
 const TXN_TYPES = ['expense', 'income', 'investment', 'transfer'];
@@ -13,8 +13,6 @@ const SPLIT_TIMEOUT_MS = 4000;    // item extraction (structured output) is a bi
 
 const label = { display: 'block', fontSize: 11, fontWeight: 600, letterSpacing: '.05em', textTransform: 'uppercase', color: MUTED, marginBottom: 5 };
 const field = { width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid oklch(0.88 0.006 260)', fontSize: 14, boxSizing: 'border-box', background: '#fff' };
-
-const today = () => new Date().toISOString().slice(0, 10);
 
 /** Integer paise — exact money math client-side (mirrors the server's BigDecimal gate). */
 const paise = (v) => Math.round(Number(v || 0) * 100);
@@ -45,7 +43,7 @@ export default function AddTransaction({ onCreated, readOnly = false }) {
   const categories = taxonomy ? Object.keys(taxonomy) : [];
   const setAsides = useApi('/api/set-asides').data?.items ?? [];
 
-  const [date, setDate] = useState(today());
+  const [date, setDate] = useState(localDay());
   const [amount, setAmount] = useState('');
   const [description, setDescription] = useState('');
   const [txnType, setTxnType] = useState('expense');
@@ -127,7 +125,7 @@ export default function AddTransaction({ onCreated, readOnly = false }) {
     setAcceptedSource(null);   // manual → HUMAN on the server
   }
 
-  const valid = !readOnly && Number(amount) > 0 && category !== '' && date !== '' && date <= today();
+  const valid = !readOnly && Number(amount) > 0 && category !== '' && date !== '' && date <= localDay();
 
   // The one-tap offer appears only when the proposed items already sum to the amount exactly
   // (integer paise). If they don't, we simply don't offer — the row saves plain, no friction.
@@ -185,7 +183,7 @@ export default function AddTransaction({ onCreated, readOnly = false }) {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 14 }}>
           <div>
             <label style={label} htmlFor="date">Date</label>
-            <input id="date" type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} style={field} />
+            <input id="date" type="date" value={date} max={localDay()} onChange={(e) => setDate(e.target.value)} style={field} />
           </div>
           <div>
             <label style={label} htmlFor="amount">Amount (₹)</label>

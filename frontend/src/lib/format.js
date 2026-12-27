@@ -49,6 +49,15 @@ export function defaultMonth(months, today = new Date()) {
   return upToNow.length ? upToNow[upToNow.length - 1] : months[0];
 }
 
+/**
+ * The device's own date as YYYY-MM-DD, `daysAgo` days back. Not toISOString, which is UTC: in
+ * India that is still yesterday until 5:30 am.
+ */
+export function localDay(daysAgo = 0, now = new Date()) {
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo);
+  return `${ymOf(d)}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 /** Whether a YYYY-MM-DD date falls in the YYYY-MM month (e.g. the last entry vs the month shown). */
 export function inMonth(day, ym) {
   return !!day && day.slice(0, 7) === ym;
