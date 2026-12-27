@@ -65,6 +65,16 @@ describe('AffordCheck', () => {
     expect(screen.queryByText('= Flexible money')).toBeNull();
   });
 
+  it('Why? lists what went above a commitment on its own line', async () => {
+    global.fetch = routeFetch({ '/api/taxonomy': TAXONOMY,
+      'POST /api/advisor/check': { ...VERDICT, overCommitments: [{ category: 'Home', amount: 2500 }] } });
+    renderCheck();
+    await check(500);
+    fireEvent.click(screen.getByRole('button', { name: 'Why?' }));
+    expect(screen.getByText('− Everyday spending so far').parentElement.textContent).toContain('₹12,400');
+    expect(screen.getByText('− Home, above its commitment').parentElement.textContent).toContain('₹2,500');
+  });
+
   it('pays from a chosen set-aside, which covers it', async () => {
     global.fetch = routeFetch({ '/api/taxonomy': TAXONOMY, '/api/set-asides': SET_ASIDES,
       'POST /api/advisor/check': { ...VERDICT, amount: 31000, setAside: { id: 3, name: 'Phone', balance: 36000 },

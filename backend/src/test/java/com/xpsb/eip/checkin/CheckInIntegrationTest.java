@@ -213,7 +213,7 @@ class CheckInIntegrationTest {
         CheckInService.Week week = on(MON_16_NOV).week();
 
         assertThat(week.spent()).isEqualByComparingTo(sunday.subtract(sundayBefore));
-        assertThat(week.spent()).isEqualByComparingTo("2850");   // 600 + 1,250 + the 1,000 Phone couldn't cover
+        assertThat(week.spent()).isEqualByComparingTo("2250");   // 1,250 + the 1,000 Phone couldn't cover; not Bills' 600
     }
 
     @Test

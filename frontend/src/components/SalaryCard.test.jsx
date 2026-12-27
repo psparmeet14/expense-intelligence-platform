@@ -37,6 +37,19 @@ describe('SalaryCard', () => {
     expect(String(global.fetch.mock.calls[0][0])).toContain('/api/salary/month?month=2026-12');
   });
 
+  it('what went above a commitment is said apart, not called everyday spending', async () => {
+    mockMonth({ ...CURRENT, overCommitments: [{ category: 'Home', amount: 2500 }] });
+    const { unmount } = renderCard();
+    expect((await screen.findByText(/Flexible money ₹41,000/)).textContent)
+      .toMatch(/Everyday spending so far ₹12,400\. Home went ₹2,500 above its commitment\.$/);
+    unmount();
+
+    mockMonth({ ...CURRENT, overCommitments: [{ category: 'Home', amount: 2500 }, { category: 'Utilities', amount: 600 }] });
+    renderCard();
+    expect((await screen.findByText(/Flexible money ₹41,000/)).textContent)
+      .toMatch(/Home went ₹2,500 and Utilities ₹600 above their commitments\.$/);
+  });
+
   it('says when the month is heading short', async () => {
     mockMonth({ ...CURRENT, projectedLeft: -2500 });
     renderCard();

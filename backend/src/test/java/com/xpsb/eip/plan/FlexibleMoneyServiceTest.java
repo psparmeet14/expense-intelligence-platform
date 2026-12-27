@@ -138,7 +138,7 @@ class FlexibleMoneyServiceTest {
         assertThat(f.setAsideItems()).extracting(SetAsideService.Line::name).containsExactly("Phone", "Festivals");
         assertThat(f.paidFromSetAsides()).isEqualByComparingTo("6000");
         assertThat(f.flexible()).isEqualByComparingTo("41000");
-        assertThat(f.everydaySpent()).isEqualByComparingTo("12400");
+        assertThat(f.everydaySpent()).isEqualByComparingTo("11800");  // not Utilities' 600 above its commitment
         assertThat(f.flexibleLeft()).isEqualByComparingTo("28600");
         assertThat(f.daysLeft()).isEqualTo(26);
         assertThat(f.daysInMonth()).isEqualTo(31);
@@ -153,7 +153,7 @@ class FlexibleMoneyServiceTest {
 
         FlexibleMoneyService.FlexibleMonth f = service.current();
 
-        assertThat(f.everydaySpent()).isEqualByComparingTo("17400");
+        assertThat(f.everydaySpent()).isEqualByComparingTo("11800");  // an extra SIP isn't everyday spending
         assertThat(f.flexibleLeft()).isEqualByComparingTo("23600");
     }
 
@@ -176,7 +176,7 @@ class FlexibleMoneyServiceTest {
         FlexibleMoneyService.FlexibleMonth f = service.current();
 
         assertThat(f.paidFromSetAsides()).isEqualByComparingTo("4000");
-        assertThat(f.everydaySpent()).isEqualByComparingTo("14400");
+        assertThat(f.everydaySpent()).isEqualByComparingTo("13800");
         assertThat(f.flexibleLeft()).isEqualByComparingTo("26600");
     }
 
@@ -292,7 +292,7 @@ class FlexibleMoneyServiceTest {
         FlexibleMoneyService.PastMonth nov = service.past(YearMonth.of(2026, 11));
 
         assertThat(nov.flexible()).isEqualByComparingTo("41000");
-        assertThat(nov.everydaySpent()).isEqualByComparingTo("44100");        // 43,500 + Utilities' 600 over
+        assertThat(nov.everydaySpent()).isEqualByComparingTo("43500");        // Utilities' 600 over is apart
         assertThat(nov.flexibleLeft()).isEqualByComparingTo("-3100");
         assertThat(nov.commitmentItems())
                 .extracting(c -> c.category(), c -> c.paid().intValue())

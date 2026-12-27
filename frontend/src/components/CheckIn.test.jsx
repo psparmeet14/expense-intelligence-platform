@@ -85,6 +85,14 @@ describe("the week's check-in", () => {
     expect(text).toMatch(/Your plan leaves nothing for everyday spending\./);
   });
 
+  it('what went above a commitment has its own line, and counts as something that stood out', async () => {
+    show(week({ above: null, headingOver: [], overCommitments: [{ category: 'Home', amount: 2500 }] }));
+    const text = lines(await weekCard());
+    expect(text).toMatch(/You spent ₹7,450 on everyday things so far\./);
+    expect(text).toMatch(/Home went ₹2,500 above its commitment\./);
+    expect(text).not.toMatch(/stood out/);
+  });
+
   it('an old backup is said to the owner, not in the demo', async () => {
     const { unmount } = show({ ...week(), backupDaysAgo: 5 });
     expect(lines(await weekCard())).toMatch(/The last backup was 5 days ago/);
