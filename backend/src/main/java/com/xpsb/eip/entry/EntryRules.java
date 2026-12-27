@@ -86,7 +86,7 @@ final class EntryRules {
     }
 
     /** Trim labels, blank→null subcategories; drop wholly-empty item rows the form may send. */
-    private static List<ExtractedItem> sanitizeItems(List<ExtractedItem> items) {
+    static List<ExtractedItem> sanitizeItems(List<ExtractedItem> items) {
         if (items == null) {
             return List.of();
         }

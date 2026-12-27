@@ -82,15 +82,17 @@ public class SplitRunner implements ApplicationRunner {
         int i = 0;
         for (SplitRowProjection row : work) {
             try {
-                switch (splitService.process(row.getTxnId(), row.getDescription(), row.getAmount(), row.getCategory())) {
+                switch (splitService.process(row.getTxnId(), row.getVersion(), row.getDescription(),
+                        row.getAmount(), row.getCategory())) {
                     case VALID -> auto++;
                     case NEEDS_REVIEW -> review++;
                     case NOT_SPLITTABLE -> notSplittable++;
                 }
             } catch (RuntimeException e) {
-                // Leave split_status NULL so a re-run retries this row; keep the batch going.
+                // Leave the row as it is, so a re-run retries it (or skips it, if its owner has split
+                // it meanwhile); keep the batch going.
                 failed++;
-                log.warn("split: row {} failed ({}); left unexamined for retry", row.getTxnId(), e.getMessage());
+                log.warn("split: row {} failed ({}); left as it was", row.getTxnId(), e.getMessage());
             }
             if (++i % PROGRESS_EVERY == 0) {
                 log.info("split: {}/{} candidates processed", i, work.size());

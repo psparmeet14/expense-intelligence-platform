@@ -9,12 +9,14 @@ import com.xpsb.eip.repository.TransactionItemRepository;
 import com.xpsb.eip.repository.TransactionRepository;
 import com.xpsb.eip.service.ConflictException;
 import com.xpsb.eip.setaside.SetAsideService;
+import com.xpsb.eip.split.ExtractedItem;
 import com.xpsb.eip.split.SplitStatus;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -103,7 +105,7 @@ public class TransactionCreateService {
     /** The entry already saved under the form's id, if it's this one. */
     private Optional<CreatedTransaction> saved(CreateTransactionCommand cmd) {
         return transactions.findById(cmd.id()).map(t -> {
-            if (!APP.equals(t.getSource()) || !sameDetails(t, cmd)) {
+            if (!APP.equals(t.getSource()) || !sameDetails(t, cmd) || !sameSplit(cmd)) {
                 throw new ConflictException("This entry is already saved, with other details. "
                         + "Close this and change it in Activity.");
             }
@@ -122,5 +124,19 @@ public class TransactionCreateService {
                 && Objects.equals(t.getMerchant(), EntryRules.blankToNull(cmd.merchant()))
                 && Objects.equals(t.getDescription(), EntryRules.blankToNull(cmd.description()))
                 && Objects.equals(t.getSetAsideId(), cmd.setAsideId());
+    }
+
+    /** Whether the split the form sent is the one it sent before. Items the split job added since don't count. */
+    private boolean sameSplit(CreateTransactionCommand cmd) {
+        List<ExtractedItem> saved = transactionItems.findByTxnIdOrderByItemIdAsc(cmd.id()).stream()
+                .filter(i -> Source.HUMAN.name().equals(i.getSource()))
+                .map(i -> new ExtractedItem(i.getLabel(), i.getAmount(), i.getSubcategory())).toList();
+        return comparable(saved).equals(comparable(EntryRules.sanitizeItems(cmd.items())));
+    }
+
+    /** 37 and 37.00 are the same amount. */
+    private static List<ExtractedItem> comparable(List<ExtractedItem> items) {
+        return items.stream().map(i -> new ExtractedItem(i.label(),
+                i.amount() == null ? null : i.amount().stripTrailingZeros(), i.subcategory())).toList();
     }
 }

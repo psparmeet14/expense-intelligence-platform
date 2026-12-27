@@ -519,6 +519,7 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
      */
     @Query(value = """
             SELECT txn_id::text AS txnId,
+                   version      AS version,
                    description  AS description,
                    amount       AS amount,
                    category     AS category
@@ -544,14 +545,17 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
             """, nativeQuery = true)
     int markNotSplittable(@Param("ids") List<String> ids);
 
-    /** The ONE parent write the split flow performs (plus lock-honest version bump). */
+    /**
+     * The ONE parent write the split flow performs (plus lock-honest version bump). 0 rows: the entry
+     * changed or went since the batch read it, so its verdict is about something that's no longer there.
+     */
     @Modifying
     @Query(value = """
             UPDATE transactions
             SET split_status = :status, version = version + 1, updated_at = now()
-            WHERE txn_id = CAST(:txnId AS uuid)
+            WHERE txn_id = CAST(:txnId AS uuid) AND version = :version
             """, nativeQuery = true)
-    int updateSplitStatus(@Param("txnId") String txnId, @Param("status") String status);
+    int updateSplitStatus(@Param("txnId") String txnId, @Param("version") long version, @Param("status") String status);
 
     /** Split-review queue (Phase 5): parents awaiting a human decision, oldest first. */
     @Query(value = """

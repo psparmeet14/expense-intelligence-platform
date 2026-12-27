@@ -55,9 +55,13 @@ public class SplitService {
     /**
      * Batch step for one candidate row: extract → gate → persist verdict. Returns the
      * verdict for the runner's tally. Machine items are replaced, never appended.
+     *
+     * <p>{@code version} is the row's when the batch listed it, which can be minutes ago. If it has
+     * changed since, the verdict is about an old amount or description: 409, and nothing is written.
      */
     @Transactional
-    public SplitValidator.Verdict process(String txnId, String description, BigDecimal amount, String category) {
+    public SplitValidator.Verdict process(String txnId, long version, String description, BigDecimal amount,
+                                          String category) {
         ItemExtractor extractor = extractorProvider.getIfAvailable();
         if (extractor == null) {
             throw new IllegalStateException("no ItemExtractor available — run under the split profile");
@@ -77,27 +81,30 @@ public class SplitService {
                 .toList();
 
         SplitValidator.Verdict verdict = SplitValidator.validate(sanitized, amount, Set.copyOf(children));
+        SplitStatus status = switch (verdict) {
+            case VALID -> SplitStatus.AUTO_CONFIRMED;
+            case NOT_SPLITTABLE -> SplitStatus.NOT_SPLITTABLE;
+            case NEEDS_REVIEW -> SplitStatus.PENDING_REVIEW;
+        };
+        // The parent first: it checks the version, and holds the row until the items are in.
+        if (transactions.updateSplitStatus(txnId, version, status.name()) == 0) {
+            throw new ConflictException("it changed while the job was running");
+        }
         UUID id = UUID.fromString(txnId);
         items.deleteMachineItems(id);
         switch (verdict) {
-            case VALID -> {
-                items.saveAll(sanitized.stream()
-                        .map(e -> new TransactionItem(id, e.label(), e.amount(), e.subcategory(),
-                                "LLM", Status.AUTO_CONFIRMED.name()))
-                        .toList());
-                transactions.updateSplitStatus(txnId, SplitStatus.AUTO_CONFIRMED.name());
-            }
-            case NOT_SPLITTABLE -> transactions.updateSplitStatus(txnId, SplitStatus.NOT_SPLITTABLE.name());
-            case NEEDS_REVIEW -> {
-                // Persist the proposal for the human to fix (usually a sum mismatch).
-                items.saveAll(sanitized.stream()
-                        .filter(e -> e.label() != null && !e.label().isBlank()
-                                && e.amount() != null && e.amount().signum() > 0)
-                        .map(e -> new TransactionItem(id, e.label(), e.amount(), e.subcategory(),
-                                "LLM", Status.PENDING_REVIEW.name()))
-                        .toList());
-                transactions.updateSplitStatus(txnId, SplitStatus.PENDING_REVIEW.name());
-            }
+            case VALID -> items.saveAll(sanitized.stream()
+                    .map(e -> new TransactionItem(id, e.label(), e.amount(), e.subcategory(),
+                            "LLM", Status.AUTO_CONFIRMED.name()))
+                    .toList());
+            case NOT_SPLITTABLE -> { }   // nothing to keep
+            // Persist the proposal for the human to fix (usually a sum mismatch).
+            case NEEDS_REVIEW -> items.saveAll(sanitized.stream()
+                    .filter(e -> e.label() != null && !e.label().isBlank()
+                            && e.amount() != null && e.amount().signum() > 0)
+                    .map(e -> new TransactionItem(id, e.label(), e.amount(), e.subcategory(),
+                            "LLM", Status.PENDING_REVIEW.name()))
+                    .toList());
         }
         return verdict;
     }
