@@ -7,8 +7,10 @@
 # Phase 13.3: monthly commitments (the five fixed categories' budgets, marked as set) and two
 # set-asides from the window's first month, with the festival-shopping rows paid from
 # "Festivals & gifts". Flexible money: 1,10,000 − 58,000 − 7,000 = 45,000.
+# Phase 13.4: from the 8th, last month's wrap-up is marked done. Visitors have no Done button, so
+# without this they'd never see the weekly check-in.
 # Run after load_demo.sh, before snapshot_baseline.sh; the daily roll runs it too. Needs the
-# V7 schema (set_aside): after a ship that adds a migration, re-migrate the pool (runbook).
+# V10 schema (check_in): after a ship that adds a migration, re-migrate the pool (runbook).
 # Idempotent. All values synthetic.
 #   /opt/eip/bin/seed_profile.sh
 set -euo pipefail
@@ -58,4 +60,10 @@ docker compose -f docker-compose.prod.yml exec -T db psql -U postgres -d eip -v 
   UPDATE transactions
      SET set_aside_id = (SELECT id FROM set_aside WHERE name = 'Festivals & gifts')
    WHERE txn_type = 'expense' AND description ILIKE 'festival shopping%';"
+# The database's date is the app's (UTC).
+docker compose -f docker-compose.prod.yml exec -T db psql -U postgres -d eip -v ON_ERROR_STOP=1 -c "
+  DELETE FROM check_in;
+  INSERT INTO check_in (kind, period_start)
+  SELECT 'month', (date_trunc('month', CURRENT_DATE) - interval '1 month')::date
+   WHERE extract(day FROM CURRENT_DATE) >= 8;"
 echo "demo profile + salary + budgets + commitments + set-asides seeded (all synthetic)"

@@ -64,11 +64,12 @@ Dec 2025 to `POOL_END` (Dec 2027), enriched once into `demo-baseline.sql`.
 Each day at 00:05 UTC (the app's clock; 05:35 IST) `roll_demo.sh` restores that
 pool, deletes today's and later rows and everything before the first of the month
 twelve months back, re-seeds the profile (the salary starts at the window) and
-keeps the 10 latest rows to review. No LLM calls; the demo is down for about a
+keeps the 10 latest rows to review. Home shows last month's wrap-up until the 7th and the
+weekly check-in after that, because visitors can't mark one done. No LLM calls; the demo is down for about a
 minute while the app restarts.
 
 - **Never snapshot after a roll** — the baseline must stay the whole pool.
-- **A ship that adds a migration** (13.3 adds V7) needs the pool migrated before the
+- **A ship that adds a migration** (13.3 adds V7, 13.4 adds V8 to V10) needs the pool migrated before the
   next roll: the roll restores the snapshot, and `seed_profile.sh` needs the new schema
   (if it fails, the roll starts the app anyway, unseeded). Right after `ship.sh`:
   ```

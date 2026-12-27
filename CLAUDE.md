@@ -34,7 +34,7 @@ Personal-finance app: Spring Boot 3.5 / Java 21 API (`backend/`), React 18 + Vit
 - **One definition per figure.** Savings rate = (salary − spent) ÷ salary, with investments
   counted as kept. "Typical month" = per-category median of the last 6 complete months
   (`TypicalSpend`). Current-month figures are measured to the last entry when data is behind
-  (`Freshness`).
+  (`Freshness`). "Everyday spent" is one sum for today, a week or a past month (`FlexibleMoneyService`).
 - **Plain language on screen.** No internal terms such as "projected", "partial", "caps" or
   "median"; `plainLanguage.test.jsx` guards the Overview.
 - **Work flow:** `docs/specs/phase-*/` holds intent → spec → plan, each approved before the next.
