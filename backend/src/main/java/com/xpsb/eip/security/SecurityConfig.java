@@ -20,8 +20,10 @@ import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
+import org.springframework.security.web.authentication.RememberMeServices;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
+import org.springframework.security.web.authentication.rememberme.TokenBasedRememberMeServices;
 import org.springframework.security.web.authentication.session.ChangeSessionIdAuthenticationStrategy;
 import org.springframework.security.web.authentication.session.CompositeSessionAuthenticationStrategy;
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
@@ -35,6 +37,9 @@ import java.util.List;
  * Phase 6 auth (see docs/specs/phase-6-auth-deployment.md, Part 1). Session-based form
  * login, two in-memory users (owner = write, demo = read + query), CSRF cookie-to-header,
  * per-session rate limit on the token-spending query endpoint.
+ *
+ * <p>Phase 13.4 adds the owner's own copy (the {@code home} profile): no demo account, devices that stay
+ * signed in, and the dashboard's files served from here.
  *
  * <p>Two chains on one toggle ({@code eip.security.enabled}, mirroring the
  * {@code spring.ai.model.chat} none/openai flip): the real chain when enabled, and an
@@ -50,6 +55,9 @@ import java.util.List;
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 @EnableConfigurationProperties(SecurityProps.class)
 public class SecurityConfig {
+
+    /** The built dashboard, by name: anything else outside /api stays closed. */
+    private static final String[] PAGES = {"/", "/index.html", "/assets/*", "/icons/*", "/manifest.webmanifest", "/sw.js"};
 
     // ---------- enabled: session login + role split + CSRF + rate limit ----------
 
@@ -75,6 +83,12 @@ public class SecurityConfig {
                                     new ChangeSessionIdAuthenticationStrategy(), csrfRotation)),
                             jsonIdentity),
                     UsernamePasswordAuthenticationFilter.class);
+        }
+        if (props.rememberMe() != null) {
+            http.rememberMe(remember -> remember.rememberMeServices(rememberedDevices(props.rememberMe(), users)));
+        }
+        if (props.servePages()) {
+            http.authorizeHttpRequests(auth -> auth.requestMatchers(HttpMethod.GET, PAGES).permitAll());
         }
         http
                 .cors(Customizer.withDefaults())
@@ -136,18 +150,40 @@ public class SecurityConfig {
         return http.build();
     }
 
+    /**
+     * Every sign-in is remembered on its device, by a cookie only the server can make: it's signed
+     * with the key and the password's hash, so a new password (or key) signs every device out, and
+     * nothing about devices needs storing.
+     */
+    private static RememberMeServices rememberedDevices(SecurityProps.RememberMe cfg, UserDetailsService users) {
+        if (cfg.key() == null || cfg.key().length() < 32 || cfg.key().startsWith("${")) {
+            throw new IllegalStateException("eip.security.remember-me.key must be a random text of at least 32 "
+                    + "characters — set EIP_REMEMBER_KEY (openssl rand -hex 32)");
+        }
+        TokenBasedRememberMeServices services = new TokenBasedRememberMeServices(cfg.key(), users,
+                TokenBasedRememberMeServices.RememberMeTokenAlgorithm.SHA256);
+        services.setAlwaysRemember(true);
+        services.setTokenValiditySeconds((int) cfg.validity().toSeconds());
+        services.setUseSecureCookie(true);
+        services.setCookieCustomizer(cookie -> cookie.setAttribute("SameSite", "Lax"));
+        return services;
+    }
+
     @Bean
     @ConditionalOnProperty(name = "eip.security.enabled", havingValue = "true")
     UserDetailsService users(SecurityProps props) {
         requireHash("owner", "EIP_OWNER_PASSWORD_HASH", props.owner());
-        requireHash("demo", "EIP_DEMO_PASSWORD_HASH", props.demo());
         // No PasswordEncoder bean: the default delegating encoder reads the "{bcrypt}"
         // (or test "{noop}") id prefix from the stored hash itself.
-        return new InMemoryUserDetailsManager(
+        InMemoryUserDetailsManager users = new InMemoryUserDetailsManager(
                 User.withUsername(props.owner().username()).password(props.owner().password())
-                        .roles("OWNER").build(),
-                User.withUsername(props.demo().username()).password(props.demo().password())
-                        .roles("DEMO").build());
+                        .roles("OWNER").build());
+        if (props.demo() != null || props.demoLogin()) {
+            requireHash("demo", "EIP_DEMO_PASSWORD_HASH", props.demo());
+            users.createUser(User.withUsername(props.demo().username()).password(props.demo().password())
+                    .roles("DEMO").build());
+        }
+        return users;
     }
 
     /**
