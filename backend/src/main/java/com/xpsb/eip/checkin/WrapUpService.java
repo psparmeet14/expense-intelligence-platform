@@ -95,11 +95,12 @@ public class WrapUpService {
         LocalDate lastEntry = transactions.lastEntryOnOrBefore(LocalDate.now(clock));
         FlexibleMoneyService.PastMonth plan = flexibleMoney.past(month);
         Map<String, BigDecimal> typical = TypicalSpend.medians(transactions, "expense", month);
-        return new WrapUp(month, lastEntry, lastEntry != null && !lastEntry.isBefore(month.atEndOfMonth()),
-                plan.commitmentItems().stream().filter(c -> c.paid().signum() == 0)
-                        .map(FlexibleMoneyService.Commitment::category).toList(),
+        List<String> notRecorded = plan.commitmentItems().stream().filter(c -> c.paid().signum() == 0)
+                .map(FlexibleMoneyService.Commitment::category).toList();
+        return new WrapUp(month, lastEntry, lastEntry != null && !lastEntry.isBefore(month.atEndOfMonth()), notRecorded,
                 kept(salaryMonths.month(month)), plan.flexibleLeft(), typical != null,
-                typical == null ? List.of() : different(month, typical), setAsides.monthEnds(month), overBudget(month));
+                typical == null ? List.of() : different(month, typical, notRecorded), setAsides.monthEnds(month),
+                overBudget(month));
     }
 
     private static Kept kept(SalaryMonthService.MonthView m) {
@@ -111,8 +112,11 @@ public class WrapUpService {
                 m.kept().signum() < 0 ? m.kept().negate() : null);
     }
 
-    /** The categories furthest from their typical month, up or down, the furthest first. */
-    private List<Difference> different(YearMonth month, Map<String, BigDecimal> typical) {
+    /**
+     * The categories furthest from their typical month, up or down, the furthest first. A commitment with
+     * nothing recorded has its own line: "less than usual" would only repeat it.
+     */
+    private List<Difference> different(YearMonth month, Map<String, BigDecimal> typical, List<String> notRecorded) {
         Map<String, BigDecimal> spent = new HashMap<>();
         for (CategoryMonthTotal row : transactions.categoryMonthTotals("expense", month.toString(), month.toString())) {
             spent.merge(row.getCategory(), row.getTotal(), BigDecimal::add);
@@ -120,6 +124,7 @@ public class WrapUpService {
         setAsides.month(month).drawsByCategory().forEach((c, v) -> spent.merge(c, v.negate(), BigDecimal::add));
         Set<String> categories = new TreeSet<>(typical.keySet());
         categories.addAll(spent.keySet());
+        notRecorded.forEach(categories::remove);
         return categories.stream()
                 .map(c -> Difference.of(c, spent.getOrDefault(c, ZERO), typical.getOrDefault(c, ZERO)))
                 .filter(Difference::standsOut)

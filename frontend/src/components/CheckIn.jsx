@@ -4,10 +4,13 @@ import { MASK, usePrivacy } from '../lib/privacy.jsx';
 
 const MUTED = 'oklch(0.52 0.012 260)';
 const RED = 'oklch(0.5 0.16 25)';
-const btn = {
+export const cardButton = {
   padding: '6px 12px', borderRadius: 8, fontSize: 12.5, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap',
   border: '1px solid oklch(0.86 0.03 255)', background: '#fff', color: 'oklch(0.38 0.08 255)',
 };
+
+/** A line with its buttons at the end, or under it where there's no room. */
+export const cardRow = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px 12px', flexWrap: 'wrap' };
 
 /** The card both the check-in and the wrap-up are drawn in. `onDone` (a promise) is left out for the demo. */
 export function CardFrame({ title, onDone, children }) {
@@ -37,7 +40,7 @@ export function CardFrame({ title, onDone, children }) {
         <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 10, marginTop: 8 }}>
           {error && <span role="alert" style={{ fontSize: 13, color: RED }}>{error}</span>}
           <button type="button" onClick={done} disabled={busy}
-                  style={{ ...btn, border: 'none', background: 'oklch(0.45 0.1 255)', color: '#fff' }}>
+                  style={{ ...cardButton, border: 'none', background: 'oklch(0.45 0.1 255)', color: '#fff' }}>
             {busy ? 'Saving…' : 'Done'}
           </button>
         </div>
@@ -67,16 +70,16 @@ export function AskIn({ children, onAdd, onNothingSince }) {
   }
 
   return (
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px 12px', flexWrap: 'wrap' }}>
+    <div style={cardRow}>
       <span>
         {children}
         {error && <span role="alert" style={{ display: 'block', color: RED }}>{error}</span>}
       </span>
       {(onAdd || onNothingSince) && (
         <span style={{ display: 'flex', gap: 8 }}>
-          {onAdd && <button type="button" onClick={onAdd} style={btn}>Add</button>}
+          {onAdd && <button type="button" onClick={onAdd} style={cardButton}>Add</button>}
           {onNothingSince && (
-            <button type="button" onClick={nothingSince} disabled={busy} style={btn} title="Everything up to today is logged">Nothing since</button>
+            <button type="button" onClick={nothingSince} disabled={busy} style={cardButton} title="Everything up to today is logged">Nothing since</button>
           )}
         </span>
       )}

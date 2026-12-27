@@ -432,6 +432,8 @@ class CheckInIntegrationTest {
         WrapUpService.WrapUp w = on(DEC_1).wrapUps().of(NOV);
         assertThat(w.everythingIn()).isTrue();
         assertThat(w.notRecorded()).containsExactly("Bills", "Home", "Investment", "Utilities");
+        assertThat(w.different()).extracting(Difference::category)      // not that Bills was 3,000 less
+                .containsExactly(EATING_OUT, "Groceries", SHOPPING);
 
         planSince("2026-12-01");
         w = on(DEC_1).wrapUps().of(NOV);

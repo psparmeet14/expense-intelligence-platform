@@ -34,7 +34,7 @@ export default function Home({ refreshKey = 0, mobile = false, readOnly = false,
   // The card and the banner both ask what's missing: only one of them at a time, so the banner waits
   // until it's known whether there is a card, or another after the one just done.
   const waiting = !card.error && (!card.data || key === doneKey);
-  const cardAsks = shown ? !shown.everythingIn : waiting;
+  const cardAsks = shown ? !shown.everythingIn || bva.loading : waiting;   // loading: just after "Nothing since"
 
   async function done() {
     await markDone(kind, start);
@@ -47,7 +47,7 @@ export default function Home({ refreshKey = 0, mobile = false, readOnly = false,
 
   return (
     <>
-      {shown && wrapUp && <WrapUp key={key} data={wrapUp} {...cardProps} onOpenPlan={() => onGo('plan')} />}
+      {shown && wrapUp && <WrapUp key={key} data={wrapUp} folded={mobile} {...cardProps} onOpenPlan={() => onGo('plan')} />}
       {shown && !wrapUp && <CheckIn key={key} week={week} {...cardProps} />}
       {month && !cardAsks && <FreshnessBanner month={month} data={bva.data} onAdd={onAdd} onNothingSince={onNothingSince} compact />}
       <div style={{ display: 'grid', gridTemplateColumns: mobile ? 'minmax(0,1fr)' : 'minmax(0,1fr) minmax(0,1fr)', gap: 12, alignItems: 'start' }}>

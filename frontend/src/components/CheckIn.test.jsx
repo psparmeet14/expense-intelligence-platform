@@ -167,6 +167,17 @@ describe("last month's wrap-up", () => {
     expect(text).not.toMatch(/three months/);
   });
 
+  it('on a phone the two lists wait behind Show more', async () => {
+    show(month(), { props: { mobile: true } });
+    const card = await monthCard();
+    expect(lines(card)).toMatch(/You kept 28\.5%.*₹3,200 of flexible money/);
+    expect(lines(card)).not.toMatch(/Transport|Phone/);
+    fireEvent.click(within(card).getByRole('button', { name: 'Show more' }));
+    expect(lines(card)).toMatch(/Transport₹2,300 more.*Phone₹2,500 added/);
+    fireEvent.click(within(card).getByRole('button', { name: 'Show less' }));
+    expect(lines(card)).not.toMatch(/Transport/);
+  });
+
   it('asks for a missing bill without offering Nothing since, which is about the last entry', async () => {
     const { unmount } = show(month({ notRecorded: ['Bills'] }));
     let card = await monthCard();
