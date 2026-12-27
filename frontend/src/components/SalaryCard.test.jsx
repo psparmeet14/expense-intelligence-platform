@@ -88,38 +88,15 @@ describe('SalaryCard', () => {
                  commitments: null, setAsides: null, flexible: null, everydaySpent: null, flexibleLeft: null, perDay: null,
                  typicalMonth: null, projectedLeft: null };
 
-  it('past month: what was kept — invested plus unspent — against the savings target', async () => {
-    mockMonth({ ...PAST, salary: 100000, spent: 62000, invested: 15000, left: 23000, kept: 38000, keptPct: 38 });
+  it('past month: how the salary split; what was kept is in the wrap-up above it', async () => {
+    mockMonth({ ...PAST, salary: 100000, spent: 62000, invested: 15000, left: 23000, kept: 38000, keptPct: 38,
+                paidFromSetAsides: 6000, paidFromItems: [{ id: 3, name: 'Phone', amount: 6000 }] });
     renderCard({ month: '2026-11' });
 
-    expect(await screen.findByText('Kept ₹38,000')).toBeTruthy();
-    expect(screen.getByText('(38% of salary)')).toBeTruthy();
-    expect(screen.getByText(': ₹15,000 invested + ₹23,000 unspent')).toBeTruthy();
-    expect(screen.getByText('✓ met your 20% target')).toBeTruthy();
-  });
-
-  it('past month: invested more than was left — kept the difference, the rest from savings', async () => {
-    mockMonth({ ...PAST, spent: 92000, invested: 15000, left: -7000, kept: 8000, keptPct: 8 });
-    renderCard({ month: '2026-11' });
-
-    expect(await screen.findByText('Kept ₹8,000')).toBeTruthy();
-    expect(screen.getByText(': invested ₹15,000, ₹7,000 of it from earlier savings')).toBeTruthy();
-    expect(screen.getByText('below your 20% target')).toBeTruthy();
-  });
-
-  it('past month: a big purchase paid from set-asides says how much of the spending came from them', async () => {
-    mockMonth({ ...PAST, spent: 98000, invested: 15000, left: -13000, kept: 2000, keptPct: 2,
-                paidFromSetAsides: 66000, paidFromItems: [{ id: 3, name: 'Phone', amount: 60000 }, { id: 5, name: 'Festivals & gifts', amount: 6000 }] });
-    renderCard({ month: '2026-11' });
-
-    expect(await screen.findByText('Spent ₹98,000, ₹66,000 of it paid from set-asides (Phone ₹60,000 · Festivals & gifts ₹6,000).')).toBeTruthy();
-  });
-
-  it('past month: spent more than the salary', async () => {
-    mockMonth({ ...PAST, spent: 105000, invested: 0, left: -5000, kept: -5000, keptPct: -5 });
-    renderCard({ month: '2026-11' });
-
-    expect(await screen.findByText('Spent ₹5,000 more than your salary')).toBeTruthy();
+    expect(await screen.findByText('Spent ₹62,000')).toBeTruthy();
+    expect(screen.getByText('Invested ₹15,000')).toBeTruthy();
+    expect(screen.getByText('Left ₹23,000')).toBeTruthy();
+    expect(screen.queryByText(/Kept|of salary|set-aside/)).toBeNull();
   });
 
   it('no salary yet: invites setting one', async () => {

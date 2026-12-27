@@ -160,7 +160,7 @@ function Dashboard({ auth, session, alone, adding, setAdding }) {
         )}
         <Held away={alone}>
           {tab === 'home' && (
-            <Home refreshKey={dataVersion} mobile={isMobile} onAdd={openAdd} onNothingSince={readOnly ? undefined : nothingSince} onGo={setTab} />
+            <Home refreshKey={dataVersion} mobile={isMobile} readOnly={readOnly} onAdd={openAdd} onNothingSince={readOnly ? undefined : nothingSince} onGo={setTab} />
           )}
           {tab === 'activity' && (
             <Activity refreshKey={dataVersion} readOnly={readOnly}

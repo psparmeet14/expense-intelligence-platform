@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useApi } from '../api/useApi.js';
+import { currentMonth } from '../lib/format.js';
 import AskQuery from './AskQuery.jsx';
 import BudgetVsActual from './BudgetVsActual.jsx';
 import CategoryAverages from './CategoryAverages.jsx';
@@ -10,16 +11,21 @@ import SalaryCard from './SalaryCard.jsx';
 import SpendTrend from './SpendTrend.jsx';
 import TransactionDrawer from './TransactionDrawer.jsx';
 import WhatToWatch from './WhatToWatch.jsx';
+import WrapUp from './WrapUp.jsx';
 
 const gap = { marginBottom: 20 };
 
 /**
  * Insights (Phase 13.2): the detail, for any month — Ask at the top, then the picked month's
- * salary, budgets and breakdown, what to watch, financial health, the trend and the averages.
+ * salary, budgets and breakdown, what to watch, financial health, the trend and the averages. A past
+ * month opens with its wrap-up (13.4 part D), the same one Home showed after it ended.
  */
 export default function Insights({ months, month, onMonth, refreshKey = 0, onSetSalary }) {
   const [drilldown, setDrilldown] = useState(null);
   const bva = useApi(month ? `/api/summary/budget-vs-actual?month=${month}` : null, refreshKey);
+  // On the 1st the server can still be in the month before (UTC on the demo): it says no then, and
+  // the wrap-up just isn't there yet.
+  const wrapUp = useApi(month && month < currentMonth() ? `/api/wrap-up?month=${month}` : null, refreshKey);
   const byCat = useApi(month ? `/api/summary/by-category?month=${month}` : null, refreshKey);
   const trend = useApi(months && months.length
     ? `/api/summary/trend?from=${months[0]}&to=${months[months.length - 1]}`
@@ -44,6 +50,7 @@ export default function Insights({ months, month, onMonth, refreshKey = 0, onSet
 
       {month && (
         <>
+          {wrapUp.data?.month === month && <WrapUp data={wrapUp.data} past />}
           <SalaryCard month={month} refreshKey={refreshKey} onSetSalary={onSetSalary} />
           <BudgetVsActual month={month} data={bva.data} loading={bva.loading} error={bva.error}
                           onSelectRow={(category, goalType) => setDrilldown({

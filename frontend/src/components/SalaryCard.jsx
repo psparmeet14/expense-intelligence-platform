@@ -16,9 +16,9 @@ const smallBtn = {
 /**
  * The salary card (Phase 12; on Insights since 13.2): how the month's salary split into spent, invested and
  * left — and for the current month what's still spendable per day (flexible money left since
- * 13.3) and where the month is heading. Every figure comes from /api/salary/month; this only
- * formats. Hidden by the salary privacy switch, bar included (its proportions would reveal the
- * salary).
+ * 13.3) and where the month is heading. What a past month kept is in its wrap-up, right above (13.4
+ * part D). Every figure comes from /api/salary/month; this only formats. Hidden by the salary
+ * privacy switch, bar included (its proportions would reveal the salary).
  */
 export default function SalaryCard({ month, refreshKey = 0, onSetSalary }) {
   const { salaryHidden, toggleSalary } = usePrivacy();
@@ -66,7 +66,7 @@ export default function SalaryCard({ month, refreshKey = 0, onSetSalary }) {
         <Legend color={left >= 0 ? SEG.left : RED} text={left >= 0 ? `Left ${fmtINR(left)}` : `Over by ${fmtINR(-left)}`} />
       </div>
 
-      {data.current ? <CurrentMonth data={data} monthName={monthName} /> : <PastMonth data={data} />}
+      {data.current && <CurrentMonth data={data} monthName={monthName} />}
     </section>
   );
 }
@@ -128,41 +128,6 @@ function CurrentMonth({ data, monthName }) {
         </div>
       )}
     </div>
-  );
-}
-
-/**
- * Past month (Phase 13.1): what was KEPT — salary minus spending, investments included — the
- * one savings measure, checked against the savings target. Phase 13.3: a month with a purchase
- * paid from a set-aside spends more, and the card says how much of it came from there.
- */
-function PastMonth({ data }) {
-  const kept = Number(data.kept);
-  const pct = Number(data.keptPct);
-  const invested = Number(data.invested);
-  const left = Number(data.left);
-  const target = data.savingsTargetPct == null ? null : Number(data.savingsTargetPct);
-  return (
-    <>
-      {kept < 0
-        ? <div style={{ marginTop: 12, fontSize: 14, fontWeight: 600, color: RED }}>Spent {fmtINR(-kept)} more than your salary</div>
-        : (
-          <div style={{ marginTop: 12, fontSize: 14 }}>
-            <strong>Kept {fmtINR(kept)}</strong> <span style={{ color: MUTED }}>({pct}% of salary)</span>
-            <span style={{ color: MUTED }}>
-              {left >= 0
-                ? `: ${fmtINR(invested)} invested + ${fmtINR(left)} unspent`
-                : `: invested ${fmtINR(invested)}, ${fmtINR(-left)} of it from earlier savings`}
-            </span>
-            {target != null && (
-              <span style={{ marginLeft: 8, fontSize: 12.5, fontWeight: 600, color: pct >= target ? GREEN : 'oklch(0.5 0.12 75)' }}>
-                {pct >= target ? `✓ met your ${target}% target` : `below your ${target}% target`}
-              </span>
-            )}
-          </div>
-        )}
-      <PaidFrom data={data} />
-    </>
   );
 }
 
