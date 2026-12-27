@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { login, loginAsDemo } from '../api/auth.js';
+import { isHome } from '../lib/home.js';
+import { useWaiting } from '../lib/outbox.js';
 
 const field = {
   display: 'block', width: '100%', boxSizing: 'border-box', marginTop: 4,
@@ -19,12 +21,15 @@ const label = {
  *
  * `demoLogin` (Phase 9): the server offers one-click demo sign-in, so visitors get a
  * "Try the demo" button up top and the password form becomes the owner's secondary path.
+ *
+ * The home build (Phase 13.4 part B) has no demo to mention; it says when entries wait for a sign-in.
  */
 export default function Login({ onLogin, demoLogin = false }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const waiting = useWaiting().length;
 
   async function tryDemo() {
     setBusy(true);
@@ -97,7 +102,12 @@ export default function Login({ onLogin, demoLogin = false }) {
           {busy ? 'Signing in…' : 'Sign in'}
         </button>
 
-        {!demoLogin && (
+        {isHome() && waiting > 0 && (
+          <div style={{ marginTop: 14, fontSize: 13, color: 'oklch(0.42 0.09 75)' }}>
+            {waiting} waiting to be sent. Sign in to send {waiting === 1 ? 'it' : 'them'}.
+          </div>
+        )}
+        {!demoLogin && !isHome() && (
           <div style={{ marginTop: 14, fontSize: 12.5, color: 'oklch(0.52 0.012 260)' }}>
             Demo access is read-only — browsing and questions work, edits are disabled.
             {import.meta.env.VITE_DEMO_BADGE ? ' All data shown is synthetic.' : ''}

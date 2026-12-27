@@ -1,14 +1,18 @@
 import { useState, useEffect } from 'react';
 import { useApi } from './api/useApi.js';
-import { fetchMe, logout } from './api/auth.js';
 import { deleteEntry, markCaughtUp } from './api/entry.js';
 import { defaultMonth } from './lib/format.js';
+import { canAddAlone, refreshKept } from './lib/kept.js';
+import { removeWaiting, useWaiting, waiting as waitingNow } from './lib/outbox.js';
 import { useIsMobile } from './lib/useIsMobile.js';
+import { useSession } from './lib/useSession.js';
 import { TABS, useTab } from './lib/useTab.js';
 import { PrivacyProvider, usePrivacy } from './lib/privacy.jsx';
 import Login from './components/Login.jsx';
 import AccountMenu from './components/AccountMenu.jsx';
 import AddSheet from './components/AddSheet.jsx';
+import Sheet from './components/Sheet.jsx';
+import { CantReach, WaitingButton, WaitingList, placeName } from './components/Waiting.jsx';
 import { DesktopTabs, EyeButton, TAB_BAR_HEIGHT, TabBar } from './components/Navigation.jsx';
 import Home from './components/Home.jsx';
 import Activity from './components/Activity.jsx';
@@ -16,27 +20,19 @@ import Plan from './components/Plan.jsx';
 import Insights from './components/Insights.jsx';
 
 export default function App() {
-  // Session identity (Phase 6). The mount-time fetchMe doubles as the CSRF-cookie
-  // bootstrap; with security disabled the backend reports a synthetic owner, so the
-  // login screen only ever appears under the `secure` profile. authVersion remounts
-  // the app body after login/logout so every useApi re-fetches with the new session.
-  const [auth, setAuth] = useState({ loading: true, authenticated: false });
-  const [authVersion, setAuthVersion] = useState(0);
-  useEffect(() => {
-    fetchMe()
-      .then((me) => setAuth({ loading: false, ...me }))
-      .catch(() => setAuth({ loading: false, authenticated: false }));
-  }, [authVersion]);
+  // Session identity (Phase 6): with security disabled the backend reports a synthetic owner, so the
+  // login screen only ever appears where there is a sign-in. `version` remounts the app body after
+  // login/logout so every useApi re-fetches with the new session.
+  const session = useSession();
+  const { auth, reach } = session;
+  // Without the Mac (home build): known to be out of reach, or slow to say who this is.
+  const alone = reach === 'down' || (reach === 'slow' && auth.loading);
 
-  if (auth.loading) return null;
-  if (!auth.authenticated) {
-    return <Login demoLogin={auth.demoLogin}
-                  onLogin={(me) => { setAuth({ loading: false, ...me }); setAuthVersion((v) => v + 1); }} />;
-  }
+  if (!alone && auth.loading) return null;
+  if (!alone && !auth.authenticated) return <Login demoLogin={auth.demoLogin} onLogin={session.signedIn} />;
   return (
     <PrivacyProvider>
-      <Dashboard key={authVersion} auth={auth}
-                 onLogout={() => logout().finally(() => setAuthVersion((v) => v + 1))} />
+      <Dashboard key={session.version} auth={auth} session={session} alone={alone} />
     </PrivacyProvider>
   );
 }
@@ -44,8 +40,10 @@ export default function App() {
 /**
  * The signed-in app (Phase 13.2): four tabs — Home, Activity, Plan, Insights — kept in the
  * address; a bottom tab bar on a phone, header tabs on desktop; Add as a sheet from anywhere.
+ * Phase 13.4 part B: `alone`, without the Mac, there are no figures, only adding and what's waiting.
+ * The add sheet stays open across the two, so nothing half typed is lost.
  */
-function Dashboard({ auth, onLogout }) {
+function Dashboard({ auth, session, alone }) {
   const readOnly = auth.role === 'DEMO';
   const isMobile = useIsMobile();
   const { salaryHidden, toggleSalary } = usePrivacy();
@@ -57,7 +55,18 @@ function Dashboard({ auth, onLogout }) {
   // What was just done: { text }, plus `added` ({ id, version, what }) while it can be undone.
   const [note, setNote] = useState(null);
 
-  const { data: months } = useApi('/api/months', dataVersion);
+  const waiting = useWaiting();
+  const [listing, setListing] = useState(false);   // the sheet with what's waiting
+  const { returns, arrived } = session;
+  useEffect(() => { if (returns > 0) refresh(); }, [returns]);
+  useEffect(() => {
+    if (!arrived) return;
+    refresh();
+    setNote({ text: `${arrived.count} waiting ${arrived.count === 1 ? 'entry' : 'entries'} added` });
+  }, [arrived]);
+  useEffect(() => { if (!alone && !readOnly) refreshKept(); }, [alone, readOnly, dataVersion]);
+
+  const { data: months } = useApi(alone ? null : '/api/months', dataVersion);
   const [month, setMonth] = useState(null);   // Insights' month, kept across tab switches
   useEffect(() => {
     if (months && months.length && !month) setMonth(defaultMonth(months));
@@ -71,6 +80,11 @@ function Dashboard({ auth, onLogout }) {
 
   function created(added, another) {
     if (!another) setAdding(false);
+    if (added.waiting) {
+      setNote({ text: `Saved on ${placeName(isMobile)} · ${waitingNow().length} waiting` });
+      session.back();        // is the Mac really out of reach? If not, this sends it
+      return;
+    }
     refresh();
     setNote({ text: `Added ${added.what}`, added });
   }
@@ -92,8 +106,13 @@ function Dashboard({ auth, onLogout }) {
     setNote({ text: 'Logged up to today' });
   }
 
-  const openAdd = readOnly ? undefined : () => setAdding(true);
-  const title = TABS.find((t) => t.id === tab).label;
+  function dropWaiting(id) {
+    removeWaiting(id);
+    session.back();          // it may have reached the Mac after all
+  }
+
+  const openAdd = readOnly || (alone && !canAddAlone()) ? undefined : () => setAdding(true);
+  const title = alone ? 'Expenses' : TABS.find((t) => t.id === tab).label;
 
   return (
     <div style={{ fontFamily: "'Public Sans',system-ui,sans-serif", color: 'oklch(0.24 0.01 260)', background: 'oklch(0.985 0.003 255)', minHeight: '100vh',
@@ -105,7 +124,7 @@ function Dashboard({ auth, onLogout }) {
         <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16, marginBottom: isMobile ? 14 : 22 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 22, minWidth: 0 }}>
             <h1 style={{ margin: 0, fontSize: isMobile ? 22 : 24, fontWeight: 700, letterSpacing: '-0.01em' }}>{title}</h1>
-            {!isMobile && <DesktopTabs tab={tab} onChange={setTab} />}
+            {!isMobile && !alone && <DesktopTabs tab={tab} onChange={setTab} />}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             {import.meta.env.VITE_DEMO_BADGE && (
@@ -115,35 +134,45 @@ function Dashboard({ auth, onLogout }) {
                 demo data · synthetic
               </span>
             )}
-            {!isMobile && openAdd && (
+            {!alone && <WaitingButton count={waiting.length} onOpen={() => setListing(true)} />}
+            {!isMobile && !alone && openAdd && (
               <button type="button" onClick={openAdd}
                       style={{ padding: '8px 14px', borderRadius: 9, border: 'none', cursor: 'pointer', fontSize: 13.5, fontWeight: 600,
                                background: 'oklch(0.28 0.02 260)', color: '#fff' }}>
                 + Add expense
               </button>
             )}
-            <EyeButton hidden={salaryHidden} onToggle={toggleSalary} />
-            {auth.loginRequired && <AccountMenu username={auth.username} readOnly={readOnly} onLogout={onLogout} />}
+            {!alone && <EyeButton hidden={salaryHidden} onToggle={toggleSalary} />}
+            {!alone && auth.loginRequired && <AccountMenu username={auth.username} readOnly={readOnly} onLogout={session.signOut} />}
           </div>
         </header>
 
-        {tab === 'home' && (
+        {alone && (
+          <CantReach trying={session.reach === 'slow'} canAdd={!!openAdd} mobile={isMobile} items={waiting}
+                     onAdd={openAdd} onRemove={dropWaiting} onRetry={() => session.back(1)} />
+        )}
+        {!alone && tab === 'home' && (
           <Home refreshKey={dataVersion} mobile={isMobile} onAdd={openAdd} onNothingSince={readOnly ? undefined : nothingSince} onGo={setTab} />
         )}
-        {tab === 'activity' && (
+        {!alone && tab === 'activity' && (
           <Activity refreshKey={dataVersion} readOnly={readOnly}
                     onChanged={(text) => { refresh(); if (text) setNote({ text }); }} />
         )}
-        {tab === 'plan' && <Plan readOnly={readOnly} refreshKey={dataVersion} onSaved={refresh} />}
-        {tab === 'insights' && (
+        {!alone && tab === 'plan' && <Plan readOnly={readOnly} refreshKey={dataVersion} onSaved={refresh} />}
+        {!alone && tab === 'insights' && (
           <Insights months={months} month={month} onMonth={setMonth} refreshKey={dataVersion} onSetSalary={() => setTab('plan')} />
         )}
       </div>
 
-      {isMobile && <TabBar tab={tab} onChange={setTab} onAdd={openAdd} />}
+      {isMobile && !alone && <TabBar tab={tab} onChange={setTab} onAdd={openAdd} />}
       {adding && (
-        <AddSheet mobile={isMobile} onClose={() => setAdding(false)} onCreated={created}
+        <AddSheet mobile={isMobile} alone={alone} onClose={() => setAdding(false)} onCreated={created}
                   note={note && <Note note={note} onUndo={undo} />} />
+      )}
+      {listing && !alone && (
+        <Sheet title={`Waiting on ${placeName(isMobile)}`} mobile={isMobile} onClose={() => setListing(false)}>
+          <WaitingList items={waiting} onRemove={dropWaiting} />
+        </Sheet>
       )}
       {note && !adding && (
         <div style={{ position: 'fixed', left: 0, right: 0, zIndex: 55, display: 'flex', justifyContent: 'center', pointerEvents: 'none',

@@ -11,6 +11,8 @@ export const CATEGORIES = '/api/taxonomy';
 export const USUALS = '/api/entries/usuals';
 const key = (path) => `eip.kept ${path}`;
 
+let era = 0;   // answers asked for before a log-out must not be kept after it
+
 function keep(path, data) {
   try { window.localStorage.setItem(key(path), JSON.stringify(data)); } catch { /* then it needs the Mac */ }
 }
@@ -21,10 +23,12 @@ export const canAddAlone = () => readStored(key(CATEGORIES), null) != null;
 /** Re-reads both, so they're here before they're needed. Failing is fine: the older ones stay. */
 export function refreshKept() {
   if (!isHome()) return;
-  [CATEGORIES, USUALS].forEach((path) => apiFetch(path).then((data) => keep(path, data)).catch(() => {}));
+  const asked = era;
+  [CATEGORIES, USUALS].forEach((path) => apiFetch(path).then((data) => { if (asked === era) keep(path, data); }).catch(() => {}));
 }
 
 export function forgetKept() {
+  era += 1;
   try { [CATEGORIES, USUALS].forEach((path) => window.localStorage.removeItem(key(path))); } catch { /* nothing kept */ }
 }
 
