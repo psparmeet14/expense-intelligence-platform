@@ -65,11 +65,11 @@ export default function ReviewQueue({ groups, loading = false, readOnly = false,
 
   return (
     <div style={{ background: '#fff', border: '1px solid oklch(0.92 0.004 260)', borderRadius: 12, padding: '14px 18px 4px' }}>
-      <div style={{ fontSize: 13.5, color: MUTED, lineHeight: 1.45 }}>
+      <div style={{ fontSize: 13.5, color: MUTED, lineHeight: 1.45, marginBottom: 12 }}>
         The AI wasn't sure of these subcategories. No budget depends on them.
       </div>
       {!readOnly && suggested.length > 0 && (
-        <div style={{ margin: '12px 0 14px' }}>
+        <div style={{ marginBottom: 14 }}>
           {asking ? (
             <div role="alertdialog" aria-label="Accept all suggestions?">
               <div style={{ fontSize: 14, marginBottom: 10 }}>
