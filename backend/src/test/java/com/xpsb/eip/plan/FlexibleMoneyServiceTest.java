@@ -6,6 +6,7 @@ import com.xpsb.eip.repository.CategoryBudgetRepository;
 import com.xpsb.eip.repository.TransactionRepository;
 import com.xpsb.eip.repository.UserProfileRepository;
 import com.xpsb.eip.repository.projection.CategoryMonthTotal;
+import com.xpsb.eip.repository.projection.CategoryTotal;
 import com.xpsb.eip.salary.SalaryService;
 import com.xpsb.eip.setaside.SetAsideService;
 import org.junit.jupiter.api.BeforeEach;
@@ -263,6 +264,93 @@ class FlexibleMoneyServiceTest {
         assertThat(f.perDay()).isEqualByComparingTo("1100.00");
     }
 
+    // ------------------------------------------- past days and months (Phase 13.4 part D)
+
+    /** The plan began in {@code since}; November had the same salary, budgets and set-aside amounts. */
+    private void planSince(LocalDate since) {
+        YearMonth nov = YearMonth.of(2026, 11);
+        when(profile.getCommitmentsSince()).thenReturn(since);
+        when(salary.salaryFor(nov)).thenReturn(new BigDecimal("100000.00"));
+        when(budgetRepo.activeOn(nov.atDay(1))).thenAnswer(i -> budgets);
+        when(txns.categoryMonthTotals("expense", "2026-11", "2026-11")).thenReturn(List.of(
+                row("2026-11", "Rent", 12000), row("2026-11", "Utilities", 2600), row("2026-11", "Groceries", 43500)));
+        when(txns.categoryMonthTotals("investment", "2026-11", "2026-11")).thenReturn(List.of(row("2026-11", "Investment", 20000)));
+        when(setAsides.month(nov)).thenReturn(new SetAsideService.MonthView(nov,
+                List.of(line(1L, "Phone", 4000), line(2L, "Festivals", 3000)), List.of(), Map.of()));
+    }
+
+    /** What was spent in December up to a day; nothing drawn from a set-aside by then. */
+    private void upTo(LocalDate day, CategoryTotal... rows) {
+        when(txns.categoryTotalsBetween("expense", DEC_1, day)).thenReturn(List.of(rows));
+        when(setAsides.month(DEC, day)).thenReturn(new SetAsideService.MonthView(DEC, List.of(), List.of(), Map.of()));
+    }
+
+    @Test
+    void past_aFinishedMonthIsMeasuredAgainstItsOwnPlan() {
+        planSince(LocalDate.of(2026, 11, 1));
+
+        FlexibleMoneyService.PastMonth nov = service.past(YearMonth.of(2026, 11));
+
+        assertThat(nov.flexible()).isEqualByComparingTo("41000");
+        assertThat(nov.everydaySpent()).isEqualByComparingTo("44100");        // 43,500 + Utilities' 600 over
+        assertThat(nov.flexibleLeft()).isEqualByComparingTo("-3100");
+        assertThat(nov.commitmentItems())
+                .extracting(c -> c.category(), c -> c.paid().intValue())
+                .containsExactly(tuple("Bills", 0), tuple("Home", 0), tuple("Investment", 20000), tuple("Rent", 12000),
+                        tuple("Utilities", 2600));
+    }
+
+    @Test
+    void past_aMonthBeforeThePlanBegan_hasNoFlexibleFigure() {
+        planSince(DEC_1);
+
+        FlexibleMoneyService.PastMonth nov = service.past(YearMonth.of(2026, 11));
+
+        assertThat(nov.flexible()).isNull();
+        assertThat(nov.flexibleLeft()).isNull();
+        assertThat(nov.commitmentItems()).isEmpty();
+    }
+
+    @Test
+    void everydayBetween_theWholeMonth_isWhatHomeCounts() {
+        Map<String, BigDecimal> all = service.everydayBetween(DEC_1, DEC.atEndOfMonth());
+
+        assertThat(all.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add))
+                .isEqualByComparingTo(service.current().everydaySpent());
+        assertThat(all.get("Rent")).isEqualByComparingTo("0");
+        assertThat(all.get("Utilities")).isEqualByComparingTo("600");
+        assertThat(all.get("Shopping & Salon")).isEqualByComparingTo("3000");  // 6,000 came from Phone
+    }
+
+    @Test
+    void everydayBetween_aCommitmentPaidInParts_countsOnlyOnceItsExceeded() {
+        upTo(LocalDate.of(2026, 12, 2), total("Bills", 1000), total("Groceries", 700));
+        upTo(LocalDate.of(2026, 12, 5), total("Bills", 3500), total("Groceries", 1900));
+
+        Map<String, BigDecimal> days = service.everydayBetween(LocalDate.of(2026, 12, 3), LocalDate.of(2026, 12, 5));
+
+        assertThat(days.get("Bills")).isEqualByComparingTo("500");             // 3,500 against 3,000
+        assertThat(days.get("Groceries")).isEqualByComparingTo("1200");
+    }
+
+    @Test
+    void allowedBetween_isEachDaysShareOfItsOwnMonth() {
+        planSince(LocalDate.of(2026, 11, 1));
+
+        // Two days of November and five of December: 41,000 × 2/30 + 41,000 × 5/31.
+        assertThat(service.allowedBetween(LocalDate.of(2026, 11, 29), LocalDate.of(2026, 12, 5)))
+                .isEqualByComparingTo("9346.23");
+        assertThat(service.allowedBetween(DEC_1, DEC.atEndOfMonth())).isEqualByComparingTo("41000");
+    }
+
+    @Test
+    void allowedBetween_withADayBeforeThePlan_isUnknown() {
+        planSince(DEC_1);
+
+        assertThat(service.allowedBetween(LocalDate.of(2026, 11, 30), LocalDate.of(2026, 12, 6))).isNull();
+        assertThat(service.allowedBetween(DEC_1, LocalDate.of(2026, 12, 7))).isEqualByComparingTo("9258.06");
+    }
+
     @Test
     void plan_summarisesTheMonth_andWarnsWhenEverydayBudgetsDontFit() {
         FlexibleMoneyService.PlanSummary p = service.plan();
@@ -320,6 +408,12 @@ class FlexibleMoneyServiceTest {
 
     /** Plain data, not a mock: rows are built inside other stubbings, where a nested mock would break Mockito. */
     private record Row(String getYm, String getCategory, BigDecimal getTotal) implements CategoryMonthTotal {}
+
+    private record DayTotal(String getCategory, BigDecimal getTotal, long getTxnCount) implements CategoryTotal {}
+
+    private static CategoryTotal total(String category, long total) {
+        return new DayTotal(category, BigDecimal.valueOf(total).setScale(2), 1);
+    }
 
     private static CategoryMonthTotal row(String ym, String category, long total) {
         return new Row(ym, category, BigDecimal.valueOf(total).setScale(2));

@@ -94,6 +94,22 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
     List<CategoryTotal> categoryTotalsToDate(@Param("month") String month, @Param("asOf") LocalDate asOf);
 
     /**
+     * Per-category totals of one flow between two days, both included: a month up to a day, for the
+     * weekly check-in (Phase 13.4 part D).
+     */
+    @Query(value = """
+            SELECT category   AS category,
+                   SUM(amount) AS total,
+                   COUNT(*)    AS txnCount
+            FROM transactions
+            WHERE txn_date BETWEEN :from AND :to
+              AND txn_type = :txnType
+            GROUP BY category
+            """, nativeQuery = true)
+    List<CategoryTotal> categoryTotalsBetween(@Param("txnType") String txnType, @Param("from") LocalDate from,
+                                              @Param("to") LocalDate to);
+
+    /**
      * Spend-only per-category totals for one month. Investment is excluded by
      * the flow filter (spec §1: money moved to assets is not consumption).
      */

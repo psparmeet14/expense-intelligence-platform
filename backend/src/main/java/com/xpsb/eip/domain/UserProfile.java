@@ -54,6 +54,14 @@ public class UserProfile {
     @Column(name = "caught_up_to", insertable = false, updatable = false)
     private LocalDate caughtUpTo;
 
+    /** The first month whose commitments the owner saved (V8); written only by {@code markCommitmentsSet}. */
+    @Column(name = "commitments_since", insertable = false, updatable = false)
+    private LocalDate commitmentsSince;
+
+    /** The last good automatic backup (V8), written only by {@code db/backup-daily.sh}; null where none runs. */
+    @Column(name = "last_backup_at", insertable = false, updatable = false)
+    private OffsetDateTime lastBackupAt;
+
     @Version
     @Column(nullable = false)
     private Long version;
@@ -70,6 +78,8 @@ public class UserProfile {
     public Long getVersion() { return version; }
     public boolean isCommitmentsSet() { return commitmentsSet; }
     public LocalDate getCaughtUpTo() { return caughtUpTo; }
+    public LocalDate getCommitmentsSince() { return commitmentsSince; }
+    public OffsetDateTime getLastBackupAt() { return lastBackupAt; }
 
     // Mutable through the profile PATCH only.
     public void setBirthYear(Integer birthYear) { this.birthYear = birthYear; }

@@ -149,6 +149,54 @@ class SetAsideServiceIntegrationTest {
     }
 
     @Test
+    void month_upToADay_leavesOutLaterPayments_andALaterOneChangesNothingBeforeIt() {
+        Long id = phone();
+        expense("2026-11-10", "Shopping & Salon", "2000", id);
+        YearMonth nov = YearMonth.of(2026, 11);
+        LocalDate mid = LocalDate.of(2026, 11, 15);
+        assertThat(service.month(nov, mid).drawTotal()).isEqualByComparingTo("2000");
+
+        expense("2026-11-20", "Shopping & Salon", "50000", id);   // takes all that's left
+
+        assertThat(service.month(nov, mid).drawTotal()).isEqualByComparingTo("2000");
+        assertThat(service.month(nov, mid).drawsByCategory().get("Shopping & Salon")).isEqualByComparingTo("2000");
+        assertThat(service.month(nov, LocalDate.of(2026, 11, 9)).draws()).isEmpty();
+        assertThat(service.month(nov).drawTotal()).isEqualByComparingTo("27000");   // all of June–November
+    }
+
+    @Test
+    void monthEnds_sayWhatWasPutInPaidAndLeftBackThen() {
+        Long id = phone();
+        expense("2026-10-15", "Shopping & Salon", "10000", id);
+        at(LocalDate.of(2026, 12, 1)).create(draft("Trip", "1000", null));
+
+        assertThat(service.monthEnds(YearMonth.of(2026, 9)))      // three at 4,000 and one at 5,000
+                .containsExactly(end(id, "5000", "0", "17000"));
+        assertThat(service.monthEnds(YearMonth.of(2026, 10))).containsExactly(end(id, "5000", "10000", "12000"));
+        assertThat(service.monthEnds(YearMonth.of(2026, 5))).isEmpty();
+        assertThat(service.monthEnds(YearMonth.of(2026, 12))).extracting(SetAsideService.MonthEnd::name)
+                .containsExactly("Phone", "Trip");
+        assertThat(service.monthEnds(YearMonth.of(2026, 12)).get(0).balance())
+                .isEqualByComparingTo(item("Phone").balance());
+    }
+
+    @Test
+    void monthEnds_dropAClosedOneOnceItsSpent() {
+        Long id = phone();
+        service.close(id);                                        // nothing from December on
+        expense("2026-12-02", "Shopping & Salon", "27000", id);
+
+        assertThat(service.monthEnds(YearMonth.of(2026, 11))).containsExactly(end(id, "5000", "0", "27000"));
+        assertThat(service.monthEnds(YearMonth.of(2026, 12))).containsExactly(end(id, "0", "27000", "0"));
+        assertThat(service.monthEnds(YearMonth.of(2027, 1))).isEmpty();
+    }
+
+    private static SetAsideService.MonthEnd end(Long id, String added, String paid, String balance) {
+        return new SetAsideService.MonthEnd(id, "Phone", new BigDecimal(added).setScale(2), new BigDecimal(paid).setScale(2),
+                new BigDecimal(balance).setScale(2));
+    }
+
+    @Test
     void aPaymentBeforeTheSetAsideStarted_drawsNothing_andFutureEntriesWait() {
         Long id = phone();
         expense("2026-05-28", "Shopping & Salon", "3000", id);    // before June: nothing put aside yet
