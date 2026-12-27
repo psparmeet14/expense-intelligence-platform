@@ -203,6 +203,7 @@ class CheckInIntegrationTest {
         commitments(NOV);
         spend(nov(7), "Bills", "400");                   // already above its commitment before the week
         spend(nov(8), EATING_OUT, "900");
+        spend(nov(8), SHOPPING, "700");                  // the payment on the 13th doesn't reach back to it
         BigDecimal sundayBefore = on(nov(8)).flexible().current().everydaySpent();
         spend(nov(10), "Bills", "600");
         spend(nov(11), "Groceries", "1250");
@@ -248,6 +249,7 @@ class CheckInIntegrationTest {
     @Test
     void aWeekPartlyBeforeThePlan_saysNothingAboutThePlan_andLeavesRentOut() {
         planSince("2026-11-01");
+        jdbc.update("DELETE FROM category_budget WHERE category = 'Rent'");   // no commitment to take it out
         spend(nov(1), "Rent", "12000");
         spend(nov(1), "Groceries", "250");
 
@@ -255,6 +257,19 @@ class CheckInIntegrationTest {
 
         assertThat(week.allowed()).isNull();
         assertThat(week.spent()).isEqualByComparingTo("4750");
+    }
+
+    @Test
+    void rentWithoutACommitment_isEverydaySpending_butStillDoesntStandOut() {
+        octoberIsDone();
+        jdbc.update("DELETE FROM category_budget WHERE category = 'Rent'");
+        spend(nov(9), "Rent", "12000");
+        spend(nov(10), "Transport", "1300");
+
+        CheckInService.Week week = on(MON_16_NOV).week();
+
+        assertThat(week.spent()).isEqualByComparingTo("13300");         // as Home counts it
+        assertThat(week.above().category()).isEqualTo("Transport");     // rent is paid on one day
     }
 
     @Test
@@ -272,7 +287,7 @@ class CheckInIntegrationTest {
     }
 
     @Test
-    void rentNeverStandsOut_andBudgetsHeadingOverAreNamed_theFurthestFirst() {
+    void budgetsHeadingOver_areNamed_theFurthestFirst() {
         octoberIsDone();
         spend(nov(9), "Rent", "12500");                  // 500 above its commitment
         spend(nov(3), "Transport", "2500");              // 16 days in: on pace for 4,687 of 4,000
