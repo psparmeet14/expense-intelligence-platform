@@ -27,6 +27,7 @@ import { routeFetch } from '../testing/routeFetch.js';
 const RETIRED = new RegExp([
   /\bview [123]\b|\bproj\b|projected|partial|trailing|\bcaps\b|extrapolat|median/.source,
   /budget[ _]breach|\bdrift\b|savings[ _]gap|subscription[ _]creep/.source,
+  /\bpending\b|\bconf\b|confidence|rule layer|categori[sz]ation/.source,
   /setAside|set_aside|flexibleLeft|everydaySpent|commitmentsSet|profile[ _]incomplete|\bNaN\b|undefined/.source,
 ].join('|'), 'i');
 
@@ -140,9 +141,14 @@ describe('plain language on every tab (13.2)', () => {
     '/api/summary/trend': { points: [{ month: '2026-05', totalSpent: 30500, totalInvested: 20000 }, { month: CUR, totalSpent: 2100, totalInvested: 0 }] },
     '/api/summary/category-averages': { window12: { from: '2025-07', to: '2026-06', months: 12 }, windowAll: { from: '2025-03', to: '2026-06', months: 16 },
       excludedPartialMonth: CUR, categories: [], investment: null },
-    '/api/review/queue': { items: [] },
+    '/api/review/groups': [
+      { category: 'Eat Out/Order', subcategory: 'Cafe/Coffee', needsChoice: false, count: 3, names: [
+        { label: 'filter coffee', lastDate: `${CUR}-04`, lastAmount: 37, entries: [{ id: 'a', version: 0 }, { id: 'b', version: 0 }] },
+        { label: 'airport snack', lastDate: `${CUR}-03`, lastAmount: 90, entries: [{ id: 'c', version: 0 }] }] },
+      { category: 'Eat Out/Order', subcategory: null, needsChoice: true, count: 1, names: [
+        { label: 'mango lassi', lastDate: `${CUR}-02`, lastAmount: 60, entries: [{ id: 'd', version: 0 }] }] }],
     '/api/splits/queue': { items: [] },
-    '/api/taxonomy': { 'Eat Out/Order': [] },
+    '/api/taxonomy': { 'Eat Out/Order': ['Cafe/Coffee', 'Restaurant'] },
     '/api/ledger': { page: 0, size: 50, hasMore: false, count: 0, totalSpent: 0, totalInvested: 0, lines: [] },
     '/api/months': ['2026-05', CUR],
     '/api/salary': { month: CUR, currency: 'INR', salary: 100000, since: '2025-03' },
@@ -170,7 +176,10 @@ describe('plain language on every tab (13.2)', () => {
   it('Activity, with the review section open', async () => {
     global.fetch = api();
     const { container } = render(<Activity />);
-    fireEvent.click(await screen.findByRole('button', { name: /To review \(0\)/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /To review/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Show Eat Out/Order → Cafe/Coffee' }));
+    await screen.findByLabelText('Change all to');
+    fireEvent.click(screen.getByRole('button', { name: 'Accept all suggestions' }));
     expect(onScreen(container)).not.toMatch(RETIRED);
   });
 

@@ -111,9 +111,10 @@ function SplitCard({ entry, taxonomy, onDone, readOnly }) {
 
 /**
  * Phase 5 split-review queue: proposals that failed the exact-sum gate. Every edit is
- * local until Confirm; the server re-validates the zero-balance rule regardless.
+ * local until Confirm; the server re-validates the zero-balance rule regardless. Shows nothing when
+ * none is left.
  */
-export default function SplitReview({ readOnly = false }) {
+export default function SplitReview({ readOnly = false, onDone }) {
   const queue = useApi('/api/splits/queue');
   const taxonomyRes = useApi('/api/taxonomy');
   const [resolved, setResolved] = useState(new Set());
@@ -122,9 +123,10 @@ export default function SplitReview({ readOnly = false }) {
   if (queue.loading || taxonomyRes.loading) return null;
 
   const entries = (queue.data?.items ?? []).filter((e) => !resolved.has(e.txnId));
+  if (entries.length === 0) return null;
 
   return (
-    <div style={{ background: '#fff', border: '1px solid oklch(0.92 0.004 260)', borderRadius: 12, padding: '16px 18px', marginTop: 20 }}>
+    <div style={{ background: '#fff', border: '1px solid oklch(0.92 0.004 260)', borderRadius: 12, padding: '16px 18px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
         <div>
           <div style={{ fontSize: 12, fontWeight: 600, letterSpacing: '.06em', textTransform: 'uppercase', color: MUTED }}>Splits</div>
@@ -134,16 +136,10 @@ export default function SplitReview({ readOnly = false }) {
           Items must sum to the row amount exactly · the row itself is never changed
         </div>
       </div>
-      {entries.length === 0 ? (
-        <div style={{ padding: '18px 0', textAlign: 'center', color: MUTED }}>
-          No splits waiting for review.
-        </div>
-      ) : (
-        entries.map((e) => (
-          <SplitCard key={e.txnId} entry={e} taxonomy={taxonomyRes.data} readOnly={readOnly}
-                     onDone={(id) => setResolved((prev) => new Set(prev).add(id))} />
-        ))
-      )}
+      {entries.map((e) => (
+        <SplitCard key={e.txnId} entry={e} taxonomy={taxonomyRes.data} readOnly={readOnly}
+                   onDone={(id) => { setResolved((prev) => new Set(prev).add(id)); onDone?.(); }} />
+      ))}
     </div>
   );
 }

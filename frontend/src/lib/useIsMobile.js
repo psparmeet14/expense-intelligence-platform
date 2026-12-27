@@ -12,7 +12,7 @@ const supported = () =>
 
 /**
  * True below MOBILE_BP. Used only where a layout genuinely forks (App overview grid,
- * BudgetVsActual rows, ReviewQueue table-vs-cards) — everything else stays fluid CSS.
+ * BudgetVsActual rows) — everything else stays fluid CSS.
  */
 export function useIsMobile() {
   const [isMobile, setIsMobile] = useState(() => (supported() ? window.matchMedia(QUERY).matches : false));
