@@ -13,15 +13,22 @@ import com.xpsb.eip.service.NotFoundException;
 import com.xpsb.eip.service.UnprocessableException;
 import com.xpsb.eip.setaside.SetAsideService;
 import com.xpsb.eip.split.ExtractedItem;
+import com.xpsb.eip.split.ItemExtractor;
+import com.xpsb.eip.split.SplitRunner;
+import com.xpsb.eip.split.SplitService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.DefaultApplicationArguments;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.junit.jupiter.Container;
@@ -38,6 +45,8 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * Fixing an entry (Phase 13.4) against real Postgres: what can change, what a change does to a split
@@ -70,6 +79,7 @@ class EntryChangeServiceIntegrationTest {
     @Autowired private UserProfileRepository profiles;
     @Autowired private SubcategoryCatalog catalog;
     @Autowired private DataSource dataSource;
+    @Autowired private PlatformTransactionManager txManager;
 
     private JdbcTemplate sql;
     private SetAsideService setAsides;
@@ -349,6 +359,70 @@ class EntryChangeServiceIntegrationTest {
         UUID taken = imported("Transport", null);
         assertThatThrownBy(() -> create.create(new CreateTransactionCommand(TODAY, new BigDecimal("37"), "expense",
                 EATING_OUT, null, null, "filter coffee", null, null, null, taken))).isInstanceOf(ConflictException.class);
+    }
+
+    @Test
+    void theSameIdAgain_withAnotherSplit_isRefusedToo() {
+        String what = "filter coffee (37) + club sandwich (113)";
+        UUID plain = UUID.randomUUID();
+        create.create(sent(plain, what, null));
+        UUID split = UUID.randomUUID();
+        CreatedTransaction first = create.create(sent(split, what, COFFEE_AND_SANDWICH));
+
+        // The split was ticked, unticked or relabelled after a reply went missing.
+        assertThatThrownBy(() -> create.create(sent(plain, what, COFFEE_AND_SANDWICH)))
+                .isInstanceOf(ConflictException.class).hasMessageContaining("already saved");
+        assertThatThrownBy(() -> create.create(sent(split, what, null))).isInstanceOf(ConflictException.class);
+        assertThatThrownBy(() -> create.create(sent(split, what, List.of(
+                new ExtractedItem("filter coffee", new BigDecimal("37"), "Cafe/Coffee"),
+                new ExtractedItem("club sandwich", new BigDecimal("113"), null))))).isInstanceOf(ConflictException.class);
+
+        // The very same split is still just a retry, however its amounts are written.
+        assertThat(create.create(sent(split, what, List.of(
+                new ExtractedItem(" filter coffee ", new BigDecimal("37.00"), null),
+                new ExtractedItem("club sandwich", new BigDecimal("113"), " "))))).isEqualTo(first);
+        assertThat(create.create(sent(plain, what, List.of()))).isNotNull();
+        assertThat(changes.get(plain).items()).isEmpty();
+        assertThat(changes.get(split).items()).hasSize(2);
+    }
+
+    private static CreateTransactionCommand sent(UUID id, String what, List<ExtractedItem> split) {
+        return new CreateTransactionCommand(TODAY, new BigDecimal("150"), "expense", EATING_OUT, null, null, what,
+                null, split, null, id);
+    }
+
+    @Test
+    void anEntryChangedWhileTheSplitJobRuns_keepsTheOwnersSplit() {
+        UUID other = create.create(form(TODAY.minusDays(2), "72", EATING_OUT, null, "tea (12) + lunch box (60)", null, null)).id();
+        String what = "filter coffee (37) + club sandwich (113)";
+        CreatedTransaction mine = create.create(form(TODAY, "150", EATING_OUT, null, what, null, null));
+        List<ExtractedItem> owners = List.of(new ExtractedItem("filter coffee", new BigDecimal("47"), null),
+                new ExtractedItem("club sandwich", new BigDecimal("113"), null));
+
+        // The job lists both entries first. While it works on the other one, the owner corrects this one.
+        ItemExtractor extractor = (description, category, children) -> {
+            if (description.equals(what)) {
+                return COFFEE_AND_SANDWICH;      // what the job makes of the old words
+            }
+            changes.change(mine.id(), mine.version(), form(TODAY, "160", EATING_OUT, null,
+                    "filter coffee (47) + club sandwich (113)", owners, null));
+            return List.of(new ExtractedItem("tea", new BigDecimal("12"), null),
+                    new ExtractedItem("lunch box", new BigDecimal("60"), null));
+        };
+        @SuppressWarnings("unchecked")
+        ObjectProvider<ItemExtractor> provider = mock(ObjectProvider.class);
+        when(provider.getIfAvailable()).thenReturn(extractor);
+        new SplitRunner(transactions, new SplitService(transactions, items, catalog, provider),
+                new TransactionTemplate(txManager)).run(new DefaultApplicationArguments());
+
+        assertThat(changes.get(mine.id()).items()).extracting(EntryChangeService.Item::label, i -> i.amount().intValue())
+                .containsExactly(tuple("filter coffee", 47), tuple("club sandwich", 113));
+        assertThat(splitStatus(mine.id())).isEqualTo("HUMAN_CONFIRMED");
+        assertThat(splitStatus(other)).isEqualTo("AUTO_CONFIRMED");     // the rest of the job went on
+    }
+
+    private String splitStatus(UUID id) {
+        return sql.queryForObject("SELECT split_status FROM transactions WHERE txn_id = ?", String.class, id);
     }
 
     @Test

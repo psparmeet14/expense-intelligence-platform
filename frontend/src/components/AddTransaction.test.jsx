@@ -386,6 +386,46 @@ describe('changing an entry', () => {
     await waitFor(() => expect('items' in sent('/api/transactions/e1')[0]).toBe(false));
   });
 
+  test('a corrected word: says the split would go, instead of dropping it quietly', async () => {
+    global.fetch = api();                                  // no new split to offer, as without the AI
+    render(<AddTransaction entry={{ ...ENTRY, description: 'filter cofee (37) + club sandwich (113)' }} />);
+    await screen.findByLabelText(/Split into 2 items/);
+    expect(screen.queryByText(/remove its split/)).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('What'), { target: { value: 'filter coffee (37) + club sandwich (113)' } });
+    expect(screen.getByText(/Checking its split/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Save' }).disabled).toBe(true);     // not before it's known
+
+    expect(await screen.findByText('Saving will remove its split into 2 items.', {}, { timeout: 2500 })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Save' }).disabled).toBe(false);
+
+    fireEvent.change(screen.getByLabelText('What'), { target: { value: 'filter cofee (37) + club sandwich (113)' } });
+    expect(await screen.findByLabelText(/Split into 2 items/)).toBeTruthy();      // back as it was
+    expect(screen.queryByText(/remove its split/)).toBeNull();
+  });
+
+  test('a corrected word with a new split to offer: that one is saved', async () => {
+    const offered = [{ label: 'iced coffee', amount: 37, subcategory: null }, { label: 'club sandwich', amount: 113, subcategory: null }];
+    global.fetch = api({ '/api/split/suggest': { items: offered } });
+    render(<AddTransaction entry={ENTRY} />);
+    await screen.findByLabelText(/Split into 2 items/);
+
+    fireEvent.change(screen.getByLabelText('What'), { target: { value: 'iced coffee (37) + club sandwich (113)' } });
+    await screen.findByLabelText('Subcategory of iced coffee', {}, { timeout: 2500 });
+    expect(screen.queryByText(/remove its split|Checking its split/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sent('/api/transactions/e1')[0].items).toEqual(offered));
+  });
+
+  test('a new amount says the split would go too; unticking it needs no warning', async () => {
+    global.fetch = api();
+    render(<AddTransaction entry={ENTRY} />);
+    fireEvent.click(await screen.findByLabelText(/Split into 2 items/));
+    expect(screen.queryByText(/remove its split/)).toBeNull();
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '160' } });
+    expect(screen.getByText('Saving will remove its split into 2 items.')).toBeTruthy();
+  });
+
   test('paid from a set-aside that has since closed: still shown, and kept', async () => {
     global.fetch = api();
     render(<AddTransaction entry={{ ...ENTRY, items: [], setAsideId: 9, setAsideName: 'Trip' }} />);

@@ -131,6 +131,23 @@ class OverlapGuard(unittest.TestCase):
         self.assertEqual(self.imported(), ["fuel", "tea"])
         self.assertEqual(self.sql("SELECT count(*) FROM transactions WHERE source = 'app'"), [(1,)])
 
+    def test_a_forgotten_expense_dated_earlier_doesnt_lock_out_what_was_already_imported(self):
+        rows = [("2026-12-05", 260, "fuel"), ("2026-12-12", 45, "tea"), ("2026-12-20", 640, "phone bill")]
+        self.assertEqual(self.run_load(self.sheet("dec.csv", *rows))[0], 0)
+        self.app_entry("2026-12-28")
+        self.app_entry("2026-12-10")             # logged late, with its own date
+        rows[0] = ("2026-12-05", 280, "fuel, corrected")
+
+        code, said = self.run_load("--replace-month", "2026-12", self.sheet("dec.csv", *rows))
+        self.assertEqual(code, 0, said)
+        self.assertEqual(self.imported(), ["fuel, corrected", "tea", "phone bill"])
+        self.assertEqual(self.run_load(self.sheet("dec.csv", *rows))[0], 0)
+
+        code, said = self.run_load(self.sheet("dec.csv", *rows, ("2026-12-21", 90, "a new row")))
+        self.assertEqual(code, 1)
+        self.assertIn("a new row", said)
+        self.assertNotIn("phone bill", said)     # clearing that cell would delete it from the app
+
     def test_the_override_loads_them(self):
         self.app_entry("2026-12-28")
         code, _ = self.run_load("--allow-overlap", self.sheet("dec.csv", ("2026-12-28", 640, "phone bill")))
