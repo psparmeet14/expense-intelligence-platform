@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { aboveCommitments, fmtDayShort, fmtINR, listOf, weekRange } from '../lib/format.js';
+import { aboveCommitments, fmtDayShort, fmtINR, fmtOver, listOf, weekRange } from '../lib/format.js';
 import { MASK, usePrivacy } from '../lib/privacy.jsx';
 
 const MUTED = 'oklch(0.52 0.012 260)';
@@ -93,6 +93,8 @@ export function BackupLine({ daysAgo }) {
   return <div style={{ color: RED }}>The last backup was {daysAgo} days ago. It normally runs every hour while your Mac is awake.</div>;
 }
 
+const limitOf = (b) => `its ${fmtINR(Number(b.budget))} ${b.commitment ? 'commitment' : 'budget'}`;
+
 /**
  * The weekly check-in (Phase 13.4 part D): the last full week, from Monday until Done. Every figure and
  * which lines there are come from /api/check-in; this only words them. With the salary hidden, what the
@@ -101,7 +103,9 @@ export function BackupLine({ daysAgo }) {
 export default function CheckIn({ week, backupDaysAgo, onAdd, onNothingSince, onDone }) {
   const { salaryHidden } = usePrivacy();
   const allowed = week.allowed == null ? null : Number(week.allowed);
-  const heading = week.headingOver;
+  const budgets = week.headingOver;
+  const over = budgets.filter((b) => b.over != null);
+  const heading = budgets.filter((b) => b.over == null);
   const overs = week.overCommitments || [];
 
   return (
@@ -119,11 +123,11 @@ export default function CheckIn({ week, backupDaysAgo, onAdd, onNothingSince, on
 
       {overs.length > 0 && <div>{aboveCommitments(overs)}</div>}
       {week.above && <div>{week.above.category} was <strong>{fmtINR(Number(week.above.amount))}</strong> above your usual week.</div>}
-      {heading.length === 1 && (
-        <div>{heading[0].category} is heading over its {fmtINR(Number(heading[0].budget))} {heading[0].commitment ? 'commitment' : 'budget'}.</div>
-      )}
-      {heading.length > 1 && <div>{listOf(heading.map((h) => h.category))} are heading over their budgets.</div>}
-      {week.compared && !week.above && heading.length === 0 && overs.length === 0 && <div style={{ color: MUTED }}>Nothing stood out.</div>}
+      {over.length === 1 && <div>{over[0].category} is over {limitOf(over[0])} by {fmtOver(over[0].over)}.</div>}
+      {over.length > 1 && <div>{listOf(over.map((b) => b.category))} are over their budgets.</div>}
+      {heading.length === 1 && <div>{heading[0].category} is heading over {limitOf(heading[0])}.</div>}
+      {heading.length > 1 && <div>{listOf(heading.map((b) => b.category))} are heading over their budgets.</div>}
+      {week.compared && !week.above && budgets.length === 0 && overs.length === 0 && <div style={{ color: MUTED }}>Nothing stood out.</div>}
 
       {(week.perDay != null || week.over != null) && (
         <div>

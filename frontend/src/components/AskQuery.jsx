@@ -1,15 +1,21 @@
 import { useState } from 'react';
 import { askQuery } from '../api/query.js';
+import { currentMonth, monthName, previousMonth } from '../lib/format.js';
 
 const MUTED = 'oklch(0.52 0.012 260)';
 const card = { background: '#fff', border: '1px solid oklch(0.92 0.004 260)', borderRadius: 12, padding: '18px 20px' };
 const field = { padding: '10px 12px', borderRadius: 8, border: '1px solid oklch(0.88 0.006 260)', fontSize: 14, boxSizing: 'border-box', background: '#fff' };
 
-const EXAMPLES = [
-  'How much did I spend on Groceries in July 2026?',
-  'What is my Eat Out/Order budget vs actual in July 2026?',
-  'What were my biggest Transport expenses in July 2026?',
-];
+/** About the last full month, so they always have an answer. */
+function examples() {
+  const ym = previousMonth(currentMonth());
+  const month = `${monthName(ym)} ${ym.slice(0, 4)}`;
+  return [
+    `How much did I spend on Groceries in ${month}?`,
+    `What is my Eat Out/Order budget vs actual in ${month}?`,
+    `What were my biggest Transport expenses in ${month}?`,
+  ];
+}
 
 /** Render a tool invocation as `tool(k=v, k=v)` for the transparency panel. */
 function fmtTool(t) {
@@ -64,7 +70,7 @@ export default function AskQuery() {
 
       <div style={{ marginTop: 10, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
         <span style={{ fontSize: 11.5, color: MUTED, alignSelf: 'center' }}>Try:</span>
-        {EXAMPLES.map((ex) => (
+        {examples().map((ex) => (
           <button key={ex} type="button" onClick={() => setQuestion(ex)} disabled={busy}
                   style={{ padding: '3px 9px', borderRadius: 999, border: '1px solid oklch(0.88 0.006 260)',
                            background: '#fff', color: 'oklch(0.4 0.012 260)', fontSize: 12, cursor: 'pointer' }}>

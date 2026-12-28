@@ -7,6 +7,9 @@ const inr = new Intl.NumberFormat('en-IN', {
 
 export const fmtINR = (n) => inr.format(n);
 
+/** By how much something is over. Rounded up: ₹0.40 over must not read as "over by ₹0". */
+export const fmtOver = (n) => fmtINR(Math.ceil(Number(n)));
+
 const inrExact = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0, maximumFractionDigits: 2 });
 
 /** One entry's amount, paise included (₹1,234.5); the dashboard's whole-rupee fmtINR would hide them. */
@@ -32,6 +35,12 @@ export const monthName = (ym) => MONTH_NAMES_FULL[Number(ym.slice(5, 7))];
 export function nextMonth(ym) {
   const [y, m] = ym.split('-').map(Number);
   return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
+}
+
+/** '2027-01' → '2026-12' */
+export function previousMonth(ym) {
+  const [y, m] = ym.split('-').map(Number);
+  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
 }
 
 /** '14 to 20 December', or '28 December to 3 January' when it crosses a month end. */

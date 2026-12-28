@@ -318,6 +318,8 @@ class CheckInIntegrationTest {
         assertThat(week.headingOver())
                 .extracting(CheckInService.HeadingOver::category, h -> h.budget().intValue(), CheckInService.HeadingOver::commitment)
                 .containsExactly(tuple(EATING_OUT, 10000, false), tuple("Transport", 4000, false), tuple("Rent", 12000, true));
+        // Only Rent is over already; the other two are heading there.
+        assertThat(week.headingOver()).extracting(h -> h.over() == null ? null : h.over().intValue()).containsExactly(null, null, 500);
     }
 
     @Test

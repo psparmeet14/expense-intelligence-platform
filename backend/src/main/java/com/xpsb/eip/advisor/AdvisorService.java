@@ -1,6 +1,7 @@
 package com.xpsb.eip.advisor;
 
 import com.xpsb.eip.categorization.Categories;
+import com.xpsb.eip.domain.BudgetStatus;
 import com.xpsb.eip.domain.GoalType;
 import com.xpsb.eip.domain.UserProfile;
 import com.xpsb.eip.plan.FlexibleMoneyService;
@@ -9,6 +10,7 @@ import com.xpsb.eip.repository.UserProfileRepository;
 import com.xpsb.eip.repository.projection.CategoryMonthTotal;
 import com.xpsb.eip.repository.projection.CategorySubMonthTotal;
 import com.xpsb.eip.salary.SalaryService;
+import com.xpsb.eip.service.Rupees;
 import com.xpsb.eip.service.SummaryService;
 import com.xpsb.eip.service.model.BudgetVsActualItem;
 import com.xpsb.eip.service.model.CategoryAverages;
@@ -386,17 +388,10 @@ public class AdvisorService {
             if (it.goalType() != GoalType.CAP) {
                 continue;
             }
-            String status = (meta.partialMonth() ? it.projectedStatus() : it.status()).name();
-            if ("OVER".equals(status)) {
-                out.add(new Insight("BUDGET_BREACH", "alert",
-                        it.category() + (meta.partialMonth() ? " is heading over" : " is over") + " its ₹"
-                                + plain(it.budget()) + (Categories.FIXED.contains(it.category()) ? " commitment" : " budget")
-                                + " (₹"
-                                + plain(it.actual()) + " so far" + (meta.partialMonth()
-                                // Rounded up: a pace just over the budget must still read as over it.
-                                ? ", on pace for ₹" + plain(it.projectedActual().setScale(0, RoundingMode.CEILING)) : "") + ")",
-                        Map.of("category", it.category(), "budget", it.budget(),
-                                "actual", it.actual(), "projected", it.projectedActual())));
+            boolean over = it.status() == BudgetStatus.OVER;                 // already, not just at this pace
+            if (over || it.projectedStatus() == BudgetStatus.OVER) {
+                out.add(new Insight("BUDGET_BREACH", "alert", breachTitle(it, over, meta.partialMonth()),
+                        breachFigures(it, over)));
             } else {
                 BigDecimal typicalAvg = typical.get(it.category());
                 if (typicalAvg != null && typicalAvg.signum() > 0) {
@@ -406,8 +401,8 @@ public class AdvisorService {
                                 .divide(typicalAvg, 0, RoundingMode.HALF_UP);
                         // "Typical month" is the Budgets page's figure; this baseline is the average.
                         out.add(new Insight("DRIFT", "warn",
-                                it.category() + " is running " + plain(driftPct) + "% above your 12-month average ₹"
-                                        + plain(typicalAvg.setScale(0, RoundingMode.HALF_UP)),
+                                it.category() + " is running " + plain(driftPct) + "% above your 12-month average "
+                                        + Rupees.of(typicalAvg.setScale(0, RoundingMode.HALF_UP)),
                                 Map.of("category", it.category(), "actual", it.actual(),
                                         "avg12", scale2(typicalAvg), "driftPct", driftPct)));
                     }
@@ -434,6 +429,30 @@ public class AdvisorService {
         // each level keeps the order it was found in.
         out.sort(java.util.Comparator.comparingInt(i -> severityRank(i.severity())));
         return out;
+    }
+
+    /** Already over says by how much; heading over says where it's heading. */
+    private static String breachTitle(BudgetVsActualItem it, boolean over, boolean running) {
+        String limit = " its " + Rupees.of(it.budget()) + (Categories.FIXED.contains(it.category()) ? " commitment" : " budget");
+        String by = over ? " by " + Rupees.of(it.delta().negate()) : "";
+        if (!running) {
+            return it.category() + " went over" + limit + by + " (" + Rupees.of(it.actual()) + " in all)";
+        }
+        // Rounded up: a pace just over the budget must still read as over it.
+        String pace = it.projectedActual().compareTo(it.actual()) > 0
+                ? ", on pace for " + Rupees.of(it.projectedActual().setScale(0, RoundingMode.CEILING)) : "";
+        return it.category() + (over ? " is over" : " is heading over") + limit + by
+                + " (" + Rupees.of(it.actual()) + " so far" + pace + ")";
+    }
+
+    /** {@code over} is there only once it's over. */
+    private static Map<String, Object> breachFigures(BudgetVsActualItem it, boolean over) {
+        Map<String, Object> figures = new java.util.LinkedHashMap<>(Map.of("category", it.category(), "budget", it.budget(),
+                "actual", it.actual(), "projected", it.projectedActual()));
+        if (over) {
+            figures.put("over", it.delta().negate());
+        }
+        return figures;
     }
 
     private static int severityRank(String severity) {
@@ -476,8 +495,8 @@ public class AdvisorService {
                 : priorSum.divide(BigDecimal.valueOf(priorCount), 2, RoundingMode.HALF_UP);
         if (priorAvg.signum() > 0 && latestTotal.compareTo(priorAvg.multiply(BigDecimal.valueOf(1.15))) > 0) {
             return java.util.Optional.of(new Insight("SUBSCRIPTION_CREEP", "warn",
-                    "Recurring merchant spend rose to ₹" + plain(scale2(latestTotal)) + " (was ~₹"
-                            + plain(priorAvg) + "/mo across " + recurring.size() + " recurring merchants)",
+                    "Recurring merchant spend rose to " + Rupees.of(latestTotal) + " (was ~"
+                            + Rupees.of(priorAvg) + "/mo across " + recurring.size() + " recurring merchants)",
                     Map.of("latest", scale2(latestTotal), "priorAvg", priorAvg, "merchants", recurring.size())));
         }
         return java.util.Optional.empty();

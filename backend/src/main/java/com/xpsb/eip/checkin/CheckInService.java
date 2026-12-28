@@ -73,8 +73,11 @@ public class CheckInService {
     /** What Home shows: one of the two, or neither. {@code backupDaysAgo} is set only when it's too long ago. */
     public record Card(Week week, WrapUpService.WrapUp wrapUp, Integer backupDaysAgo) {}
 
-    /** A budget this month is heading over; {@code commitment} for a fixed category's. */
-    public record HeadingOver(String category, BigDecimal budget, boolean commitment) {}
+    /**
+     * A budget this month is heading over; {@code commitment} for a fixed category's. {@code over}: by how
+     * much, once it's over already, else null.
+     */
+    public record HeadingOver(String category, BigDecimal budget, boolean commitment, BigDecimal over) {}
 
     /**
      * The last full week. {@code spent} is how much "everyday spent" rose over its days,
@@ -172,7 +175,7 @@ public class CheckInService {
     }
 
     /**
-     * This month's budgets heading over, as in "Needs attention"; the furthest over first. A commitment
+     * This month's budgets over or heading over, as in "Needs attention"; the furthest over first. A commitment
      * that went over in the week, this same month, has its own line already.
      */
     private List<HeadingOver> headingOver(LocalDate start, List<FlexibleMoneyService.Over> overs) {
@@ -182,7 +185,8 @@ public class CheckInService {
                 .filter(i -> i.goalType() == GoalType.CAP && i.projectedStatus() == BudgetStatus.OVER)
                 .filter(i -> !said.contains(i.category()))
                 .sorted(Comparator.comparing(i -> i.budget().subtract(i.projectedActual())))
-                .map(i -> new HeadingOver(i.category(), i.budget(), Categories.FIXED.contains(i.category())))
+                .map(i -> new HeadingOver(i.category(), i.budget(), Categories.FIXED.contains(i.category()),
+                        i.status() == BudgetStatus.OVER ? i.delta().negate() : null))
                 .toList();
     }
 
