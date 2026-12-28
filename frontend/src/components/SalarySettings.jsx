@@ -2,10 +2,8 @@ import { useEffect, useState } from 'react';
 import { getSalary, saveSalary } from '../api/salary.js';
 import { fmtINR, monthLabel } from '../lib/format.js';
 import { MASK, usePrivacy } from '../lib/privacy.jsx';
+import { MUTED, card, field, mainButton, off, plainButton, small } from '../lib/ui.js';
 
-const MUTED = 'oklch(0.52 0.012 260)';
-const card = { background: '#fff', border: '1px solid oklch(0.92 0.004 260)', borderRadius: 12, padding: '16px 18px' };
-const field = { width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid oklch(0.88 0.006 260)', fontSize: 14, boxSizing: 'border-box', background: '#fff' };
 
 /**
  * Monthly salary (Phase 12), at the top of Salary & budgets. A change applies from the current
@@ -32,7 +30,7 @@ export default function SalarySettings({ readOnly = false, onSaved }) {
   }, []);
 
   if (!current) {
-    return <div style={{ ...card, color: error ? 'oklch(0.5 0.15 25)' : MUTED }}>{error || 'Loading salary…'}</div>;
+    return <div style={{ ...card, color: error ? 'var(--over)' : MUTED }}>{error || 'Loading salary…'}</div>;
   }
 
   const saved = current.salary == null ? '' : String(Number(current.salary));
@@ -70,8 +68,7 @@ export default function SalarySettings({ readOnly = false, onSaved }) {
         <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
           <div style={{ ...field, width: 'auto', minWidth: 180, color: MUTED }}>{MASK}</div>
           <button type="button" onClick={toggleSalary}
-                  style={{ padding: '8px 14px', borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: 'pointer',
-                           border: '1px solid oklch(0.88 0.006 260)', background: '#fff' }}>
+                  style={{ ...plainButton, ...small }}>
             Show to edit
           </button>
         </div>
@@ -90,22 +87,19 @@ export default function SalarySettings({ readOnly = false, onSaved }) {
             </label>
           )}
           {current.since && (
-            <span style={{ fontSize: 12.5, color: MUTED }}>{fmtINR(Number(current.salary))} since {monthLabel(current.since)}</span>
+            <span style={{ fontSize: 13, color: MUTED }}>{fmtINR(Number(current.salary))} since {monthLabel(current.since)}</span>
           )}
         </div>
       )}
 
       <div style={{ marginTop: 14, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
         <button type="submit" disabled={!canSave}
-                style={{ padding: '9px 18px', borderRadius: 9, border: 'none', fontSize: 14, fontWeight: 600,
-                         cursor: canSave ? 'pointer' : 'default',
-                         background: canSave ? 'oklch(0.55 0.12 150)' : 'oklch(0.9 0.01 150)',
-                         color: canSave ? '#fff' : 'oklch(0.6 0.02 150)' }}>
+                style={{ ...mainButton, ...(canSave ? null : off) }}>
           {busy ? 'Saving…' : 'Save salary'}
         </button>
         {readOnly && <span style={{ fontSize: 13, color: MUTED }}>Demo is read-only.</span>}
-        {msg && <span style={{ fontSize: 13, fontWeight: 600, color: 'oklch(0.5 0.12 150)' }}>{msg}</span>}
-        {error && <span role="alert" style={{ fontSize: 13, color: 'oklch(0.5 0.15 25)' }}>{error}</span>}
+        {msg && <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--left-text)' }}>{msg}</span>}
+        {error && <span role="alert" style={{ fontSize: 13, color: 'var(--over)' }}>{error}</span>}
       </div>
     </form>
   );

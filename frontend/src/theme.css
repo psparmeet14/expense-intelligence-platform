@@ -1,0 +1,167 @@
+/*
+ * Every colour in the app, once for each look (Phase 14). Components refer to the names and never write a colour
+ * of their own; lib/ui.js has the shared card, buttons and boxes built from them. Each name has one job. The pairs
+ * are measured by theme.test.js: text at least 4.5 to 1 on what's behind it, bars at least 3 to 1.
+ */
+
+:root, [data-look='classic'] {
+  color-scheme: light;
+  --page: #F9FAFC;
+  --card: #FFFFFF;
+  --main-card: #FFFFFF;            /* today's number */
+  --quiet: #F7FAFF;                /* the check-in, notes */
+  --hover: #F4F5F7;
+  --line: #E3E5E7;
+  --track: #EDEEF1;                /* an empty bar */
+  --edge: #D5D8DB;                 /* a box you type in, a plain button */
+  --text: #1C1F24;
+  --muted: #656970;
+  --link: #2B568B;
+  --button: #232933;
+  --button-text: #FFFFFF;
+
+  --spent: #474D58;
+  --invested: #5182C1;
+  --invested-bg: #E7F1FF;
+  --invested-text: #2F5788;
+  --left: #3F945B;
+  --left-text: #197037;
+  --left-bg: #E0F5E5;
+  --heading: #9E5E00;              /* heading over */
+  --heading-bg: #FBF1DC;
+  --heading-text: #7A4B00;
+  --over: #A83634;                 /* over, and errors */
+  --over-bg: #FCE9E7;
+  --over-text: #8F1D17;
+  --danger-text: #FFFFFF;          /* on --over */
+  --picked-bg: #E7F1FF;            /* what you chose, and plain facts */
+  --picked-text: #1F4A7D;
+  --aside-bg: #DAF6F0;             /* paid from a set-aside */
+  --aside-text: #005A50;
+
+  --toast: #232933;
+  --toast-text: #FFFFFF;
+  --toast-link: #9BE0B0;
+  --veil: rgb(17 20 25 / 0.32);
+  --shadow: rgb(17 20 25 / 0.16);
+}
+
+[data-look='sky'] {
+  color-scheme: light;
+  --page: #F1F8FD;
+  --card: #FFFFFF;
+  --main-card: #D6EDFB;
+  --quiet: #D6EDFB;
+  --hover: #F1F8FD;
+  --line: #D5E4EE;
+  --track: #D5E4EE;
+  --edge: #7690A1;
+  --text: #10222E;
+  --muted: #4A5F6D;
+  --link: #0A6596;
+  --button: #7CC7F0;
+  --button-text: #06283D;
+
+  --spent: #536876;
+  --invested: #7A66CC;
+  --invested-bg: #ECE8FB;
+  --invested-text: #5A45AD;
+  --left: #1B8560;
+  --left-text: #14603F;
+  --left-bg: #DDF3E8;
+  --heading: #9E5E00;
+  --heading-bg: #FCF1DC;
+  --heading-text: #7A4B00;
+  --over: #B3261E;
+  --over-bg: #FCE9E7;
+  --over-text: #8F1D17;
+  --danger-text: #FFFFFF;
+  --picked-bg: #D6EDFB;
+  --picked-text: #0A5C88;
+  --aside-bg: #D6EDFB;
+  --aside-text: #0A5C88;
+
+  --toast: #10222E;
+  --toast-text: #FFFFFF;
+  --toast-link: #7CC7F0;
+  --veil: rgb(10 28 40 / 0.36);
+  --shadow: rgb(16 34 46 / 0.16);
+}
+
+[data-look='dark'] {
+  color-scheme: dark;
+  --page: #0D151B;
+  --card: #16212A;
+  --main-card: #17364A;
+  --quiet: #17364A;
+  --hover: #1D2A34;
+  --line: #293844;
+  --track: #293844;
+  --edge: #64798A;
+  --text: #E6F0F6;
+  --muted: #A3B5C1;
+  --link: #7CC7F0;
+  --button: #7CC7F0;
+  --button-text: #06283D;
+
+  --spent: #8B9DA9;
+  --invested: #B3A4F2;
+  --invested-bg: #2C2547;
+  --invested-text: #CBC0F8;
+  --left: #4CC495;
+  --left-text: #7ADBB3;
+  --left-bg: #143528;
+  --heading: #E0A33E;
+  --heading-bg: #33270F;
+  --heading-text: #F3C877;
+  --over: #FF9A8F;
+  --over-bg: #3D1C1A;
+  --over-text: #FFB4AB;
+  --danger-text: #3D0905;
+  --picked-bg: #17364A;
+  --picked-text: #7CC7F0;
+  --aside-bg: #17364A;
+  --aside-text: #7CC7F0;
+
+  --toast: #E6F0F6;
+  --toast-text: #10222E;
+  --toast-link: #0A6596;
+  --veil: rgb(0 0 0 / 0.55);
+  --shadow: rgb(0 0 0 / 0.5);
+}
+
+/* The categories keep their colours in every look. */
+:root {
+  --cat-bills: oklch(0.62 0.10 255);
+  --cat-shopping: oklch(0.64 0.12 352);
+  --cat-home: oklch(0.63 0.10 200);
+  --cat-rent: oklch(0.62 0.11 300);
+  --cat-groceries: oklch(0.64 0.10 150);
+  --cat-eating-out: oklch(0.65 0.11 42);
+  --cat-transport: oklch(0.64 0.11 78);
+  --cat-miscellaneous: oklch(0.62 0.11 322);
+  --cat-utilities: oklch(0.63 0.10 128);
+  --cat-health: oklch(0.64 0.12 18);
+  --cat-other: oklch(0.6 0.03 260);
+}
+
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--text);
+  font-family: 'Public Sans', system-ui, sans-serif;
+  accent-color: var(--link);
+}
+
+/* Browsers give these a font and colour of their own. */
+button, input, select, textarea { font-family: inherit; color: inherit; }
+::placeholder { color: var(--muted); opacity: 1; }
+
+/* What inline styles can't say. 16px boxes stop the iPhone zooming in on them (!important beats the inline size),
+   and 42px buttons are easier to tap. */
+@media (max-width: 640px) {
+  input, select, textarea { font-size: 16px !important; }
+  button { min-height: 42px; }
+}
+
+@keyframes shimmer { 0% { background-position: -460px 0; } 100% { background-position: 460px 0; } }

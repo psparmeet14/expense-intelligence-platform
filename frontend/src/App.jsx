@@ -19,6 +19,7 @@ import Home from './components/Home.jsx';
 import Activity from './components/Activity.jsx';
 import Plan from './components/Plan.jsx';
 import Insights from './components/Insights.jsx';
+import { mainButton, tag } from './lib/ui.js';
 
 export default function App() {
   // Session identity (Phase 6): with security disabled the backend reports a synthetic owner, so the
@@ -122,35 +123,31 @@ function Dashboard({ auth, session, alone, adding, setAdding }) {
   const title = alone ? 'Expenses' : TABS.find((t) => t.id === tab).label;
 
   return (
-    <div style={{ fontFamily: "'Public Sans',system-ui,sans-serif", color: 'oklch(0.24 0.01 260)', background: 'oklch(0.985 0.003 255)', minHeight: '100vh',
+    <div style={{ minHeight: '100vh', boxSizing: 'border-box',
                   padding: isMobile ? `16px 14px calc(${TAB_BAR_HEIGHT + 32}px + env(safe-area-inset-bottom))` : '24px clamp(14px, 4vw, 28px) 56px',
                   fontFeatureSettings: "'tnum' 1", WebkitFontSmoothing: 'antialiased' }}>
-      <style>{'@keyframes shimmer{0%{background-position:-460px 0;}100%{background-position:460px 0;}}'}</style>
       <div style={{ maxWidth: 1180, margin: '0 auto' }}>
 
         <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16, marginBottom: isMobile ? 14 : 22 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 22, minWidth: 0 }}>
-            <h1 style={{ margin: 0, fontSize: isMobile ? 22 : 24, fontWeight: 700, letterSpacing: '-0.01em' }}>{title}</h1>
+            <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: '-0.01em' }}>{title}</h1>
             {!isMobile && !alone && <DesktopTabs tab={tab} onChange={setTab} />}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             {import.meta.env.VITE_DEMO_BADGE && (
-              <span style={{ fontSize: 11.5, fontWeight: 600, padding: '4px 9px', borderRadius: 999, whiteSpace: 'nowrap',
-                             background: 'oklch(0.96 0.02 255)', color: 'oklch(0.45 0.08 255)',
-                             border: '1px solid oklch(0.9 0.03 255)' }}>
+              <span style={{ ...tag('picked'), padding: '4px 9px' }}>
                 demo data · synthetic
               </span>
             )}
             {!alone && <WaitingButton count={waiting.length} onOpen={() => setListing(true)} />}
             {!isMobile && !alone && openAdd && (
               <button type="button" onClick={openAdd}
-                      style={{ padding: '8px 14px', borderRadius: 9, border: 'none', cursor: 'pointer', fontSize: 13.5, fontWeight: 600,
-                               background: 'oklch(0.28 0.02 260)', color: '#fff' }}>
+                      style={{ ...mainButton, padding: '8px 14px' }}>
                 + Add expense
               </button>
             )}
             {!alone && <EyeButton hidden={salaryHidden} onToggle={toggleSalary} />}
-            {!alone && auth.loginRequired && <AccountMenu username={auth.username} readOnly={readOnly} onLogout={session.signOut} />}
+            {!alone && <AccountMenu username={auth.username} readOnly={readOnly} onLogout={auth.loginRequired ? session.signOut : undefined} />}
           </div>
         </header>
 
@@ -197,13 +194,13 @@ function Dashboard({ auth, session, alone, adding, setAdding }) {
 function Note({ note, onUndo }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 14, width: 'fit-content', maxWidth: '100%', boxSizing: 'border-box',
-                  background: 'oklch(0.28 0.02 260)', color: '#fff', fontSize: 13.5, fontWeight: 600, pointerEvents: 'auto',
-                  padding: '10px 16px', borderRadius: 10, boxShadow: '0 6px 18px oklch(0.2 0.02 260 / 0.25)' }}>
+                  background: 'var(--toast)', color: 'var(--toast-text)', fontSize: 14, fontWeight: 600, pointerEvents: 'auto',
+                  padding: '10px 16px', borderRadius: 10, boxShadow: '0 6px 18px var(--shadow)' }}>
       <span role="status">{note.text}</span>
       {note.added && (
         <button type="button" onClick={() => onUndo(note.added)}
-                style={{ padding: '6px 8px', margin: '-6px -8px', border: 'none', background: 'none', cursor: 'pointer', fontFamily: 'inherit',
-                         fontSize: 13.5, fontWeight: 700, color: 'oklch(0.85 0.1 150)' }}>Undo</button>
+                style={{ padding: '6px 8px', margin: '-6px -8px', border: 'none', background: 'none', cursor: 'pointer',
+                         fontSize: 14, fontWeight: 700, color: 'var(--toast-link)' }}>Undo</button>
       )}
     </div>
   );

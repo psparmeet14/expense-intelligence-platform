@@ -1,13 +1,9 @@
 import { useState } from 'react';
 import { aboveCommitments, fmtDayShort, fmtINR, fmtOver, listOf, weekRange } from '../lib/format.js';
 import { MASK, usePrivacy } from '../lib/privacy.jsx';
+import { LINE, MUTED, RED, mainButton, plainButton, small } from '../lib/ui.js';
 
-const MUTED = 'oklch(0.52 0.012 260)';
-const RED = 'oklch(0.5 0.16 25)';
-export const cardButton = {
-  padding: '6px 12px', borderRadius: 8, fontSize: 12.5, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap',
-  border: '1px solid oklch(0.86 0.03 255)', background: '#fff', color: 'oklch(0.38 0.08 255)',
-};
+export const cardButton = { ...plainButton, ...small };
 
 /** A line with its buttons at the end, or under it where there's no room. */
 export const cardRow = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px 12px', flexWrap: 'wrap' };
@@ -30,9 +26,9 @@ export function CardFrame({ title, onDone, children }) {
 
   return (
     <section aria-label={title}
-             style={{ background: 'oklch(0.985 0.008 255)', border: '1px solid oklch(0.9 0.025 255)', borderRadius: 12,
+             style={{ background: 'var(--quiet)', border: LINE, borderRadius: 12,
                       padding: '12px 16px', marginBottom: 12, fontSize: 14, lineHeight: 1.45 }}>
-      <h2 style={{ margin: '0 0 6px', fontSize: 12, fontWeight: 600, letterSpacing: '.06em', textTransform: 'uppercase', color: 'oklch(0.5 0.06 255)' }}>
+      <h2 style={{ margin: '0 0 6px', fontSize: 12, fontWeight: 600, letterSpacing: '.06em', textTransform: 'uppercase', color: 'var(--link)' }}>
         {title}
       </h2>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>{children}</div>
@@ -40,7 +36,7 @@ export function CardFrame({ title, onDone, children }) {
         <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 10, marginTop: 8 }}>
           {error && <span role="alert" style={{ fontSize: 13, color: RED }}>{error}</span>}
           <button type="button" onClick={done} disabled={busy}
-                  style={{ ...cardButton, border: 'none', background: 'oklch(0.45 0.1 255)', color: '#fff' }}>
+                  style={{ ...mainButton, ...small }}>
             {busy ? 'Saving…' : 'Done'}
           </button>
         </div>

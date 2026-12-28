@@ -59,7 +59,7 @@ export default function Home({ refreshKey = 0, mobile = false, readOnly = false,
       </div>
       <div style={{ marginTop: 18, textAlign: 'center' }}>
         <button type="button" onClick={() => onGo('insights')}
-                style={{ padding: 0, border: 'none', background: 'none', cursor: 'pointer', fontSize: 14, fontWeight: 600, color: 'oklch(0.45 0.1 255)' }}>
+                style={{ padding: 0, border: 'none', background: 'none', cursor: 'pointer', fontSize: 14, fontWeight: 600, color: 'var(--link)' }}>
           This month in detail →
         </button>
       </div>

@@ -2,16 +2,13 @@ import { useEffect, useState } from 'react';
 import { getBudgets, saveBudgets } from '../api/budgets.js';
 import { fmtINR, monthLabel } from '../lib/format.js';
 import { useIsMobile } from '../lib/useIsMobile.js';
+import { AMBER, MUTED, card, field, mainButton, off, plainButton, small, tag } from '../lib/ui.js';
 
-const MUTED = 'oklch(0.52 0.012 260)';
-const card = { background: '#fff', border: '1px solid oklch(0.92 0.004 260)', borderRadius: 12, padding: '16px 18px' };
-const field = { width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid oklch(0.88 0.006 260)', fontSize: 14, boxSizing: 'border-box', background: '#fff' };
 
 /** '' (blank input) = no budget; anything else must be a positive number. */
 const parse = (v) => (v === '' ? null : Number(v));
 const invalid = (v) => v !== '' && !(Number(v) > 0);
 const asInput = (budget) => (budget == null ? '' : String(Number(budget)));
-const AMBER = 'oklch(0.5 0.12 75)';
 
 const COPY = {
   commitments: {
@@ -61,7 +58,7 @@ export default function Budgets({ kind = 'everyday', readOnly = false, onSaved }
   }, []);
 
   if (!data) {
-    return <div style={{ ...card, color: error ? 'oklch(0.5 0.15 25)' : MUTED }}>{error || 'Loading budgets…'}</div>;
+    return <div style={{ ...card, color: error ? 'var(--over)' : MUTED }}>{error || 'Loading budgets…'}</div>;
   }
 
   const items = data.items.filter((i) => Boolean(i.commitment) === commitments);
@@ -108,11 +105,10 @@ export default function Budgets({ kind = 'everyday', readOnly = false, onSaved }
       {!readOnly && fillable.length > 0 && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
           <button type="button" onClick={fillWithTypical}
-                  style={{ padding: '7px 13px', borderRadius: 9, fontSize: 13, fontWeight: 600, cursor: 'pointer',
-                           border: '1px solid oklch(0.88 0.006 260)', background: '#fff', color: 'oklch(0.35 0.015 260)' }}>
+                  style={{ ...plainButton, ...small }}>
             Fill with my typical
           </button>
-          <span style={{ fontSize: 12.5, color: MUTED }}>{copy.fillHint}</span>
+          <span style={{ fontSize: 13, color: MUTED }}>{copy.fillHint}</span>
         </div>
       )}
 
@@ -127,23 +123,22 @@ export default function Budgets({ kind = 'everyday', readOnly = false, onSaved }
             <div key={item.category}
                  style={{ display: 'grid', alignItems: 'center', gap: isMobile ? 6 : 16, padding: '10px 0',
                           gridTemplateColumns: isMobile ? '1fr' : 'minmax(160px, 1.1fr) minmax(140px, 1fr) 1.4fr',
-                          borderTop: '1px solid oklch(0.95 0.004 260)' }}>
+                          borderTop: '1px solid var(--line)' }}>
               <label htmlFor={`budget-${item.category}`} style={{ fontSize: 14, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 8 }}>
                 {item.category}
                 {item.goalType === 'target' && (
-                  <span style={{ fontSize: 11, fontWeight: 600, padding: '2px 7px', borderRadius: 999,
-                                 background: 'oklch(0.95 0.03 255)', color: 'oklch(0.45 0.08 255)' }}>target</span>
+                  <span style={tag('picked')}>target</span>
                 )}
-                {isChanged && <span title="changed" style={{ width: 7, height: 7, borderRadius: 99, background: 'oklch(0.6 0.13 75)' }} />}
+                {isChanged && <span title="changed" style={{ width: 7, height: 7, borderRadius: 99, background: 'var(--heading)' }} />}
               </label>
               <div style={{ position: 'relative' }}>
                 <span style={{ position: 'absolute', left: 10, top: 8, fontSize: 14, color: MUTED }}>₹</span>
                 <input id={`budget-${item.category}`} type="number" min="1" step="any" inputMode="decimal"
                        placeholder="no budget" value={value} disabled={readOnly}
                        onChange={(e) => setDraft({ ...draft, [item.category]: e.target.value })}
-                       style={{ ...field, paddingLeft: 24, border: bad ? '1px solid oklch(0.6 0.15 25)' : field.border }} />
+                       style={{ ...field, paddingLeft: 24, border: bad ? '1px solid var(--over)' : field.border }} />
               </div>
-              <div style={{ fontSize: 12.5, color: bad ? 'oklch(0.5 0.15 25)' : MUTED }}>
+              <div style={{ fontSize: 13, color: bad ? 'var(--over)' : MUTED }}>
                 {bad ? 'Must be more than ₹0 — or leave empty for no budget.' : (
                   <>
                     {typical != null && <>Typical month {fmtINR(typical)}</>}
@@ -161,22 +156,18 @@ export default function Budgets({ kind = 'everyday', readOnly = false, onSaved }
 
       <div style={{ marginTop: 14, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
         <button type="submit" disabled={!canSave}
-                style={{ padding: '9px 18px', borderRadius: 9, border: 'none', fontSize: 14, fontWeight: 600,
-                         cursor: canSave ? 'pointer' : 'default',
-                         background: canSave || busy ? 'oklch(0.55 0.12 150)' : 'oklch(0.9 0.01 150)',
-                         color: canSave || busy ? '#fff' : 'oklch(0.6 0.02 150)' }}>
+                style={{ ...mainButton, ...(canSave || busy ? null : off) }}>
           {busy ? 'Saving…' : confirming ? 'Save commitments' : changed.length > 1 ? `Save ${changed.length} changes` : 'Save'}
         </button>
         {changed.length > 0 && !busy && (
           <button type="button" onClick={() => load(data)}
-                  style={{ padding: '9px 14px', borderRadius: 9, fontSize: 14, fontWeight: 600, cursor: 'pointer',
-                           border: '1px solid oklch(0.88 0.006 260)', background: '#fff', color: 'oklch(0.35 0.015 260)' }}>
+                  style={plainButton}>
             Reset
           </button>
         )}
         {readOnly && <span style={{ fontSize: 13, color: MUTED }}>Demo is read-only.</span>}
-        {msg && <span style={{ fontSize: 13, fontWeight: 600, color: 'oklch(0.5 0.12 150)' }}>{msg}</span>}
-        {error && <span role="alert" style={{ fontSize: 13, color: 'oklch(0.5 0.15 25)' }}>{error}</span>}
+        {msg && <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--left-text)' }}>{msg}</span>}
+        {error && <span role="alert" style={{ fontSize: 13, color: 'var(--over)' }}>{error}</span>}
       </div>
     </form>
   );

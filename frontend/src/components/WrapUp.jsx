@@ -2,11 +2,10 @@ import { useState } from 'react';
 import { fmtDayShort, fmtINR, listOf, monthName, nextMonth } from '../lib/format.js';
 import { usePrivacy } from '../lib/privacy.jsx';
 import { AskIn, BackupLine, cardButton, CardFrame, cardRow } from './CheckIn.jsx';
+import { MUTED, RED } from '../lib/ui.js';
 
-const MUTED = 'oklch(0.52 0.012 260)';
-const RED = 'oklch(0.5 0.16 25)';
 const subhead = { fontSize: 13, fontWeight: 600, marginTop: 4 };
-const row = { display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0 16px', maxWidth: 460, fontSize: 13.5 };
+const row = { display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0 16px', maxWidth: 460, fontSize: 14 };
 
 /** "28.5% of your salary", with what it's made of. Part of what was invested can come from earlier savings. */
 function Kept({ kept }) {
@@ -86,7 +85,7 @@ export default function WrapUp({ data, past = false, folded = false, backupDaysA
 
       {folded && (data.different.length > 0 || data.setAsides.length > 0) && (
         <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}
-                style={{ alignSelf: 'flex-start', padding: 0, border: 'none', background: 'none', cursor: 'pointer', font: 'inherit', fontSize: 13.5, fontWeight: 600, color: 'oklch(0.45 0.1 255)' }}>
+                style={{ alignSelf: 'flex-start', padding: 0, border: 'none', background: 'none', cursor: 'pointer', font: 'inherit', fontSize: 14, fontWeight: 600, color: 'var(--link)' }}>
           {open ? 'Show less' : 'Show more'}
         </button>
       )}

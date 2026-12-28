@@ -1,8 +1,8 @@
 import { usePrivacy } from '../lib/privacy.jsx';
 import { SEVERITY, insightText } from './WhatToWatch.jsx';
+import { MUTED } from '../lib/ui.js';
 
-const MUTED = 'oklch(0.52 0.012 260)';
-const card = { background: '#fff', border: '1px solid oklch(0.92 0.004 260)', borderRadius: 12, padding: '14px 16px' };
+const card = { background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 12, padding: '14px 16px' };
 export const SHOWN = 3;
 
 /**
@@ -28,8 +28,8 @@ export default function NeedsAttention({ insights, onOpenCategory, onSeeAll }) {
             return (
               <li key={i}>
                 <button type="button" onClick={() => (category ? onOpenCategory(category) : onSeeAll())}
-                        style={{ width: '100%', textAlign: 'left', cursor: 'pointer', font: 'inherit', fontSize: 13.5, lineHeight: 1.4,
-                                 color: 'oklch(0.28 0.01 260)', border: `1px solid ${s.border}`, background: s.bg,
+                        style={{ width: '100%', textAlign: 'left', cursor: 'pointer', font: 'inherit', fontSize: 14, lineHeight: 1.4,
+                                 color: 'var(--text)', border: `1px solid ${s.border}`, background: s.bg,
                                  borderRadius: 9, padding: '8px 10px', display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                   <span>{insightText(it, salaryHidden)}</span>
                   <span aria-hidden="true" style={{ color: MUTED }}>›</span>
@@ -42,7 +42,7 @@ export default function NeedsAttention({ insights, onOpenCategory, onSeeAll }) {
       {insights.length > SHOWN && (
         <button type="button" onClick={onSeeAll}
                 style={{ marginTop: 10, padding: 0, border: 'none', background: 'none', cursor: 'pointer',
-                         fontSize: 13.5, fontWeight: 600, color: 'oklch(0.45 0.1 255)' }}>
+                         fontSize: 14, fontWeight: 600, color: 'var(--link)' }}>
           See all ({insights.length})
         </button>
       )}

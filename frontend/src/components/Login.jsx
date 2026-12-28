@@ -2,17 +2,9 @@ import { useState } from 'react';
 import { login, loginAsDemo } from '../api/auth.js';
 import { isHome } from '../lib/home.js';
 import { useWaiting } from '../lib/outbox.js';
+import { caption, card, field, mainButton, off, plainButton } from '../lib/ui.js';
 
-const field = {
-  display: 'block', width: '100%', boxSizing: 'border-box', marginTop: 4,
-  padding: '9px 11px', fontSize: 14, borderRadius: 9,
-  border: '1px solid oklch(0.88 0.006 260)', background: '#fff',
-  fontFamily: 'inherit', color: 'inherit',
-};
-const label = {
-  fontSize: 12, fontWeight: 600, letterSpacing: '.06em', textTransform: 'uppercase',
-  color: 'oklch(0.6 0.012 260)',
-};
+const box = { ...field, marginTop: 4 };
 
 /**
  * Session login (Phase 6). Rendered by App instead of the dashboard whenever
@@ -58,57 +50,55 @@ export default function Login({ onLogin, demoLogin = false }) {
   }
 
   return (
-    <div style={{ fontFamily: "'Public Sans',system-ui,sans-serif", color: 'oklch(0.24 0.01 260)', background: 'oklch(0.985 0.003 255)', minHeight: '100dvh', display: 'grid', placeItems: 'center', WebkitFontSmoothing: 'antialiased' }}>
-      <form onSubmit={submit} style={{ background: '#fff', border: '1px solid oklch(0.92 0.004 260)', borderRadius: 12, padding: '28px 30px', width: 'min(340px, 92vw)', boxSizing: 'border-box' }}>
-        <div style={{ fontSize: 12, fontWeight: 600, letterSpacing: '.14em', textTransform: 'uppercase', color: 'oklch(0.6 0.012 260)' }}>{isHome() ? 'Expenses' : 'Personal Finance'}</div>
+    <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', WebkitFontSmoothing: 'antialiased' }}>
+      <form onSubmit={submit} style={{ ...card, padding: '28px 30px', width: 'min(340px, 92vw)' }}>
+        <div style={{ fontSize: 12, fontWeight: 600, letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--muted)' }}>{isHome() ? 'Expenses' : 'Personal Finance'}</div>
         <h1 style={{ margin: '6px 0 18px', fontSize: 22, fontWeight: 700, letterSpacing: '-0.01em' }}>Sign in</h1>
 
         {demoLogin && (
           <>
             <button type="button" onClick={tryDemo} disabled={busy}
-                    style={{ width: '100%', padding: '11px 0', borderRadius: 9, fontSize: 15, fontWeight: 600, cursor: 'pointer', border: '1px solid transparent', background: 'oklch(0.28 0.02 260)', color: '#fff', opacity: busy ? 0.55 : 1 }}>
+                    style={{ ...mainButton, width: '100%', padding: '11px 0', fontSize: 16, ...(busy ? off : null) }}>
               Try the demo
             </button>
-            <div style={{ marginTop: 8, fontSize: 12.5, color: 'oklch(0.52 0.012 260)' }}>
+            <div style={{ marginTop: 8, fontSize: 13, color: 'var(--muted)' }}>
               No sign-up. Read-only, synthetic data — browse, ask questions, check the Advisor.
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '20px 0 14px', fontSize: 12, color: 'oklch(0.6 0.012 260)' }}>
-              <span style={{ flex: 1, height: 1, background: 'oklch(0.92 0.004 260)' }} />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '20px 0 14px', fontSize: 12, color: 'var(--muted)' }}>
+              <span style={{ flex: 1, height: 1, background: 'var(--track)' }} />
               or sign in
-              <span style={{ flex: 1, height: 1, background: 'oklch(0.92 0.004 260)' }} />
+              <span style={{ flex: 1, height: 1, background: 'var(--track)' }} />
             </div>
           </>
         )}
 
-        <label style={label}>
+        <label style={caption}>
           Username
-          <input style={field} value={username} onChange={(e) => setUsername(e.target.value)}
+          <input style={box} value={username} onChange={(e) => setUsername(e.target.value)}
                  autoComplete="username" autoFocus={!demoLogin} />
         </label>
-        <label style={{ ...label, display: 'block', marginTop: 14 }}>
+        <label style={{ ...caption, display: 'block', marginTop: 14 }}>
           Password
-          <input style={field} type="password" value={password} onChange={(e) => setPassword(e.target.value)}
+          <input style={box} type="password" value={password} onChange={(e) => setPassword(e.target.value)}
                  autoComplete="current-password" />
         </label>
 
         {error && (
-          <div role="alert" style={{ marginTop: 12, fontSize: 13, color: 'oklch(0.5 0.15 25)' }}>{error}</div>
+          <div role="alert" style={{ marginTop: 12, fontSize: 13, color: 'var(--over)' }}>{error}</div>
         )}
 
         <button type="submit" disabled={busy || !username || !password}
-                style={{ marginTop: 18, width: '100%', padding: '9px 0', borderRadius: 9, fontSize: 14, fontWeight: 600, cursor: 'pointer', ...(demoLogin
-                  ? { border: '1px solid oklch(0.88 0.006 260)', background: '#fff', color: 'oklch(0.35 0.015 260)' }
-                  : { border: '1px solid transparent', background: 'oklch(0.28 0.02 260)', color: '#fff' }), opacity: busy || !username || !password ? 0.55 : 1 }}>
+                style={{ ...(demoLogin ? plainButton : mainButton), marginTop: 18, width: '100%', ...(busy || !username || !password ? off : null) }}>
           {busy ? 'Signing in…' : 'Sign in'}
         </button>
 
         {isHome() && waiting > 0 && (
-          <div style={{ marginTop: 14, fontSize: 13, color: 'oklch(0.42 0.09 75)' }}>
+          <div style={{ marginTop: 14, fontSize: 13, color: 'var(--heading-text)' }}>
             {waiting} waiting to be sent. Sign in to send {waiting === 1 ? 'it' : 'them'}.
           </div>
         )}
         {!demoLogin && !isHome() && (
-          <div style={{ marginTop: 14, fontSize: 12.5, color: 'oklch(0.52 0.012 260)' }}>
+          <div style={{ marginTop: 14, fontSize: 13, color: 'var(--muted)' }}>
             Demo access is read-only — browsing and questions work, edits are disabled.
             {import.meta.env.VITE_DEMO_BADGE ? ' All data shown is synthetic.' : ''}
           </div>

@@ -2,10 +2,8 @@ import { useEffect, useState } from 'react';
 import { getPlan } from '../api/plan.js';
 import { fmtINR } from '../lib/format.js';
 import { MASK, usePrivacy } from '../lib/privacy.jsx';
+import { AMBER, MUTED, card } from '../lib/ui.js';
 
-const MUTED = 'oklch(0.52 0.012 260)';
-const AMBER = 'oklch(0.5 0.12 75)';
-const card = { background: '#fff', border: '1px solid oklch(0.92 0.004 260)', borderRadius: 12, padding: '16px 18px' };
 
 const whole = (n) => fmtINR(Math.round(Number(n)));
 const pct = (n) => `${Number(n).toFixed(Number(n) % 1 === 0 ? 0 : 1)}%`;
@@ -27,7 +25,7 @@ export default function PlanSummary({ refreshKey = 0 }) {
   }, [refreshKey]);
 
   if (!plan) {
-    return <div style={{ ...card, color: error ? 'oklch(0.5 0.15 25)' : MUTED }}>{error || 'Loading your plan…'}</div>;
+    return <div style={{ ...card, color: error ? 'var(--over)' : MUTED }}>{error || 'Loading your plan…'}</div>;
   }
 
   const money = (n) => (salaryHidden ? MASK : whole(n));
@@ -52,12 +50,12 @@ export default function PlanSummary({ refreshKey = 0 }) {
   return (
     <section style={card} aria-label="This month's plan">
       {heading}
-      <div style={{ fontSize: 15, lineHeight: 1.6 }}>
+      <div style={{ fontSize: 16, lineHeight: 1.6 }}>
         Salary {money(plan.salary)} − commitments {whole(plan.commitments)} − set-asides {whole(plan.setAsides)} ={' '}
         <strong>{money(plan.flexible)} flexible</strong>{' '}
         <span style={{ color: MUTED }}>(about {money(plan.flexiblePerDay)} a day)</span>
       </div>
-      <div style={{ fontSize: 13.5, color: MUTED, marginTop: 8 }}>
+      <div style={{ fontSize: 14, color: MUTED, marginTop: 8 }}>
         Your plan keeps at least {whole(plan.keeps)} (investment + set-asides)
         {salaryHidden ? '.' : <>, {pct(plan.keepsPct)} of your salary.</>}
         {target != null && !salaryHidden && (belowTarget
@@ -65,7 +63,7 @@ export default function PlanSummary({ refreshKey = 0 }) {
           : <> Your target is {pct(target)}.</>)}
       </div>
       {plan.everydayOver != null && (
-        <div role="status" style={{ fontSize: 13.5, color: AMBER, fontWeight: 600, marginTop: 8 }}>
+        <div role="status" style={{ fontSize: 14, color: AMBER, fontWeight: 600, marginTop: 8 }}>
           Your everyday budgets add up to {whole(plan.everydayBudgets)}
           {salaryHidden ? ', more than your flexible money.' : <>, {whole(plan.everydayOver)} more than your flexible money.</>}
         </div>

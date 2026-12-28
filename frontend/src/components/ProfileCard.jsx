@@ -3,11 +3,9 @@ import { getProfile, updateProfile } from '../api/profile.js';
 import { getSalary } from '../api/salary.js';
 import { fmtINR, monthLabel } from '../lib/format.js';
 import { MASK, usePrivacy } from '../lib/privacy.jsx';
+import { MUTED, card, field, mainButton, off } from '../lib/ui.js';
 
-const MUTED = 'oklch(0.52 0.012 260)';
-const card = { background: '#fff', border: '1px solid oklch(0.92 0.004 260)', borderRadius: 12, padding: '16px 18px' };
-const field = { width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid oklch(0.88 0.006 260)', fontSize: 14, boxSizing: 'border-box', background: '#fff' };
-const label = { display: 'block', fontSize: 11, fontWeight: 600, letterSpacing: '.05em', textTransform: 'uppercase', color: MUTED, marginBottom: 5 };
+const label = { display: 'block', fontSize: 12, fontWeight: 600, letterSpacing: '.05em', textTransform: 'uppercase', color: MUTED, marginBottom: 5 };
 
 /**
  * The profile the Advisor uses (Phase 7, on Plan since 13.2): birth year, savings target and
@@ -86,15 +84,12 @@ export default function ProfileCard({ readOnly, onSaved, refreshKey = 0 }) {
       </div>
       <div style={{ marginTop: 14, display: 'flex', gap: 12, alignItems: 'center' }}>
         <button type="submit" disabled={readOnly || busy}
-                style={{ padding: '9px 18px', borderRadius: 9, border: 'none', fontSize: 14, fontWeight: 600,
-                         cursor: readOnly || busy ? 'default' : 'pointer',
-                         background: readOnly ? 'oklch(0.9 0.01 150)' : 'oklch(0.55 0.12 150)',
-                         color: readOnly ? 'oklch(0.6 0.02 150)' : '#fff' }}>
+                style={{ ...mainButton, ...(!readOnly && !busy ? null : off) }}>
           {busy ? 'Saving…' : 'Save profile'}
         </button>
         {readOnly && <span style={{ fontSize: 13, color: MUTED }}>Demo is read-only.</span>}
-        {msg && <span style={{ fontSize: 13, fontWeight: 600, color: 'oklch(0.5 0.12 150)' }}>{msg}</span>}
-        {error && <span style={{ fontSize: 13, color: 'oklch(0.5 0.15 25)' }}>{error}</span>}
+        {msg && <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--left-text)' }}>{msg}</span>}
+        {error && <span style={{ fontSize: 13, color: 'var(--over)' }}>{error}</span>}
       </div>
     </form>
   );

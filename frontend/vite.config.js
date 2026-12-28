@@ -15,9 +15,7 @@ const HOME_TAGS = [
   ['meta', { name: 'apple-mobile-web-app-title', content: 'Expenses' }],
   ['meta', { name: 'apple-mobile-web-app-capable', content: 'yes' }],
   ['meta', { name: 'apple-mobile-web-app-status-bar-style', content: 'default' }],
-  ['meta', { name: 'theme-color', content: '#f9fafc' }],
-  ['style', {}, 'body { margin: 0; background: #f9fafc; }'],      // edge to edge, as an app is
-].map(([tag, attrs, children]) => ({ tag, attrs, children, injectTo: 'head' }));
+].map(([tag, attrs]) => ({ tag, attrs, injectTo: 'head' }));
 
 function homeBuild() {
   let out;

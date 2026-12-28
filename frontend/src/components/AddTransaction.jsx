@@ -9,18 +9,14 @@ import { fmtMoney, localDay } from '../lib/format.js';
 import { isHome } from '../lib/home.js';
 import { CATEGORIES, useKept } from '../lib/kept.js';
 import { keepWaiting } from '../lib/outbox.js';
+import { LINE, MUTED, RED, dangerButton, field, fieldLabel, mainButton, off, plainButton } from '../lib/ui.js';
 
-const MUTED = 'oklch(0.52 0.012 260)';
-const RED = 'oklch(0.5 0.15 25)';
 const TXN_TYPES = ['expense', 'income', 'investment', 'transfer'];
 const SUGGEST_TIMEOUT_MS = 800;   // spec §3 budget; then degrade to manual
 const SUGGEST_DEBOUNCE_MS = 600;
 const SPLIT_TIMEOUT_MS = 4000;    // item extraction (structured output) is a bigger call than a category suggest
 
-const label = { display: 'block', fontSize: 12.5, fontWeight: 600, color: MUTED, marginBottom: 5 };
-// 16 px: iOS zooms the page into any smaller field.
-const field = { width: '100%', padding: '9px 10px', borderRadius: 8, border: '1px solid oklch(0.88 0.006 260)', fontSize: 16, boxSizing: 'border-box', background: '#fff', fontFamily: 'inherit', color: 'inherit' };
-const quietBtn = { padding: '10px 16px', borderRadius: 9, border: '1px solid oklch(0.88 0.006 260)', background: '#fff', fontSize: 14, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', color: 'oklch(0.35 0.015 260)' };
+const quietBtn = { ...plainButton, padding: '10px 16px' };
 
 /** Integer paise — exact money math client-side (mirrors the server's BigDecimal gate). */
 const paise = (v) => Math.round(Number(v || 0) * 100);
@@ -275,11 +271,11 @@ export default function AddTransaction({ entry = null, mobile = false, alone = f
   }
 
   const suggestedTag = acceptedSource && category
-    ? <span style={{ marginLeft: 6, fontWeight: 600, color: 'oklch(0.5 0.13 255)' }}>· filled in for you</span>
+    ? <span style={{ marginLeft: 6, fontWeight: 600, color: 'var(--link)' }}>· filled in for you</span>
     : null;
   const day = otherDay ? 'other' : date === localDay() ? 'today' : date === localDay(1) ? 'yesterday' : 'other';
   const dayBtn = (on) => ({ ...quietBtn, flex: '1 1 0', padding: '9px 6px', whiteSpace: 'nowrap',
-                            ...(on ? { border: '1px solid oklch(0.45 0.08 255)', background: 'oklch(0.95 0.025 255)', color: 'oklch(0.35 0.09 255)' } : {}) });
+                            ...(on ? { border: '1px solid var(--picked-text)', background: 'var(--picked-bg)', color: 'var(--picked-text)' } : {}) });
   // What's set under More, so a value filled in for you is never out of sight.
   const underMore = [subcategory, txnType !== 'expense' && txnType, merchant.trim(), fromSetAside && `from ${fromSetAside.name}`].filter(Boolean);
   const primary = valid && !busy && !checkingSplit;
@@ -290,19 +286,19 @@ export default function AddTransaction({ entry = null, mobile = false, alone = f
 
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,2fr) minmax(0,3fr)', gap: 12 }}>
         <div>
-          <label style={label} htmlFor="amount">Amount</label>
+          <label style={fieldLabel} htmlFor="amount">Amount</label>
           <input id="amount" ref={amountRef} type="number" min="0" step="0.01" inputMode="decimal" placeholder="₹"
                  value={amount} onChange={(e) => { setAmount(e.target.value); setUsual(null); }} style={{ ...field, fontWeight: 600 }} />
         </div>
         <div>
-          <label style={label} htmlFor="description">What</label>
+          <label style={fieldLabel} htmlFor="description">What</label>
           <input id="description" type="text" placeholder="e.g. cab to office" autoComplete="off"
                  value={description} onChange={(e) => { setDescription(e.target.value); setUsual(null); }} style={field} />
         </div>
       </div>
 
       <div style={{ marginTop: 12 }}>
-        <label style={label} htmlFor="category">Category{suggestedTag}</label>
+        <label style={fieldLabel} htmlFor="category">Category{suggestedTag}</label>
         <select id="category" value={category} onChange={(e) => chooseCategoryManually(e.target.value)} style={field}>
           <option value="" disabled>choose…</option>
           {categories.map((c) => <option key={c} value={c}>{c}</option>)}
@@ -314,7 +310,7 @@ export default function AddTransaction({ entry = null, mobile = false, alone = f
           <span style={{ fontSize: 12, color: MUTED }}>Maybe:</span>
           {chips.map((s) => (
             <button key={s.category} type="button" onClick={() => acceptChip(s)}
-                    style={{ padding: '6px 11px', borderRadius: 999, border: '1px solid oklch(0.85 0.03 255)', background: 'oklch(0.97 0.012 255)', color: 'oklch(0.4 0.1 255)', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
+                    style={{ padding: '6px 11px', borderRadius: 999, border: '1px solid var(--edge)', background: 'var(--picked-bg)', color: 'var(--picked-text)', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
               {s.category}{s.subcategory ? ` · ${s.subcategory}` : ''}
             </button>
           ))}
@@ -322,7 +318,7 @@ export default function AddTransaction({ entry = null, mobile = false, alone = f
       )}
 
       <div role="group" aria-label="Day" style={{ marginTop: 12 }}>
-        <span style={label}>Day</span>
+        <span style={fieldLabel}>Day</span>
         <div style={{ display: 'flex', gap: 8 }}>
           <button type="button" aria-pressed={day === 'today'} style={dayBtn(day === 'today')}
                   onClick={() => { setDate(localDay()); setOtherDay(false); }}>Today</button>
@@ -338,32 +334,32 @@ export default function AddTransaction({ entry = null, mobile = false, alone = f
       </div>
 
       <button type="button" aria-expanded={more} onClick={() => setMore((m) => !m)}
-              style={{ marginTop: 12, padding: '4px 0', border: 'none', background: 'none', cursor: 'pointer', fontFamily: 'inherit',
-                       fontSize: 13.5, fontWeight: 600, color: 'oklch(0.45 0.08 255)', textAlign: 'left', maxWidth: '100%' }}>
+              style={{ marginTop: 12, padding: '4px 0', border: 'none', background: 'none', cursor: 'pointer',
+                       fontSize: 14, fontWeight: 600, color: 'var(--link)', textAlign: 'left', maxWidth: '100%' }}>
         {more ? 'Less ▴' : 'More ▾'}
         {!more && underMore.length > 0 && <span style={{ marginLeft: 8, fontWeight: 500, color: MUTED }}>{underMore.join(' · ')}</span>}
       </button>
       {more && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0,1fr))', gap: 12, marginTop: 6 }}>
           <div>
-            <span style={label}>Subcategory</span>
+            <span style={fieldLabel}>Subcategory</span>
             {category
               ? <SubcategorySelect category={category} taxonomy={taxonomy} value={subcategory} onChange={setSubcategory} style={field} />
               : <span style={{ color: MUTED, fontSize: 13 }}>Pick a category first</span>}
           </div>
           <div>
-            <label style={label} htmlFor="txnType">Type</label>
+            <label style={fieldLabel} htmlFor="txnType">Type</label>
             <select id="txnType" value={txnType} onChange={(e) => setTxnType(e.target.value)} style={field}>
               {TXN_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
             </select>
           </div>
           <div style={{ gridColumn: '1 / -1' }}>
-            <label style={label} htmlFor="merchant">Merchant</label>
+            <label style={fieldLabel} htmlFor="merchant">Merchant</label>
             <input id="merchant" type="text" value={merchant} onChange={(e) => setMerchant(e.target.value)} style={field} />
           </div>
           {txnType === 'expense' && sources.length > 0 && (
             <div style={{ gridColumn: '1 / -1' }}>
-              <label style={label} htmlFor="payFrom">Pay from</label>
+              <label style={fieldLabel} htmlFor="payFrom">Pay from</label>
               <PayFromSelect sources={sources} value={payFrom} onChange={setPayFrom} style={field} />
             </div>
           )}
@@ -371,8 +367,8 @@ export default function AddTransaction({ entry = null, mobile = false, alone = f
       )}
 
       {splitBalanced && (
-        <div style={{ marginTop: 14, border: '1px solid oklch(0.88 0.03 255)', background: 'oklch(0.98 0.012 255)', borderRadius: 9, padding: '10px 12px' }}>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 13.5, fontWeight: 600, color: 'oklch(0.35 0.06 255)' }}>
+        <div style={{ marginTop: 14, border: LINE, background: 'var(--quiet)', borderRadius: 9, padding: '10px 12px' }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 14, fontWeight: 600 }}>
             <input type="checkbox" checked={useSplit} onChange={(e) => setUseSplit(e.target.checked)} />
             Split into {splitItems.length} items
           </label>
@@ -380,7 +376,7 @@ export default function AddTransaction({ entry = null, mobile = false, alone = f
             {splitItems.map((it, i) => (
               <li key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, padding: '3px 0', fontSize: 13, color: MUTED }}>
                 <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{it.label}
-                  {!entry && it.subcategory ? <span style={{ marginLeft: 6, fontSize: 11, color: 'oklch(0.5 0.08 255)' }}>{it.subcategory}</span> : null}</span>
+                  {!entry && it.subcategory ? <span style={{ marginLeft: 6, fontSize: 12, color: 'var(--link)' }}>{it.subcategory}</span> : null}</span>
                 <span style={{ display: 'flex', alignItems: 'center', gap: 8, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
                   {entry && useSplit && (
                     <SubcategorySelect category={category} taxonomy={taxonomy} value={it.subcategory} name={`Subcategory of ${it.label}`}
@@ -395,7 +391,7 @@ export default function AddTransaction({ entry = null, mobile = false, alone = f
       )}
 
       {losesSplit && (
-        <div role="status" style={{ marginTop: 14, fontSize: 13.5, color: 'oklch(0.35 0.015 260)' }}>
+        <div role="status" style={{ marginTop: 14, fontSize: 14, color: 'var(--text)' }}>
           {checkingSplit ? 'Checking its split…' : `Saving will remove its split into ${entry.items.length} items.`}
         </div>
       )}
@@ -405,29 +401,27 @@ export default function AddTransaction({ entry = null, mobile = false, alone = f
           <div style={{ fontSize: 14, marginBottom: 10 }}><strong>Delete this entry?</strong> This can't be undone.</div>
           <div style={{ display: 'flex', gap: 10 }}>
             <button type="button" onClick={remove} disabled={busy}
-                    style={{ ...quietBtn, border: 'none', background: RED, color: '#fff' }}>{busy ? 'Deleting…' : 'Delete it'}</button>
+                    style={dangerButton}>{busy ? 'Deleting…' : 'Delete it'}</button>
             <button type="button" onClick={() => setAsking(false)} style={quietBtn}>Keep it</button>
           </div>
         </div>
       ) : (
         <div style={{ marginTop: 16, display: 'flex', alignItems: 'center', gap: 10 }}>
           <button type="submit" disabled={!primary}
-                  style={{ ...quietBtn, border: 'none', padding: '10px 26px', cursor: primary ? 'pointer' : 'default',
-                           background: primary ? 'oklch(0.55 0.12 150)' : 'oklch(0.9 0.01 150)',
-                           color: primary ? '#fff' : 'oklch(0.6 0.02 150)' }}>
+                  style={{ ...mainButton, padding: '10px 26px', ...(primary ? null : off) }}>
             {entry ? 'Save' : busy ? 'Adding…' : 'Add'}
           </button>
           {entry
             ? <button type="button" onClick={() => setAsking(true)} style={{ ...quietBtn, marginLeft: 'auto', color: RED }}>Delete</button>
             : (
               <button type="button" onClick={() => save(true)} disabled={!primary}
-                      style={{ ...quietBtn, cursor: primary ? 'pointer' : 'default', color: primary ? quietBtn.color : 'oklch(0.65 0.01 260)' }}>
+                      style={{ ...quietBtn, ...(primary ? null : off) }}>
                 Add another
               </button>
             )}
         </div>
       )}
-      {error && <div role="alert" style={{ marginTop: 10, fontSize: 13.5, color: RED }}>{error}</div>}
+      {error && <div role="alert" style={{ marginTop: 10, fontSize: 14, color: RED }}>{error}</div>}
       {note && <div style={{ marginTop: 12 }}>{note}</div>}
     </form>
   );

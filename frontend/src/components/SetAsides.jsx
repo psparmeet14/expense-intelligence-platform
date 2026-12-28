@@ -1,16 +1,10 @@
 import { useEffect, useState } from 'react';
 import { changeSetAside, closeSetAside, createSetAside, getSetAsides } from '../api/setAsides.js';
 import { fmtINR, monthLabel } from '../lib/format.js';
+import { MUTED, RED, card, field, mainButton, plainButton, small } from '../lib/ui.js';
 
-const MUTED = 'oklch(0.52 0.012 260)';
-const RED = 'oklch(0.5 0.15 25)';
-const GREEN = 'oklch(0.55 0.12 150)';
-const card = { background: '#fff', border: '1px solid oklch(0.92 0.004 260)', borderRadius: 12, padding: '16px 18px' };
-const field = { width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid oklch(0.88 0.006 260)', fontSize: 14, boxSizing: 'border-box', background: '#fff' };
-const quiet = { padding: '6px 12px', borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: 'pointer',
-                border: '1px solid oklch(0.88 0.006 260)', background: '#fff', color: 'oklch(0.35 0.015 260)' };
-const primary = { padding: '7px 14px', borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: 'pointer',
-                  border: 'none', background: GREEN, color: '#fff' };
+const quiet = { ...plainButton, ...small };
+const primary = { ...mainButton, ...small };
 
 const whole = (n) => fmtINR(Math.round(Number(n)));
 const asInput = (n) => (n == null ? '' : String(Number(n)));
@@ -80,16 +74,16 @@ export default function SetAsides({ readOnly = false, onSaved }) {
     <form onSubmit={submit} aria-label={editing === 'new' ? 'New set-aside' : 'Change set-aside'}
           style={{ display: 'grid', gap: 10, padding: '12px 0', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
                    alignItems: 'end' }}>
-      <label style={{ fontSize: 12.5, color: MUTED }}>Name
+      <label style={{ fontSize: 13, color: MUTED }}>Name
         <input value={draft.name} maxLength={60} placeholder="e.g. Phone"
                onChange={(e) => setDraft({ ...draft, name: e.target.value })} style={{ ...field, marginTop: 4 }} />
       </label>
-      <label style={{ fontSize: 12.5, color: MUTED }}>Each month
+      <label style={{ fontSize: 13, color: MUTED }}>Each month
         <input type="number" min="1" step="any" inputMode="decimal" value={draft.monthlyAmount}
                onChange={(e) => setDraft({ ...draft, monthlyAmount: e.target.value })}
                style={{ ...field, marginTop: 4, border: draft.monthlyAmount !== '' && !amountOk ? `1px solid ${RED}` : field.border }} />
       </label>
-      <label style={{ fontSize: 12.5, color: MUTED }}>Target (optional)
+      <label style={{ fontSize: 13, color: MUTED }}>Target (optional)
         <input type="number" min="1" step="any" inputMode="decimal" value={draft.target}
                onChange={(e) => setDraft({ ...draft, target: e.target.value })}
                style={{ ...field, marginTop: 4, border: !targetOk ? `1px solid ${RED}` : field.border }} />
@@ -113,7 +107,7 @@ export default function SetAsides({ readOnly = false, onSaved }) {
         overshoot. The app keeps count; moving the money to a separate account is up to you.
       </div>
       {s && Number(s.monthly) > 0 && (
-        <div style={{ fontSize: 13.5, marginBottom: 12 }}>
+        <div style={{ fontSize: 14, marginBottom: 12 }}>
           Your big months added about <strong>{whole(s.monthly)} a month</strong> over{' '}
           {s.months >= 12 ? 'the last year' : `the last ${s.months} months`}.
           {Number(data.monthlyTotal) > 0 && <span style={{ color: MUTED }}> You set aside {whole(data.monthlyTotal)} a month now.</span>}
@@ -121,21 +115,21 @@ export default function SetAsides({ readOnly = false, onSaved }) {
       )}
 
       {data.items.length === 0 && editing !== 'new' && (
-        <div style={{ fontSize: 13.5, color: MUTED, padding: '6px 0 10px' }}>No set-asides yet.</div>
+        <div style={{ fontSize: 14, color: MUTED, padding: '6px 0 10px' }}>No set-asides yet.</div>
       )}
       {data.items.map((item) => {
         const target = item.target == null ? null : Number(item.target);
         const progress = target ? Math.max(0, Math.min(1, Number(item.balance) / target)) : null;
         const open = item.closedFrom == null;
         return (
-          <div key={item.id} style={{ borderTop: '1px solid oklch(0.95 0.004 260)', padding: '12px 0' }}>
+          <div key={item.id} style={{ borderTop: '1px solid var(--line)', padding: '12px 0' }}>
             {editing === item.id ? form : (
               <>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
-                  <div style={{ fontSize: 15, fontWeight: 600 }}>{item.name}</div>
-                  <div style={{ fontSize: 15, fontWeight: 600 }}>{whole(item.balance)} <span style={{ fontSize: 12.5, fontWeight: 500, color: MUTED }}>to use</span></div>
+                  <div style={{ fontSize: 16, fontWeight: 600 }}>{item.name}</div>
+                  <div style={{ fontSize: 16, fontWeight: 600 }}>{whole(item.balance)} <span style={{ fontSize: 13, fontWeight: 500, color: MUTED }}>to use</span></div>
                 </div>
-                <div style={{ fontSize: 12.5, color: MUTED, marginTop: 2 }}>
+                <div style={{ fontSize: 13, color: MUTED, marginTop: 2 }}>
                   {open
                     ? <>{whole(item.monthlyAmount)} a month since {monthLabel(item.since)}</>
                     : <>Closed from {monthLabel(item.closedFrom)} — listed until it's spent</>}
@@ -143,10 +137,10 @@ export default function SetAsides({ readOnly = false, onSaved }) {
                 </div>
                 {progress != null && (
                   <div style={{ marginTop: 8 }}>
-                    <div style={{ height: 6, borderRadius: 99, background: 'oklch(0.95 0.005 260)', overflow: 'hidden' }}>
-                      <div style={{ width: `${progress * 100}%`, height: '100%', background: GREEN }} />
+                    <div style={{ height: 6, borderRadius: 99, background: 'var(--track)', overflow: 'hidden' }}>
+                      <div style={{ width: `${progress * 100}%`, height: '100%', background: 'var(--left)' }} />
                     </div>
-                    <div style={{ fontSize: 12.5, color: MUTED, marginTop: 4 }}>{whole(item.balance)} of {whole(target)}</div>
+                    <div style={{ fontSize: 13, color: MUTED, marginTop: 4 }}>{whole(item.balance)} of {whole(target)}</div>
                   </div>
                 )}
                 {!readOnly && open && (closing === item.id ? (
@@ -170,14 +164,14 @@ export default function SetAsides({ readOnly = false, onSaved }) {
         );
       })}
 
-      {editing === 'new' && <div style={{ borderTop: '1px solid oklch(0.95 0.004 260)' }}>{form}</div>}
+      {editing === 'new' && <div style={{ borderTop: '1px solid var(--line)' }}>{form}</div>}
 
       <div style={{ marginTop: 10, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
         {!readOnly && editing !== 'new' && (
           <button type="button" onClick={startNew} style={quiet}>Add a set-aside</button>
         )}
         {readOnly && <span style={{ fontSize: 13, color: MUTED }}>Demo is read-only.</span>}
-        {msg && <span style={{ fontSize: 13, fontWeight: 600, color: 'oklch(0.5 0.12 150)' }}>{msg}</span>}
+        {msg && <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--left-text)' }}>{msg}</span>}
         {error && <span role="alert" style={{ fontSize: 13, color: RED }}>{error}</span>}
       </div>
     </section>
