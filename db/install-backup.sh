@@ -1,5 +1,6 @@
 #!/bin/bash
-# Runs db/backup-daily.sh every hour, and soon after the Mac wakes, as a macOS launch agent.
+# Runs db/backup-daily.sh every hour, on the hour, as a macOS launch agent. One missed while the Mac
+# slept runs when it wakes: launchd makes up for a missed calendar time, but not for a StartInterval.
 #   ./db/install-backup.sh          # set it up (again after moving this folder)
 #   ./db/install-backup.sh remove   # stop it; the copies already made stay
 set -euo pipefail
@@ -27,7 +28,7 @@ cat > "$PLIST" <<PLIST_END
   <key>ProgramArguments</key>
   <array><string>/bin/bash</string><string>$(xml "$ROOT/db/backup-daily.sh")</string></array>
   <key>RunAtLoad</key><true/>
-  <key>StartInterval</key><integer>3600</integer>
+  <key>StartCalendarInterval</key><dict><key>Minute</key><integer>0</integer></dict>
   <key>StandardOutPath</key><string>$(xml "$LOG")</string>
   <key>StandardErrorPath</key><string>$(xml "$LOG")</string>
 </dict>
@@ -35,4 +36,4 @@ cat > "$PLIST" <<PLIST_END
 PLIST_END
 plutil -lint -s "$PLIST"
 launchctl bootstrap "gui/$(id -u)" "$PLIST"
-echo "installed: a backup now and every hour. Log: $LOG"
+echo "installed: a backup now, every hour, and on waking if one was missed. Log: $LOG"
