@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import BudgetVsActual from './BudgetVsActual.jsx';
 import MonthPicker from './MonthPicker.jsx';
 import CategoryAverages from './CategoryAverages.jsx';
@@ -169,20 +169,20 @@ describe('plain language on every tab (13.2)', () => {
     global.fetch = api();
     const { container } = render(<PrivacyProvider><Home onGo={() => {}} onAdd={() => {}} onNothingSince={() => {}} /></PrivacyProvider>);
     await screen.findByText('Needs attention');
-    await screen.findByText(/a day/);
+    await screen.findByText(/left for 26 days/);
     expect(onScreen(container)).not.toMatch(RETIRED);
   });
 
   const WEEK = { start: '2026-12-14', end: '2026-12-20', lastEntry: '2026-12-19', everythingIn: false, spent: 7450, overCommitments: [{ category: 'Utilities', amount: 600 }], allowed: 9300, compared: true,
     above: { category: 'Eat Out/Order', spent: 4000, usual: 2100, amount: 1900 },
-    headingOver: [{ category: 'Bills', budget: 3500, commitment: true }], perDay: 1100, over: null };
+    headingOver: [{ category: 'Bills', budget: 3500, commitment: true }] };
   const WRAP_UP = { month: '2026-05', lastEntry: '2026-05-28', everythingIn: false, notRecorded: ['Bills', 'Rent'],
     kept: { pct: 28.5, investedPct: 20, unspentPct: 8.5, targetPct: 20, overspent: null }, flexibleLeft: 3200, compared: true,
     different: [{ category: 'Transport', amount: 2300 }, { category: 'Groceries', amount: -1400 }],
     setAsides: [{ id: 1, name: 'Phone', added: 2500, paid: 0, balance: 17500 }], overBudget: ['Transport'] };
 
   it("the week's check-in and the month's wrap-up on Home, with the salary shown and hidden (13.4 part D)", async () => {
-    const cards = [{ week: WEEK, wrapUp: null, backupDaysAgo: 5 }, { week: { ...WEEK, everythingIn: true, above: null, headingOver: [], perDay: null, over: 4000 } },
+    const cards = [{ week: WEEK, wrapUp: null, backupDaysAgo: 5 }, { week: { ...WEEK, everythingIn: true, above: null, headingOver: [] } },
       { week: null, wrapUp: WRAP_UP, backupDaysAgo: null },
       { wrapUp: { ...WRAP_UP, flexibleLeft: -900, different: [], kept: { ...WRAP_UP.kept, unspentPct: -3.5 } } },
       { wrapUp: { ...WRAP_UP, everythingIn: true, notRecorded: [], kept: { ...WRAP_UP.kept, overspent: 1000 } } }];
@@ -191,6 +191,8 @@ describe('plain language on every tab (13.2)', () => {
       for (const card of cards) {
         global.fetch = routeFetch({ ...apiRoutes(), '/api/check-in': card });
         const { container, unmount } = render(<PrivacyProvider><Home onGo={() => {}} onAdd={() => {}} onNothingSince={() => {}} /></PrivacyProvider>);
+        const row = await screen.findByRole('region', { name: /Your week|wrapped up/ });
+        fireEvent.click(within(row).getByRole('button', { name: 'Check' }));
         await screen.findByRole('button', { name: 'Done' });
         expect(onScreen(container)).not.toMatch(RETIRED);
         unmount();

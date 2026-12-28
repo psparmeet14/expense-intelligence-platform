@@ -50,7 +50,7 @@ export default function Insights({ months, month, onMonth, refreshKey = 0, onSet
 
       {month && (
         <>
-          {wrapUp.data?.month === month && <WrapUp data={wrapUp.data} past />}
+          {wrapUp.data?.month === month && <div style={gap}><WrapUp data={wrapUp.data} past /></div>}
           <SalaryCard month={month} refreshKey={refreshKey} onSetSalary={onSetSalary} />
           <BudgetVsActual month={month} data={bva.data} loading={bva.loading} error={bva.error}
                           onSelectRow={(category, goalType) => setDrilldown({

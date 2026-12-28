@@ -11,7 +11,7 @@ const MONTH = currentMonth();
 const WEEK = {
   start: '2026-12-14', end: '2026-12-20', lastEntry: '2026-12-19', everythingIn: false, spent: 7450, allowed: 9300, compared: true,
   above: { category: 'Eat Out/Order', spent: 4000, usual: 2100, amount: 1900 },
-  headingOver: [{ category: 'Shopping & Salon', budget: 6500, commitment: false }], perDay: 1100, over: null,
+  headingOver: [{ category: 'Shopping & Salon', budget: 6500, commitment: false }],
 };
 const WRAP_UP = {
   month: '2026-11', lastEntry: '2026-12-02', everythingIn: true, notRecorded: [],
@@ -41,26 +41,45 @@ function show(card, { after = NONE, routes = {}, props = {} } = {}) {
 }
 const week = (over = {}) => ({ ...NONE, week: { ...WEEK, ...over } });
 const month = (over = {}) => ({ ...NONE, wrapUp: { ...WRAP_UP, ...over } });
-const weekCard = () => screen.findByRole('region', { name: 'Your week · 14 to 20 December' });
-const monthCard = () => screen.findByRole('region', { name: 'November, wrapped up' });
+/** The card on Home is one row; `opened` presses its Check. */
+const weekRow = () => screen.findByRole('region', { name: 'Your week · 14 to 20 December' });
+const monthRow = () => screen.findByRole('region', { name: 'November, wrapped up' });
+const opened = async (row) => { const card = await row; fireEvent.click(within(card).getByRole('button', { name: 'Check' })); return card; };
+const weekCard = () => opened(weekRow());
+const monthCard = () => opened(monthRow());
 
 beforeEach(() => window.localStorage.clear());
 afterEach(() => vi.restoreAllMocks());
 
 describe("the week's check-in", () => {
-  it('says what was spent against the plan, what stood out, and what is safe from here', async () => {
+  it('is one row until Check opens it in place, and Close folds it again', async () => {
+    show(week({ everythingIn: true }));
+    const card = await weekRow();
+    expect(card.textContent).toBe('Your week is ready · 14 to 20 DecemberCheck');
+    fireEvent.click(within(card).getByRole('button', { name: 'Check' }));
+    expect(lines(card)).toMatch(/You spent ₹7,450/);
+    fireEvent.click(within(card).getByRole('button', { name: 'Close' }));
+    expect(card.textContent).toBe('Your week is ready · 14 to 20 DecemberCheck');
+  });
+
+  it('missing entries and a stopped backup show without opening it', async () => {
+    show({ ...week(), backupDaysAgo: 5 });
+    const card = await weekRow();
+    expect(lines(card)).toMatch(/^Last entry Sat, 19 Dec\. Is everything in\?AddNothing sinceThe last backup was 5 days ago\. [^.]+\.$/);
+  });
+
+  it('says what was spent against the plan, and what stood out', async () => {
     show(week());
     const text = lines(await weekCard());
-    expect(text).toMatch(/Is everything in\? Last entry Sat, 19 Dec\./);
+    expect(text).toMatch(/Last entry Sat, 19 Dec\. Is everything in\?/);
     expect(text).toMatch(/You spent ₹7,450 on everyday things so far\. Your plan allows about ₹9,300 a week\./);
     expect(text).toMatch(/Eat Out\/Order was ₹1,900 above your usual week\./);
     expect(text).toMatch(/Shopping & Salon is heading over its ₹6,500 budget\./);
-    expect(text).toMatch(/From here, ₹1,100 a day is safe to spend\./);
-    expect(text).not.toMatch(/Nothing stood out|backup/);
+    expect(text).not.toMatch(/Nothing stood out|backup|safe to spend/);   // the safe amount is right above it
   });
 
   it('leaves out what it cannot say, and says so when nothing stood out', async () => {
-    const { unmount } = show(week({ everythingIn: true, above: null, headingOver: [], allowed: null, perDay: null }));
+    const { unmount } = show(week({ everythingIn: true, above: null, headingOver: [], allowed: null }));
     let card = await weekCard();
     expect(lines(card)).toMatch(/^Everything's in up to Sun, 20 Dec\.You spent ₹7,450 on everyday things\.Nothing stood out\. Done$/);
     expect(within(card).queryByRole('button', { name: 'Add' })).toBeNull();
@@ -71,12 +90,10 @@ describe("the week's check-in", () => {
     expect(lines(card)).not.toMatch(/stood out/);
   });
 
-  it('several budgets make one line, a commitment is called one, and past the plan it says how far', async () => {
-    const { unmount } = show(week({ headingOver: [{ category: 'Transport', budget: 4000 }, { category: 'Groceries', budget: 7000 }, { category: 'Bills', budget: 3000, commitment: true }],
-      perDay: null, over: 4200 }));
+  it('several budgets make one line, and a commitment is called one', async () => {
+    const { unmount } = show(week({ headingOver: [{ category: 'Transport', budget: 4000 }, { category: 'Groceries', budget: 7000 }, { category: 'Bills', budget: 3000, commitment: true }] }));
     let text = lines(await weekCard());
     expect(text).toMatch(/Transport, Groceries and Bills are heading over their budgets\./);
-    expect(text).toMatch(/nothing is left to spend this month: you're ₹4,200 over\./);
     unmount();
 
     show(week({ headingOver: [{ category: 'Bills', budget: 3500, commitment: true }], allowed: -200 }));
@@ -113,7 +130,7 @@ describe("the week's check-in", () => {
     show({ ...week(), backupDaysAgo: 5 }, { props: { readOnly: true, onAdd: undefined, onNothingSince: undefined } });
     const card = await weekCard();
     expect(lines(card)).not.toMatch(/backup/);
-    expect(within(card).queryAllByRole('button')).toHaveLength(0);
+    expect(within(card).queryAllByRole('button').map((b) => b.textContent)).toEqual(['Close']);
     expect(lines(card)).toMatch(/Is everything in\?/);
   });
 
@@ -122,7 +139,7 @@ describe("the week's check-in", () => {
     const onNothingSince = vi.fn(() => Promise.resolve());
     const routes = { '/api/summary/budget-vs-actual': BEHIND };
     const { unmount } = show(week(), { routes, props: { onAdd, onNothingSince } });
-    const card = await weekCard();
+    const card = await weekRow();
     await screen.findByText('Needs attention');
     expect(screen.queryByText(/Logged up to/)).toBeNull();
     fireEvent.click(within(card).getByRole('button', { name: 'Add' }));
@@ -132,13 +149,13 @@ describe("the week's check-in", () => {
     unmount();
 
     show(week({ everythingIn: true }), { routes });
-    await weekCard();
+    await weekRow();
     expect(await screen.findByText(/Logged up to/)).toBeTruthy();
   });
 
   it('Nothing since that fails says why', async () => {
     show(week(), { props: { onNothingSince: vi.fn(() => Promise.reject(new Error("Can't reach your Mac. Is it awake?"))) } });
-    fireEvent.click(within(await weekCard()).getByRole('button', { name: 'Nothing since' }));
+    fireEvent.click(within(await weekRow()).getByRole('button', { name: 'Nothing since' }));
     expect((await screen.findByRole('alert')).textContent).toBe("Can't reach your Mac. Is it awake?");
   });
 
@@ -160,17 +177,16 @@ describe("the week's check-in", () => {
     expect(within(card).getByRole('button', { name: 'Done' }).disabled).toBe(false);
   });
 
-  it('hidden salary: masks the plan and the day, and does not say whether the month is over', async () => {
+  it('hidden salary: masks the plan, and does not say whether it leaves anything', async () => {
     window.localStorage.setItem('eip.salaryHidden', '1');
     const { unmount } = show(week());
     const under = lines(await weekCard());
     expect(under).toMatch(/You spent ₹7,450 on everyday things so far\. Your plan allows about ₹ •••••• a week\./);
-    expect(under).toMatch(/From here, ₹ •••••• a day is safe to spend\./);
-    expect(under).not.toMatch(/9,300|1,100/);
+    expect(under).not.toMatch(/9,300/);
     expect(under).toMatch(/₹1,900 above your usual week/);
     unmount();
 
-    show(week({ perDay: null, over: 4200, allowed: -200 }));
+    show(week({ allowed: -200 }));
     expect(lines(await weekCard())).toBe(under);
   });
 });
@@ -188,28 +204,25 @@ describe("last month's wrap-up", () => {
     expect(text).not.toMatch(/three months/);
   });
 
-  it('on a phone the two lists wait behind Show more', async () => {
-    show(month(), { props: { mobile: true } });
-    const card = await monthCard();
-    expect(lines(card)).toMatch(/You kept 28\.5%.*₹3,200 of flexible money/);
-    expect(lines(card)).not.toMatch(/Transport|Phone/);
-    fireEvent.click(within(card).getByRole('button', { name: 'Show more' }));
-    expect(lines(card)).toMatch(/Transport₹2,300 more.*Phone₹2,500 added/);
-    fireEvent.click(within(card).getByRole('button', { name: 'Show less' }));
-    expect(lines(card)).not.toMatch(/Transport/);
+  it('is one row until Check; what is missing shows without opening it', async () => {
+    const { unmount } = show(month());
+    expect((await monthRow()).textContent).toBe('Your November wrap-up is readyCheck');
+    unmount();
+    show(month({ notRecorded: ['Bills'] }));
+    expect(lines(await monthRow())).toBe('Nothing recorded for Bills yet. Is everything in for November?Add');
   });
 
   it('asks for a missing bill without offering Nothing since, which is about the last entry', async () => {
     const { unmount } = show(month({ notRecorded: ['Bills'] }));
     let card = await monthCard();
-    expect(lines(card)).toMatch(/Is everything in for November\? Nothing recorded for Bills yet\./);
+    expect(lines(card)).toMatch(/Nothing recorded for Bills yet\. Is everything in for November\?/);
     expect(within(card).getByRole('button', { name: 'Add' })).toBeTruthy();
     expect(within(card).queryByRole('button', { name: 'Nothing since' })).toBeNull();
     unmount();
 
     show(month({ everythingIn: false, lastEntry: '2026-11-28', notRecorded: ['Bills', 'Rent'] }));
     card = await monthCard();
-    expect(lines(card)).toMatch(/Last entry Sat, 28 Nov\. Nothing recorded for Bills and Rent yet\./);
+    expect(lines(card)).toMatch(/Last entry Sat, 28 Nov\. Nothing recorded for Bills and Rent yet\. Is everything in/);
     expect(within(card).getByRole('button', { name: 'Nothing since' })).toBeTruthy();
   });
 
@@ -231,7 +244,7 @@ describe("last month's wrap-up", () => {
   it('a budget missed three months in a row leads to Plan', async () => {
     const onGo = vi.fn();
     show(month({ month: '2026-12', overBudget: ['Transport', 'Groceries'] }), { props: { onGo } });
-    const card = await screen.findByRole('region', { name: 'December, wrapped up' });
+    const card = await opened(screen.findByRole('region', { name: 'December, wrapped up' }));
     expect(lines(card)).toMatch(/For January: Transport and Groceries went over their budgets three months in a row\./);
     fireEvent.click(within(card).getByRole('button', { name: 'Open Plan' }));
     expect(onGo).toHaveBeenCalledWith('plan');
@@ -240,7 +253,7 @@ describe("last month's wrap-up", () => {
   it("Done brings the week's check-in, if that is waiting", async () => {
     show(month(), { after: week() });
     fireEvent.click(within(await monthCard()).getByRole('button', { name: 'Done' }));
-    const next = await weekCard();
+    const next = await weekCard();                        // folded again, like any new card
     const call = global.fetch.mock.calls.find(([u]) => String(u).endsWith('/api/check-in/done'));
     expect(JSON.parse(call[1].body)).toEqual({ kind: 'month', start: '2026-11-01' });
     expect(within(next).getByRole('button', { name: 'Done' }).disabled).toBe(false);
