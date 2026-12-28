@@ -85,6 +85,19 @@ describe("the week's check-in", () => {
     expect(text).toMatch(/Your plan leaves nothing for everyday spending\./);
   });
 
+  it('a budget already over is said to be over, and by how much', async () => {
+    const { unmount } = show(week({ headingOver: [{ category: 'Groceries', budget: 7000, over: 450 }, { category: 'Transport', budget: 4000, over: null }] }));
+    let text = lines(await weekCard());
+    expect(text).toMatch(/Groceries is over its ₹7,000 budget by ₹450\./);
+    expect(text).toMatch(/Transport is heading over its ₹4,000 budget\./);
+    unmount();
+
+    show(week({ headingOver: [{ category: 'Groceries', budget: 7000, over: 450 }, { category: 'Transport', budget: 4000, over: 90 }] }));
+    text = lines(await weekCard());
+    expect(text).toMatch(/Groceries and Transport are over their budgets\./);
+    expect(text).not.toMatch(/heading over/);
+  });
+
   it('what went above a commitment has its own line, and counts as something that stood out', async () => {
     show(week({ above: null, headingOver: [], overCommitments: [{ category: 'Home', amount: 2500 }] }));
     const text = lines(await weekCard());
