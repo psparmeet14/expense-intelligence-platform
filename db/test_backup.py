@@ -9,6 +9,7 @@ EIP_PG_CONTAINER (the local one by default) and temporary folders. All rows inve
 import datetime
 import glob
 import os
+import plistlib
 import re
 import subprocess
 import tempfile
@@ -143,6 +144,33 @@ class DailyBackup(unittest.TestCase):
             self.assertIn("eip-2025-03-01-before-120044.dump", left)
             self.assertIn("my own note.dump", left)
             self.assertIn(self.today, left)
+
+
+class Installer(unittest.TestCase):
+    """db/install-backup.sh, in a made-up home folder and with stand-ins for macOS's own commands."""
+
+    def test_a_backup_missed_while_the_mac_slept_runs_when_it_wakes(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        commands, calls = os.path.join(tmp.name, "bin"), os.path.join(tmp.name, "calls")
+        os.mkdir(commands)
+        for name in ("launchctl", "plutil"):
+            path = os.path.join(commands, name)
+            with open(path, "w") as fh:
+                fh.write(f'#!/bin/sh\necho "{name} $1" >> "{calls}"\n')
+            os.chmod(path, 0o755)
+        subprocess.run(["/bin/bash", os.path.join(HERE, "install-backup.sh")], check=True, stdout=subprocess.PIPE,
+                       env={**os.environ, "HOME": tmp.name, "PATH": f"{commands}:{os.environ['PATH']}"})
+
+        with open(os.path.join(tmp.name, "Library", "LaunchAgents", "com.eip.backup.plist"), "rb") as fh:
+            agent = plistlib.load(fh)
+        # launchd makes up for a missed calendar time on waking; a missed StartInterval is just skipped.
+        self.assertNotIn("StartInterval", agent)
+        self.assertEqual(agent["StartCalendarInterval"], {"Minute": 0})      # no hour named: every hour
+        self.assertTrue(agent["RunAtLoad"])
+        self.assertTrue(agent["ProgramArguments"][1].endswith("/db/backup-daily.sh"))
+        with open(calls) as fh:
+            self.assertEqual(fh.read().split("\n")[:-1], ["launchctl bootout", "plutil -lint", "launchctl bootstrap"])
 
 
 if __name__ == "__main__":
