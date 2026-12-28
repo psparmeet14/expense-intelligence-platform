@@ -1,13 +1,12 @@
 import { useApi } from '../api/useApi.js';
 import { isCurrentMonth } from '../lib/format.js';
 import { usePrivacy } from '../lib/privacy.jsx';
-import { MUTED, card } from '../lib/ui.js';
+import { LINE, MUTED, card } from '../lib/ui.js';
 
-
-export const SEVERITY = {
-  alert: { border: 'var(--over)', bg: 'var(--over-bg)' },
-  warn: { border: 'var(--heading)', bg: 'var(--heading-bg)' },
-  info: { border: 'var(--line)', bg: 'var(--card)' },
+const SEVERITY = {
+  alert: 'var(--over-bg)',
+  warn: 'var(--heading-bg)',
+  info: 'var(--card)',
 };
 
 /** Plain labels for the insight types; the codes themselves are internal. */
@@ -19,7 +18,7 @@ const LABEL = {
 };
 
 /** The savings item quotes a rate of the salary, so it hides with it; spending items don't. */
-export function insightText(it, salaryHidden) {
+function insightText(it, salaryHidden) {
   return salaryHidden && it.type === 'SAVINGS_GAP' ? 'Hidden with your salary' : it.title;
 }
 
@@ -39,17 +38,14 @@ export default function WhatToWatch({ month, refreshKey = 0 }) {
         <div style={{ ...card, color: MUTED }}>{current ? "Nothing flagged — you're on track this month." : 'Nothing was flagged this month.'}</div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {data.map((it, i) => {
-            const s = SEVERITY[it.severity] || SEVERITY.info;
-            return (
-              <div key={i} style={{ border: `1px solid ${s.border}`, background: s.bg, borderRadius: 10, padding: '12px 14px' }}>
+          {data.map((it, i) => (
+              <div key={i} style={{ border: LINE, background: SEVERITY[it.severity] ?? SEVERITY.info, borderRadius: 12, padding: '12px 14px' }}>
                 <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: '.05em', textTransform: 'uppercase', color: MUTED }}>
                   {LABEL[it.type] ?? 'Worth a look'}
                 </div>
                 <div style={{ fontSize: 14, marginTop: 3 }}>{insightText(it, salaryHidden)}</div>
               </div>
-            );
-          })}
+          ))}
         </div>
       )}
     </section>

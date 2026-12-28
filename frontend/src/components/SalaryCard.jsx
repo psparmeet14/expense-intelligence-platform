@@ -1,11 +1,10 @@
 import { useApi } from '../api/useApi.js';
 import { aboveCommitments, fmtDayMonth, fmtINR, inMonth, monthLabel } from '../lib/format.js';
 import { usePrivacy } from '../lib/privacy.jsx';
+import Bar from './Bar.jsx';
 import { GREEN, MUTED, RED, card, plainButton, small } from '../lib/ui.js';
 
 const box = { ...card, marginBottom: 20 };
-const SEG = { spent: 'var(--spent)', invested: 'var(--invested)', left: 'var(--left)' };
-
 const smallBtn = { ...plainButton, ...small };
 
 /**
@@ -42,8 +41,6 @@ export default function SalaryCard({ month, refreshKey = 0, onSetSalary }) {
   }
 
   const salary = Number(data.salary);
-  const spent = Number(data.spent);
-  const invested = Number(data.invested);
   const left = Number(data.left);
   const monthName = monthLabel(data.month).split(' ')[0];
 
@@ -54,36 +51,14 @@ export default function SalaryCard({ month, refreshKey = 0, onSetSalary }) {
         <div style={{ fontSize: 14, fontWeight: 600 }}>{fmtINR(salary)}</div>
       </div>
 
-      <SalaryBar data={data} />
-      <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', fontSize: 13, color: MUTED }}>
-        <Legend color={SEG.spent} text={`Spent ${fmtINR(spent)}`} />
-        <Legend color={SEG.invested} text={`Invested ${fmtINR(invested)}`} />
-        <Legend color={left >= 0 ? SEG.left : RED} text={left >= 0 ? `Left ${fmtINR(left)}` : `Over by ${fmtINR(-left)}`} />
-      </div>
+      <Bar total={salary} label={`Salary, ${fmtINR(salary)}`} parts={[
+        { name: 'Spent', amount: Number(data.spent), color: 'var(--spent)' },
+        { name: 'Invested', amount: Number(data.invested), color: 'var(--invested)' },
+        left >= 0 ? { name: 'Left', amount: left, color: 'var(--left)' } : { name: 'Over by', amount: -left, color: RED, drawn: false },
+      ]} />
 
       {data.current && <CurrentMonth data={data} monthName={monthName} />}
     </section>
-  );
-}
-
-/**
- * How the month's salary split: spent · invested · left. Over budget, the outflows scale to fill
- * the bar instead of overflowing it. Its proportions reveal the salary, so callers hide it with it.
- */
-export function SalaryBar({ data, height = 12, margin = '10px 0 8px' }) {
-  const salary = Number(data.salary);
-  const spent = Number(data.spent);
-  const invested = Number(data.invested);
-  const left = Number(data.left);
-  const scale = Math.max(salary, spent + invested);
-  const width = (v) => `${Math.max(0, (v / scale) * 100)}%`;
-  return (
-    <div role="img" aria-label={`spent ${fmtINR(spent)}, invested ${fmtINR(invested)}, left ${fmtINR(left)}`}
-         style={{ display: 'flex', height, borderRadius: 99, overflow: 'hidden', background: 'var(--track)', gap: 2, margin }}>
-      <div style={{ width: width(spent), background: SEG.spent }} />
-      {invested > 0 && <div style={{ width: width(invested), background: SEG.invested }} />}
-      {left > 0 && <div style={{ width: width(left), background: SEG.left }} />}
-    </div>
   );
 }
 
@@ -139,13 +114,5 @@ function PaidFrom({ data }) {
         ? <>your {items[0].name} set-aside.</>
         : <>set-asides ({items.map((i) => `${i.name} ${fmtINR(Number(i.amount))}`).join(' · ')}).</>}
     </div>
-  );
-}
-
-function Legend({ color, text }) {
-  return (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-      <span style={{ width: 9, height: 9, borderRadius: 3, background: color }} />{text}
-    </span>
   );
 }

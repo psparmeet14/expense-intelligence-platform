@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { askQuery } from '../api/query.js';
 import { currentMonth, monthName, previousMonth } from '../lib/format.js';
+import { useIsMobile } from '../lib/useIsMobile.js';
 import { MUTED, card, field, mainButton, off, plainButton } from '../lib/ui.js';
-
 
 /** About the last full month, so they always have an answer. */
 function examples() {
@@ -27,6 +27,7 @@ function fmtTool(t) {
  * "how I got this" panel lists the exact tools the model called, so an answer is auditable.
  */
 export default function AskQuery() {
+  const mobile = useIsMobile();
   const [question, setQuestion] = useState('');
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);   // { answer, toolsUsed }
@@ -63,11 +64,12 @@ export default function AskQuery() {
         </button>
       </form>
 
-      <div style={{ marginTop: 10, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+      {/* One line on a phone, which scrolls sideways: three lines of examples pushed the month down. */}
+      <div style={{ marginTop: 10, display: 'flex', gap: 6, ...(mobile ? { overflowX: 'auto', scrollbarWidth: 'none' } : { flexWrap: 'wrap' }) }}>
         <span style={{ fontSize: 12, color: MUTED, alignSelf: 'center' }}>Try:</span>
         {examples().map((ex) => (
           <button key={ex} type="button" onClick={() => setQuestion(ex)} disabled={busy}
-                  style={{ ...plainButton, padding: '4px 10px', borderRadius: 999, fontSize: 13, fontWeight: 500 }}>
+                  style={{ ...plainButton, padding: '4px 10px', borderRadius: 999, fontSize: 13, fontWeight: 500, flex: 'none' }}>
             {ex}
           </button>
         ))}

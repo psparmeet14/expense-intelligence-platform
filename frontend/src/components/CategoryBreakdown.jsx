@@ -15,7 +15,7 @@ export default function CategoryBreakdown({ month, data, loading, error, onSelec
   const pick = onSelectCategory ?? (() => {});
 
   return (
-    <div style={{ ...card, padding: '22px 24px 24px' }}>
+    <div style={{ ...card }}>
       <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, letterSpacing: '-0.01em' }}>Where it went — {label}</h2>
       <div style={{ fontSize: 13, color: MUTED, marginTop: 2 }}>Spending by category (investments not included)</div>
 

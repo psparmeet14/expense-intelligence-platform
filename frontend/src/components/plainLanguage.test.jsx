@@ -42,14 +42,15 @@ const onScreen = (container) => container.textContent + ' '
 
 const item = (over) => ({
   category: 'Eat Out/Order', budget: 8000, actual: 2100, delta: 5900, pctUsed: 26.3, goalType: 'cap',
-  status: 'UNDER', projectedActual: 9300, projectedPctUsed: 116.3, projectedStatus: 'OVER', ...over,
+  status: 'UNDER', projectedActual: 9300, projectedPctUsed: 116.3, projectedStatus: 'OVER', attention: 'HEADING_OVER', ...over,
 });
 const BVA = {
   month: CUR, currency: 'INR', partialMonth: true, daysElapsed: 5, daysInMonth: 31,
   lastEntry: `${CUR}-05`, behindDays: 8, behind: true,
-  items: [item(), item({ category: 'Groceries', projectedStatus: 'UNDER', projectedActual: 3500, fromSetAsides: 1800 }),
-    item({ category: 'Investment', goalType: 'target', status: 'SHORT', projectedStatus: 'MET', delta: -5000, commitment: true }),
-    item({ category: 'Utilities', budget: 2500, actual: 1200, delta: 1300, projectedActual: 2300, projectedStatus: 'UNDER', commitment: true })],
+  items: [item(), item({ category: 'Groceries', projectedStatus: 'UNDER', projectedActual: 3500, fromSetAsides: 1800, attention: null }),
+    item({ category: 'Investment', goalType: 'target', status: 'SHORT', projectedStatus: 'MET', delta: -5000, commitment: true, attention: null }),
+    item({ category: 'Utilities', budget: 2500, actual: 1200, delta: 1300, projectedActual: 2300, projectedStatus: 'UNDER', commitment: true, attention: null })],
+  commitments: { total: 10500, paid: 3300 },
 };
 
 describe('plain language on the Overview', () => {
@@ -57,28 +58,27 @@ describe('plain language on the Overview', () => {
 
   it('budget bars, current month', () => {
     const { container } = render(<BudgetVsActual month={CUR} data={BVA} />);
+    fireEvent.click(screen.getByRole('button', { name: /^Commitments/ }));
     expect(onScreen(container)).not.toMatch(RETIRED);
     expect(container.textContent).toMatch(/Spending vs budget/);
-    expect(container.textContent).toMatch(/Heading over · ₹9,300/);
-    expect(container.textContent).toMatch(/On track · heading for ₹3,500/);
-    expect(container.textContent).toMatch(/so far \(to 5 [A-Z][a-z]{2}\)/);
+    expect(container.textContent).toMatch(/Heading over.*At this pace, about ₹9,300 by month-end\./);
+    expect(container.textContent).toMatch(/So far, to 5 [A-Z][a-z]{2}\./);
   });
 
   it('budget bars, past month', () => {
-    const { container } = render(<BudgetVsActual month="2026-05" data={{ ...BVA, month: '2026-05', partialMonth: false, behind: false }} />);
+    const { container } = render(<BudgetVsActual month="2026-05" data={{ ...BVA, month: '2026-05', partialMonth: false, behind: false,
+      items: [item({ attention: 'OVER', actual: 8400, projectedActual: 8400, delta: -400 }), item({ category: 'Investment', attention: 'SHORT', goalType: 'target', delta: -5000, projectedActual: 2100 })] }} />);
     expect(onScreen(container)).not.toMatch(RETIRED);
-    expect(container.textContent).toMatch(/₹5,900 under/);
+    expect(container.textContent).toMatch(/Over by ₹400.*Short by ₹5,000/);
   });
 
   it('budget bars, current month with no everyday spending recorded yet', () => {
     const data = { ...BVA, daysElapsed: 0, lastEntry: PREV_DAY, behindDays: 3,
-      items: [item({ actual: 0, projectedActual: 0, projectedStatus: 'UNDER' })] };
+      items: [item({ actual: 0, projectedActual: 0, projectedStatus: 'UNDER', attention: null })] };
     const { container } = render(<BudgetVsActual month={CUR} data={data} />);
     expect(onScreen(container)).not.toMatch(RETIRED);
-    expect(container.textContent).toMatch(/no everyday spending recorded yet/);
-    expect(container.textContent).not.toMatch(/so far \(to/);          // no date from last month
-    expect(container.textContent).toMatch(/Nothing yet/);
-    expect(container.textContent).not.toMatch(/heading for ₹0/);
+    expect(container.textContent).toMatch(/No everyday spending recorded yet\./);
+    expect(container.textContent).not.toMatch(/So far, to|At this pace/);   // no date from last month, and no pace yet
   });
 
   it('month picker', () => {

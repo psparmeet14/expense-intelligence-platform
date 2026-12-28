@@ -22,7 +22,7 @@ export default function SpendTrend({ selectedMonth, data, loading, error }) {
   const points = data?.points ?? [];
 
   return (
-    <div style={{ ...card, padding: '22px 24px 24px' }}>
+    <div style={{ ...card }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 16, flexWrap: 'wrap' }}>
         <div>
           <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, letterSpacing: '-0.01em' }}>Spending trend</h2>
