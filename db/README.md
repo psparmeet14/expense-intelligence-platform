@@ -78,8 +78,8 @@ backfill/.venv/bin/python backfill/reconcile_sql.py data/raw/*.csv   # MUST pass
 ```
 
 ## Backup
-**Automatic:** `./db/install-backup.sh` runs `db/backup-daily.sh` every hour the Mac is on, and after
-it wakes. One file a day, `eip-YYYY-MM-DD.dump`, refreshed each hour, so at most an hour of entries
+**Automatic:** `./db/install-backup.sh` runs `db/backup-daily.sh` every hour the Mac is awake, and
+when it wakes if one was missed. One file a day, `eip-YYYY-MM-DD.dump`, refreshed each hour, so at most an hour of entries
 is at risk. It's read back in full before it replaces the day's file. The newest 30 days are kept in
 `backups/daily/` (gitignored) and in iCloud Drive → *Expense backups*.
 

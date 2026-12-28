@@ -130,7 +130,7 @@ through `backfill/backfill.py`, then `backfill/load.py`. The live-AI profile is
   on the phone while the server sleeps, loses replies or refuses. `npm test`
 - **Importer (6 tests)**: the guard against counting an expense twice, against the real
   migrations. `backfill/.venv/bin/python -m unittest discover -s backfill`
-- **Backup (6 tests)**: a good copy is never replaced by a worse one, run for real against a
+- **Backup (7 tests)**: a good copy is never replaced by a worse one, run for real against a
   throwaway database. `python3 -m unittest discover -s db`
 - **Manual evals** (spend tokens, run on demand, never in CI): the NL-query golden set
   (26 question → figure pairs over the synthetic dataset) and the advisor guardrails
