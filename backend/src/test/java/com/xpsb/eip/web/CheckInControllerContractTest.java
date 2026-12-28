@@ -53,7 +53,7 @@ class CheckInControllerContractTest {
         when(checkIns.card()).thenReturn(new CheckInService.Card(new CheckInService.Week(MONDAY, MONDAY.plusDays(6),
                 LocalDate.of(2026, 12, 19), false, money("7450.00"), List.of(new FlexibleMoneyService.Over("Home", money("2500.00"))), money("9300.00"), true,
                 new Difference("Eat Out/Order", money("4000.00"), money("2100.00"), money("1900.00")),
-                List.of(new CheckInService.HeadingOver("Shopping & Salon", money("6500.00"), false, money("350.00"))), money("1100.00"), null), null, 4));
+                List.of(new CheckInService.HeadingOver("Shopping & Salon", money("6500.00"), false, money("350.00")))), null, 4));
 
         mvc.perform(get("/api/check-in"))
                 .andExpect(status().isOk())
@@ -73,9 +73,7 @@ class CheckInControllerContractTest {
                 .andExpect(jsonPath("$.week.headingOver[0].category").value("Shopping & Salon"))
                 .andExpect(jsonPath("$.week.headingOver[0].budget").value(6500.00))
                 .andExpect(jsonPath("$.week.headingOver[0].commitment").value(false))
-                .andExpect(jsonPath("$.week.headingOver[0].over").value(350.00))
-                .andExpect(jsonPath("$.week.perDay").value(1100.00))
-                .andExpect(jsonPath("$.week.over").value(nullValue()));
+                .andExpect(jsonPath("$.week.headingOver[0].over").value(350.00));
     }
 
     @Test

@@ -1,7 +1,6 @@
 package com.xpsb.eip.advisor;
 
 import com.xpsb.eip.categorization.Categories;
-import com.xpsb.eip.domain.BudgetStatus;
 import com.xpsb.eip.domain.GoalType;
 import com.xpsb.eip.domain.UserProfile;
 import com.xpsb.eip.plan.FlexibleMoneyService;
@@ -12,6 +11,7 @@ import com.xpsb.eip.repository.projection.CategorySubMonthTotal;
 import com.xpsb.eip.salary.SalaryService;
 import com.xpsb.eip.service.Rupees;
 import com.xpsb.eip.service.SummaryService;
+import com.xpsb.eip.service.model.Attention;
 import com.xpsb.eip.service.model.BudgetVsActualItem;
 import com.xpsb.eip.service.model.CategoryAverages;
 import com.xpsb.eip.service.model.ProjectionMeta;
@@ -388,8 +388,9 @@ public class AdvisorService {
             if (it.goalType() != GoalType.CAP) {
                 continue;
             }
-            boolean over = it.status() == BudgetStatus.OVER;                 // already, not just at this pace
-            if (over || it.projectedStatus() == BudgetStatus.OVER) {
+            Attention attention = Attention.of(it, meta.partialMonth());
+            if (attention != Attention.NONE) {
+                boolean over = attention == Attention.OVER;          // already, not just at this pace
                 out.add(new Insight("BUDGET_BREACH", "alert", breachTitle(it, over, meta.partialMonth()),
                         breachFigures(it, over)));
             } else {

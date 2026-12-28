@@ -10,6 +10,7 @@ import com.xpsb.eip.repository.projection.CategoryMonthTotal;
 import com.xpsb.eip.repository.projection.CategoryTotal;
 import com.xpsb.eip.repository.projection.MonthFlowTotal;
 import com.xpsb.eip.repository.projection.SubcategoryTotal;
+import com.xpsb.eip.service.model.Attention;
 import com.xpsb.eip.service.model.BudgetVsActualItem;
 import com.xpsb.eip.service.model.CategoryAverages;
 import com.xpsb.eip.service.model.CategorySummary;
@@ -133,7 +134,8 @@ public class SummaryService {
      * View: budget vs actual for one month. Only budgeted categories appear
      * (unbudgeted Utilities/Home/Rent are omitted, spec §3); a budgeted
      * category with no transactions still appears with actual = 0.
-     * Ordered: caps by budget descending, then targets (Investment) last.
+     * Ordered: what needs attention first ({@link Attention}), then caps by budget descending, targets
+     * (Investment) last.
      *
      * For the in-progress month, {@code actual} is actual-to-date and each item
      * carries a committed-aware month-end projection (spec §1.1); complete months
@@ -157,7 +159,8 @@ public class SummaryService {
         return active.stream()
                 .map(b -> toItem(b, toDate, fullMonth, covered, meta))
                 .sorted(Comparator
-                        .comparing((BudgetVsActualItem i) -> i.goalType() == GoalType.TARGET)
+                        .comparing((BudgetVsActualItem i) -> Attention.of(i, meta.partialMonth()))
+                        .thenComparing(i -> i.goalType() == GoalType.TARGET)
                         .thenComparing(BudgetVsActualItem::budget, Comparator.reverseOrder()))
                 .toList();
     }

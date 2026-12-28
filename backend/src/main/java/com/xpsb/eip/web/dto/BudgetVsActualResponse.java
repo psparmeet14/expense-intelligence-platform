@@ -2,6 +2,8 @@ package com.xpsb.eip.web.dto;
 
 import com.xpsb.eip.domain.BudgetStatus;
 import com.xpsb.eip.domain.GoalType;
+import com.xpsb.eip.service.model.Attention;
+import com.xpsb.eip.service.model.Commitments;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -22,6 +24,9 @@ import java.util.List;
  * Phase 13.3: an item's {@code commitment} marks the five fixed categories, whose budget is a
  * monthly commitment rather than a limit. {@code fromSetAsides}: what set-asides paid in that
  * category, left out of {@code actual}.
+ *
+ * Phase 14: an item's {@code attention} is OVER, SHORT, HEADING_OVER or null, and the items come in that
+ * order. {@code commitments}: what they come to and how much is paid; null without any.
  */
 public record BudgetVsActualResponse(
         String month,
@@ -32,6 +37,7 @@ public record BudgetVsActualResponse(
         String lastEntry,
         Integer behindDays,
         boolean behind,
+        Commitments commitments,
         List<Item> items) {
 
     public record Item(
@@ -46,6 +52,7 @@ public record BudgetVsActualResponse(
             BigDecimal projectedPctUsed,
             BudgetStatus projectedStatus,
             boolean commitment,
-            BigDecimal fromSetAsides) {
+            BigDecimal fromSetAsides,
+            Attention attention) {
     }
 }

@@ -71,7 +71,9 @@ class BudgetControllerContractTest {
                 .andExpect(jsonPath("$.items[2].since").isEmpty())
                 .andExpect(jsonPath("$.items[0].commitment").value(false))
                 .andExpect(jsonPath("$.items[1].commitment").value(true))
-                .andExpect(jsonPath("$.commitmentsSet").value(false));
+                .andExpect(jsonPath("$.commitmentsSet").value(false))
+                .andExpect(jsonPath("$.commitmentsTotal").value(25000.00))   // the one without a budget adds nothing
+                .andExpect(jsonPath("$.everydayTotal").value(10000.00));
     }
 
     @Test

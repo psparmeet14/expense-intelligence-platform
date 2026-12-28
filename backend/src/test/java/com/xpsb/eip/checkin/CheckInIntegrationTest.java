@@ -192,8 +192,6 @@ class CheckInIntegrationTest {
         assertThat(week.compared()).isTrue();
         assertThat(week.above()).isEqualTo(new Difference(EATING_OUT, money("4000"), money("2100"), money("1900")));
         assertThat(week.headingOver()).isEmpty();
-        assertThat(week.perDay()).isEqualByComparingTo(on(MON_16_NOV).flexible().current().perDay());
-        assertThat(week.over()).isNull();
         assertThat(card.backupDaysAgo()).isNull();       // no backup has ever run here
     }
 
@@ -323,17 +321,6 @@ class CheckInIntegrationTest {
     }
 
     @Test
-    void overThePlan_saysHowFar_insteadOfAnAmountADay() {
-        octoberIsDone();
-        spend(nov(12), SHOPPING, "45000");
-
-        CheckInService.Week week = on(MON_16_NOV).week();
-
-        assertThat(week.perDay()).isNull();
-        assertThat(week.over()).isEqualByComparingTo("4000");
-    }
-
-    @Test
     void entriesThatStopBeforeSunday_arentEverythingIn_untilNothingSince() {
         octoberIsDone();
         spend(nov(13), "Groceries", "900");
@@ -387,7 +374,7 @@ class CheckInIntegrationTest {
 
         planSince(null);
         assertThat(on(DEC_1).checkIns().card().wrapUp()).isNull();
-        assertThat(on(DEC_1).week().perDay()).isNull();
+        assertThat(on(DEC_1).week().allowed()).isNull();
     }
 
     @Test

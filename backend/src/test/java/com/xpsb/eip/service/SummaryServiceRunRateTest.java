@@ -5,6 +5,7 @@ import com.xpsb.eip.domain.CategoryBudget;
 import com.xpsb.eip.repository.CategoryBudgetRepository;
 import com.xpsb.eip.repository.TransactionRepository;
 import com.xpsb.eip.repository.projection.CategoryTotal;
+import com.xpsb.eip.service.model.Attention;
 import com.xpsb.eip.service.model.BudgetVsActualItem;
 import com.xpsb.eip.service.model.ProjectionMeta;
 import org.junit.jupiter.api.BeforeEach;
@@ -18,6 +19,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.groups.Tuple.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -93,6 +95,22 @@ class SummaryServiceRunRateTest {
         assertThat(rent.projectedPctUsed()).isEqualByComparingTo("100.0");
         assertThat(rent.projectedStatus()).isEqualTo(BudgetStatus.UNDER);   // cap, exactly on budget
         assertThat(rent.actual()).isEqualByComparingTo("23000.00");         // to-date unchanged
+    }
+
+    // ---- Phase 14: what needs attention, first ----------------------------
+
+    @Test
+    void overThenHeadingOver_comeFirst_andAnInvestmentNotMadeYetIsNoProblem() {
+        givenBudgets(budget("Rent", 25000), budget("Investment", 20000), budget("Eat Out/Order", 9500), budget("Transport", 5000),
+                budget("Groceries", 7000));
+        CategoryTotal[] spent = {total("Groceries", "7450.00"), total("Transport", "3100.00"), total("Eat Out/Order", "3950.00")};
+        givenFullMonth(spent);
+        givenToDate(spent);
+
+        assertThat(serviceAsOf(LocalDate.of(2026, 7, 15)).budgetVsActual(YearMonth.of(2026, 7)))
+                .extracting(BudgetVsActualItem::category, i -> Attention.of(i, true))
+                .containsExactly(tuple("Groceries", Attention.OVER), tuple("Transport", Attention.HEADING_OVER),   // 6,407 of 5,000
+                        tuple("Rent", Attention.NONE), tuple("Eat Out/Order", Attention.NONE), tuple("Investment", Attention.NONE));
     }
 
     // ---- The Eat Out case: variable IS extrapolated (and status flips) ----

@@ -6,7 +6,9 @@ import com.xpsb.eip.domain.GoalType;
 import com.xpsb.eip.repository.CategoryBudgetRepository;
 import com.xpsb.eip.repository.TransactionRepository;
 import com.xpsb.eip.repository.projection.CategoryTotal;
+import com.xpsb.eip.service.model.Attention;
 import com.xpsb.eip.service.model.BudgetVsActualItem;
+import com.xpsb.eip.service.model.Commitments;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -18,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.groups.Tuple.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -156,10 +159,45 @@ class SummaryServiceTest {
                             budget("Investment", 23000),
                             budget("Bills", 30000),
                             budget("Eat Out/Order", 8000)),
-                    Map.of());
+                    Map.of("Investment", new BigDecimal("23000")));
             assertThat(service.budgetVsActual(MONTH))
                     .extracting(BudgetVsActualItem::category)
                     .containsExactly("Bills", "Eat Out/Order", "Groceries", "Investment");
+        }
+
+        @Test
+        void whatNeedsAttentionComesFirst_aMissedInvestmentIncluded() {
+            // Phase 14, an ended month: one over, the investment missed, the rest as before.
+            given(List.of(
+                            budget("Groceries", 5000),
+                            budget("Investment", 23000),
+                            budget("Bills", 26000),
+                            budget("Eat Out/Order", 6500)),
+                    Map.of("Groceries", new BigDecimal("5450"), "Investment", new BigDecimal("20000")));
+            assertThat(service.budgetVsActual(MONTH))
+                    .extracting(BudgetVsActualItem::category, i -> Attention.of(i, false))
+                    .containsExactly(tuple("Groceries", Attention.OVER), tuple("Investment", Attention.SHORT),
+                            tuple("Bills", Attention.NONE), tuple("Eat Out/Order", Attention.NONE));
+        }
+
+        @Test
+        void commitments_eachCountsAsPaidUpToItsOwnAmount() {
+            given(List.of(
+                            budget("Groceries", 5000),
+                            budget("Investment", 20000),
+                            budget("Rent", 25000),
+                            budget("Bills", 3500)),
+                    Map.of("Groceries", new BigDecimal("5450"), "Investment", new BigDecimal("20000"),
+                            "Bills", new BigDecimal("4250")));   // over by 750; Rent isn't paid
+            Commitments all = Commitments.of(service.budgetVsActual(MONTH));
+            assertThat(all.total()).isEqualByComparingTo("48500");
+            assertThat(all.paid()).isEqualByComparingTo("23500");
+        }
+
+        @Test
+        void commitments_noneSet_saysNothing() {
+            given(List.of(budget("Groceries", 5000)), Map.of());
+            assertThat(Commitments.of(service.budgetVsActual(MONTH))).isNull();
         }
     }
 

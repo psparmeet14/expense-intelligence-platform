@@ -1,8 +1,6 @@
 package com.xpsb.eip.checkin;
 
 import com.xpsb.eip.categorization.Categories;
-import com.xpsb.eip.domain.BudgetStatus;
-import com.xpsb.eip.domain.GoalType;
 import com.xpsb.eip.domain.UserProfile;
 import com.xpsb.eip.plan.FlexibleMoneyService;
 import com.xpsb.eip.repository.TransactionRepository;
@@ -11,6 +9,7 @@ import com.xpsb.eip.service.BadRequestException;
 import com.xpsb.eip.service.SummaryService;
 import com.xpsb.eip.service.TypicalSpend;
 import com.xpsb.eip.service.UnprocessableException;
+import com.xpsb.eip.service.model.Attention;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -84,13 +83,12 @@ public class CheckInService {
      * {@code overCommitments} what went above a commitment in them, and {@code allowed} their share of
      * the plan: null when any of them is in a month without one.
      * {@code above} is the everyday category furthest above its usual week, if any stands out;
-     * {@code compared} is false without earlier months to compare with. {@code perDay} is Home's safe to
-     * spend today, or {@code over} how far past it the month is; both null until there's a plan.
+     * {@code compared} is false without earlier months to compare with.
      */
     public record Week(LocalDate start, LocalDate end, LocalDate lastEntry, boolean everythingIn,
                        BigDecimal spent, List<FlexibleMoneyService.Over> overCommitments, BigDecimal allowed,
                        boolean compared, Difference above,
-                       List<HeadingOver> headingOver, BigDecimal perDay, BigDecimal over) {}
+                       List<HeadingOver> headingOver) {}
 
     public Card card() {
         LocalDate today = LocalDate.now(clock);
@@ -152,11 +150,8 @@ public class CheckInService {
                 .filter(d -> d.amount().signum() > 0 && d.standsOut())
                 .max(Comparator.comparing(Difference::amount)).orElse(null);
 
-        FlexibleMoneyService.FlexibleMonth now = flexibleMoney.current();
-        boolean overspent = now.ready() && now.flexibleLeft().signum() < 0;
         return new Week(start, end, lastEntry, lastEntry != null && !lastEntry.isBefore(end),
-                spent.setScale(2, RoundingMode.HALF_UP), overs, allowed, usual != null, above, headingOver(start, overs),
-                now.ready() && !overspent ? now.perDay() : null, overspent ? now.flexibleLeft().negate() : null);
+                spent.setScale(2, RoundingMode.HALF_UP), overs, allowed, usual != null, above, headingOver(start, overs));
     }
 
     /** Each everyday category's typical month, for these days' share of it; null without history. */
@@ -182,11 +177,11 @@ public class CheckInService {
         Set<String> said = YearMonth.from(start).equals(YearMonth.now(clock))
                 ? overs.stream().map(FlexibleMoneyService.Over::category).collect(Collectors.toSet()) : Set.of();
         return summary.budgetVsActual(summary.currentMonth()).stream()
-                .filter(i -> i.goalType() == GoalType.CAP && i.projectedStatus() == BudgetStatus.OVER)
+                .filter(i -> Attention.of(i, true) != Attention.NONE)
                 .filter(i -> !said.contains(i.category()))
                 .sorted(Comparator.comparing(i -> i.budget().subtract(i.projectedActual())))
                 .map(i -> new HeadingOver(i.category(), i.budget(), Categories.FIXED.contains(i.category()),
-                        i.status() == BudgetStatus.OVER ? i.delta().negate() : null))
+                        Attention.of(i, true) == Attention.OVER ? i.delta().negate() : null))
                 .toList();
     }
 
