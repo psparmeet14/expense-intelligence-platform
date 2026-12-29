@@ -60,7 +60,7 @@ describe('App shell', () => {
   it('opens on Home, and a tab change is kept in the address', async () => {
     global.fetch = api();
     render(<App />);
-    await screen.findByText('1,200 a day', { exact: false });
+    await screen.findByText('₹1,200');
     expect(h1()).toBe('Home');
 
     fireEvent.click(screen.getByRole('button', { name: 'Plan' }));
@@ -108,7 +108,7 @@ describe('App shell', () => {
   it('a save closes the form, refreshes the figures and says what was added', async () => {
     global.fetch = api();
     render(<App />);
-    await screen.findByText('1,200 a day', { exact: false });
+    await screen.findByText('₹1,200');
     const salaryCalls = () => global.fetch.mock.calls.filter(([u]) => String(u).includes('/api/salary/month')).length;
     const before = salaryCalls();
 
@@ -123,7 +123,7 @@ describe('App shell', () => {
   it('Undo sits on the note for eight seconds, and takes the entry back', async () => {
     global.fetch = api();
     render(<App />);
-    await screen.findByText('1,200 a day', { exact: false });
+    await screen.findByText('₹1,200');
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
       const add = () => {
@@ -177,21 +177,21 @@ describe('App shell', () => {
   it('the eye hides and shows salary figures', async () => {
     global.fetch = api();
     render(<App />);
-    await screen.findByText('1,200 a day', { exact: false });
+    await screen.findByText('₹1,200');
 
     fireEvent.click(screen.getByRole('button', { name: 'Hide salary figures' }));
-    expect(screen.getByText('₹ •••••• a day')).toBeTruthy();
+    expect(screen.getByText('₹ ••••••')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Show salary figures' }).getAttribute('aria-pressed')).toBe('true');
 
     fireEvent.click(screen.getByRole('button', { name: 'Show salary figures' }));
-    expect(screen.getByText('1,200 a day', { exact: false })).toBeTruthy();
+    expect(screen.getByText('₹1,200')).toBeTruthy();
   });
 
   it('phone: the four tabs sit in a bottom bar with + in the middle', async () => {
     asPhone();
     global.fetch = api();
     render(<App />);
-    await screen.findByText('1,200 a day', { exact: false });
+    await screen.findByText('₹1,200');
 
     const nav = screen.getByRole('navigation', { name: 'Main' });
     const labels = [...nav.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') || b.textContent);
@@ -206,7 +206,7 @@ describe('App shell', () => {
     asPhone();
     global.fetch = api(DEMO);
     render(<App />);
-    await screen.findByText('1,200 a day', { exact: false });
+    await screen.findByText('₹1,200');
 
     expect(screen.queryByRole('button', { name: /add expense/i })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Account: demo · read-only' }));

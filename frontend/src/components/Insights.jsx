@@ -17,7 +17,7 @@ const gap = { marginBottom: 20 };
 
 /**
  * Insights (Phase 13.2): the detail, for any month — Ask at the top, then the picked month's
- * salary, budgets and breakdown, what to watch, financial health, the trend and the averages. A past
+ * salary, budgets, what to watch and where it went, then financial health, the trend and the averages. A past
  * month opens with its wrap-up (13.4 part D), the same one Home showed after it ended.
  */
 export default function Insights({ months, month, onMonth, refreshKey = 0, onSetSalary }) {
@@ -50,17 +50,17 @@ export default function Insights({ months, month, onMonth, refreshKey = 0, onSet
 
       {month && (
         <>
-          {wrapUp.data?.month === month && <WrapUp data={wrapUp.data} past />}
+          {wrapUp.data?.month === month && <div style={gap}><WrapUp data={wrapUp.data} past /></div>}
           <SalaryCard month={month} refreshKey={refreshKey} onSetSalary={onSetSalary} />
           <BudgetVsActual month={month} data={bva.data} loading={bva.loading} error={bva.error}
                           onSelectRow={(category, goalType) => setDrilldown({
                             category, txnType: goalType === 'target' ? 'investment' : 'expense',
                           })} />
+          <div style={gap}><WhatToWatch month={month} refreshKey={refreshKey} /></div>
           <div style={gap}>
             <CategoryBreakdown month={month} data={byCat.data} loading={byCat.loading} error={byCat.error}
                                onSelectCategory={(category) => setDrilldown({ category, txnType: 'expense' })} />
           </div>
-          <div style={gap}><WhatToWatch month={month} refreshKey={refreshKey} /></div>
         </>
       )}
 

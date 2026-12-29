@@ -355,17 +355,50 @@ class AdvisorServiceTest {
 
     @Test
     void budgetBreachInsight_roundsThePaceUp_soItStaysAboveTheBudget() {
-        // On pace for ₹8,000.40 against an ₹8,000 budget: "on pace for ₹8001", never "₹8000".
+        // On pace for ₹9,000.40 against a ₹9,000 budget: "on pace for ₹9,001", never "₹9,000".
         when(summary.projectionMeta(any())).thenReturn(new ProjectionMeta(true, 15, 31));
         when(summary.budgetVsActual(any())).thenReturn(List.of(new BudgetVsActualItem("Eat Out/Order",
-                bd(8_000), new BigDecimal("3871.16"), new BigDecimal("4128.84"), BigDecimal.ZERO, GoalType.CAP,
-                BudgetStatus.UNDER, new BigDecimal("8000.40"), BigDecimal.ZERO, BudgetStatus.OVER)));
+                bd(9_000), new BigDecimal("4355.03"), new BigDecimal("4644.97"), BigDecimal.ZERO, GoalType.CAP,
+                BudgetStatus.UNDER, new BigDecimal("9000.40"), BigDecimal.ZERO, BudgetStatus.OVER)));
         when(summary.categoryAverages()).thenReturn(new CategoryAverages(null, null, null, List.of(), null));
 
         Insight breach = advisor.monthlyInsights(null).stream()
                 .filter(i -> i.type().equals("BUDGET_BREACH")).findFirst().orElseThrow();
 
-        assertThat(breach.title()).endsWith("on pace for ₹8001)");
+        assertThat(breach.title()).isEqualTo(
+                "Eat Out/Order is heading over its ₹9,000 budget (₹4,355.03 so far, on pace for ₹9,001)");
+    }
+
+    @Test
+    void aBudgetAlreadyOver_isSaidToBeOver_andByHowMuch() {
+        // Phase 14: ₹7,450 of ₹7,000 on day 25 read "is heading over".
+        when(summary.projectionMeta(any())).thenReturn(new ProjectionMeta(true, 25, 31));
+        when(summary.budgetVsActual(any())).thenReturn(List.of(new BudgetVsActualItem("Groceries",
+                bd(7_000), bd(7_450), bd(-450), BigDecimal.ZERO, GoalType.CAP,
+                BudgetStatus.OVER, bd(9_238), BigDecimal.ZERO, BudgetStatus.OVER)));
+        when(summary.categoryAverages()).thenReturn(new CategoryAverages(null, null, null, List.of(), null));
+
+        Insight breach = advisor.monthlyInsights(null).stream()
+                .filter(i -> i.type().equals("BUDGET_BREACH")).findFirst().orElseThrow();
+
+        assertThat(breach.title()).isEqualTo(
+                "Groceries is over its ₹7,000 budget by ₹450 (₹7,450 so far, on pace for ₹9,238)");
+    }
+
+    @Test
+    void amountsInAlerts_areGroupedTheIndianWay() {
+        // Phase 14: they read ₹235000.
+        when(summary.projectionMeta(any())).thenReturn(new ProjectionMeta(false, 31, 31));
+        when(summary.budgetVsActual(any())).thenReturn(List.of(new BudgetVsActualItem("Shopping & Salon",
+                bd(110_000), bd(235_000), bd(-125_000), BigDecimal.ZERO, GoalType.CAP,
+                BudgetStatus.OVER, bd(235_000), BigDecimal.ZERO, BudgetStatus.OVER)));
+        when(summary.categoryAverages()).thenReturn(new CategoryAverages(null, null, null, List.of(), null));
+
+        Insight breach = advisor.monthlyInsights(YearMonth.of(2026, 6)).stream()
+                .filter(i -> i.type().equals("BUDGET_BREACH")).findFirst().orElseThrow();
+
+        assertThat(breach.title()).isEqualTo(
+                "Shopping & Salon went over its ₹1,10,000 budget by ₹1,25,000 (₹2,35,000 in all)");
     }
 
     @Test
@@ -380,7 +413,7 @@ class AdvisorServiceTest {
         Insight breach = advisor.monthlyInsights(YearMonth.of(2026, 6)).stream()
                 .filter(i -> i.type().equals("BUDGET_BREACH")).findFirst().orElseThrow();
 
-        assertThat(breach.title()).isEqualTo("Utilities is over its ₹2000 commitment (₹2600 so far)");
+        assertThat(breach.title()).isEqualTo("Utilities went over its ₹2,000 commitment by ₹600 (₹2,600 in all)");
     }
 
     @Test
@@ -398,7 +431,7 @@ class AdvisorServiceTest {
         Insight drift = advisor.monthlyInsights(null).stream()
                 .filter(i -> i.type().equals("DRIFT")).findFirst().orElseThrow();
 
-        assertThat(drift.title()).isEqualTo("Eat Out/Order is running 31% above your 12-month average ₹7650");
+        assertThat(drift.title()).isEqualTo("Eat Out/Order is running 31% above your 12-month average ₹7,650");
     }
 
     @Test

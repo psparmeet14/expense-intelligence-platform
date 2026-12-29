@@ -11,8 +11,10 @@ import java.util.List;
  * {@code GET/PUT /api/budgets} (Phase 10): every category's budget in effect in {@code month}
  * (the current month, which is also where a change takes effect). {@code budget} and
  * {@code since} (YYYY-MM the value applies from) are null when the category has no budget.
+ * {@code commitmentsTotal} and {@code everydayTotal} (Phase 14): what the two lists on Plan come to.
  */
-public record BudgetSettingsResponse(String month, String currency, List<Item> items, boolean commitmentsSet) {
+public record BudgetSettingsResponse(String month, String currency, List<Item> items, boolean commitmentsSet,
+                                     BigDecimal commitmentsTotal, BigDecimal everydayTotal) {
 
     /**
      * {@code typical}: the category's typical month (median of the last 6 complete months), null
@@ -28,6 +30,11 @@ public record BudgetSettingsResponse(String month, String currency, List<Item> i
                 .map(s -> new Item(s.category(), s.goalType(), s.budget(),
                         s.since() == null ? null : YearMonth.from(s.since()).toString(), s.typical(), s.suggested(),
                         s.commitment()))
-                .toList(), settings.commitmentsSet());
+                .toList(), settings.commitmentsSet(), total(settings, true), total(settings, false));
+    }
+
+    private static BigDecimal total(BudgetService.Settings settings, boolean commitments) {
+        return settings.items().stream().filter(s -> s.commitment() == commitments && s.budget() != null)
+                .map(BudgetService.Setting::budget).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 }

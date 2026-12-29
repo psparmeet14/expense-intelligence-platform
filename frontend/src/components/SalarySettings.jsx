@@ -2,15 +2,14 @@ import { useEffect, useState } from 'react';
 import { getSalary, saveSalary } from '../api/salary.js';
 import { fmtINR, monthLabel } from '../lib/format.js';
 import { MASK, usePrivacy } from '../lib/privacy.jsx';
-
-const MUTED = 'oklch(0.52 0.012 260)';
-const card = { background: '#fff', border: '1px solid oklch(0.92 0.004 260)', borderRadius: 12, padding: '16px 18px' };
-const field = { width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid oklch(0.88 0.006 260)', fontSize: 14, boxSizing: 'border-box', background: '#fff' };
+import PlanCard, { PlanRow } from './PlanCard.jsx';
+import { MUTED, card, field, mainButton, off, plainButton, small } from '../lib/ui.js';
 
 /**
  * Monthly salary (Phase 12), at the top of Salary & budgets. A change applies from the current
  * month onward (past months keep theirs) unless "all months" is ticked. Masked by the salary
  * privacy switch — the value isn't even placed in the input while hidden.
+ * Phase 14: the value shows first, and Edit opens this form in place. Until there's a salary it's open.
  */
 export default function SalarySettings({ readOnly = false, onSaved }) {
   const { salaryHidden, toggleSalary } = usePrivacy();
@@ -20,6 +19,8 @@ export default function SalarySettings({ readOnly = false, onSaved }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
   const [error, setError] = useState(null);
+  const [editing, setEditing] = useState(false);
+  const [back, setBack] = useState(false);          // the form was open just before
 
   function load(s) {
     setCurrent(s);
@@ -32,13 +33,28 @@ export default function SalarySettings({ readOnly = false, onSaved }) {
   }, []);
 
   if (!current) {
-    return <div style={{ ...card, color: error ? 'oklch(0.5 0.15 25)' : MUTED }}>{error || 'Loading salary…'}</div>;
+    return <div style={{ ...card, color: error ? 'var(--over)' : MUTED }}>{error || 'Loading salary…'}</div>;
+  }
+
+  if (readOnly || (current.salary != null && !editing)) {
+    return (
+      <PlanCard title="Monthly salary" msg={msg} back={back} onEdit={readOnly ? undefined : () => { setMsg(null); setEditing(true); }}>
+        <PlanRow name="Each month" note={!salaryHidden && current.since && <span style={{ color: MUTED }}>since {monthLabel(current.since)}</span>}
+                 value={current.salary == null ? null : salaryHidden ? MASK : fmtINR(Number(current.salary))} />
+      </PlanCard>
+    );
+  }
+
+  function close() {
+    setEditing(false);
+    setBack(true);
+    setError(null);
   }
 
   const saved = current.salary == null ? '' : String(Number(current.salary));
   const valid = Number(value) > 0;
   const changed = value !== saved || allMonths;
-  const canSave = !readOnly && !busy && !salaryHidden && valid && changed;
+  const canSave = !busy && !salaryHidden && valid && changed;
 
   async function save(e) {
     e.preventDefault();
@@ -48,10 +64,11 @@ export default function SalarySettings({ readOnly = false, onSaved }) {
       const updated = await saveSalary(Number(value), allMonths);
       load(updated);
       setMsg(allMonths || current.salary == null ? 'Saved — applies to every month.' : `Saved — applies from ${monthLabel(current.month)}.`);
+      close();
       onSaved?.();
       setTimeout(() => setMsg(null), 3000);
     } catch (err) {
-      setError(err.status === 403 ? 'Read-only demo — sign in as owner to change the salary.' : err.message);
+      setError(err.message);
     } finally {
       setBusy(false);
     }
@@ -70,42 +87,39 @@ export default function SalarySettings({ readOnly = false, onSaved }) {
         <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
           <div style={{ ...field, width: 'auto', minWidth: 180, color: MUTED }}>{MASK}</div>
           <button type="button" onClick={toggleSalary}
-                  style={{ padding: '8px 14px', borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: 'pointer',
-                           border: '1px solid oklch(0.88 0.006 260)', background: '#fff' }}>
+                  style={{ ...plainButton, ...small }}>
             Show to edit
           </button>
         </div>
       ) : (
         <div style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
           <div style={{ position: 'relative', flex: '0 1 220px' }}>
-            <span style={{ position: 'absolute', left: 10, top: 8, fontSize: 14, color: MUTED }}>₹</span>
+            <span style={{ position: 'absolute', left: 10, top: 0, bottom: 0, display: 'flex', alignItems: 'center', fontSize: 14, color: MUTED }}>₹</span>
             <input aria-label="Monthly salary" type="number" min="1" step="any" inputMode="decimal"
-                   value={value} disabled={readOnly} placeholder="e.g. 100000"
+                   value={value} placeholder="e.g. 100000"
                    onChange={(e) => setValue(e.target.value)} style={{ ...field, paddingLeft: 24 }} />
           </div>
           {current.salary != null && (
             <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, color: MUTED }}>
-              <input type="checkbox" checked={allMonths} disabled={readOnly} onChange={(e) => setAllMonths(e.target.checked)} />
+              <input type="checkbox" checked={allMonths} onChange={(e) => setAllMonths(e.target.checked)} />
               Use for all months (replaces earlier salaries)
             </label>
           )}
           {current.since && (
-            <span style={{ fontSize: 12.5, color: MUTED }}>{fmtINR(Number(current.salary))} since {monthLabel(current.since)}</span>
+            <span style={{ fontSize: 13, color: MUTED }}>{fmtINR(Number(current.salary))} since {monthLabel(current.since)}</span>
           )}
         </div>
       )}
 
       <div style={{ marginTop: 14, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
         <button type="submit" disabled={!canSave}
-                style={{ padding: '9px 18px', borderRadius: 9, border: 'none', fontSize: 14, fontWeight: 600,
-                         cursor: canSave ? 'pointer' : 'default',
-                         background: canSave ? 'oklch(0.55 0.12 150)' : 'oklch(0.9 0.01 150)',
-                         color: canSave ? '#fff' : 'oklch(0.6 0.02 150)' }}>
+                style={{ ...mainButton, ...(canSave ? null : off) }}>
           {busy ? 'Saving…' : 'Save salary'}
         </button>
-        {readOnly && <span style={{ fontSize: 13, color: MUTED }}>Demo is read-only.</span>}
-        {msg && <span style={{ fontSize: 13, fontWeight: 600, color: 'oklch(0.5 0.12 150)' }}>{msg}</span>}
-        {error && <span role="alert" style={{ fontSize: 13, color: 'oklch(0.5 0.15 25)' }}>{error}</span>}
+        {current.salary != null && !busy && (
+          <button type="button" onClick={() => { load(current); close(); }} style={plainButton}>Cancel</button>
+        )}
+        {error && <span role="alert" style={{ fontSize: 13, color: 'var(--over)' }}>{error}</span>}
       </div>
     </form>
   );

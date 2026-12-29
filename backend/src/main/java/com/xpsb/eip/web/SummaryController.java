@@ -3,8 +3,11 @@ package com.xpsb.eip.web;
 import com.xpsb.eip.categorization.Categories;
 import com.xpsb.eip.service.BadRequestException;
 import com.xpsb.eip.service.SummaryService;
+import com.xpsb.eip.service.model.Attention;
+import com.xpsb.eip.service.model.BudgetVsActualItem;
 import com.xpsb.eip.service.model.CategoryAverages;
 import com.xpsb.eip.service.model.CategoryTotals;
+import com.xpsb.eip.service.model.Commitments;
 import com.xpsb.eip.web.dto.BudgetVsActualResponse;
 import com.xpsb.eip.web.dto.ByCategoryResponse;
 import com.xpsb.eip.web.dto.BySubcategoryResponse;
@@ -39,17 +42,25 @@ public class SummaryController {
     public BudgetVsActualResponse budgetVsActual(@RequestParam(value = "month", required = false) YearMonth requested) {
         YearMonth month = requested == null ? summaryService.currentMonth() : requested;   // none: the server's month
         var meta = summaryService.projectionMeta(month);
-        var items = summaryService.budgetVsActual(month).stream()
+        var lines = summaryService.budgetVsActual(month);
+        var items = lines.stream()
                 .map(i -> new BudgetVsActualResponse.Item(
                         i.category(), i.budget(), i.actual(), i.delta(),
                         i.pctUsed(), i.goalType(), i.status(),
                         i.projectedActual(), i.projectedPctUsed(), i.projectedStatus(),
-                        Categories.FIXED.contains(i.category()), i.fromSetAsides()))
+                        Categories.FIXED.contains(i.category()), i.fromSetAsides(),
+                        attentionOf(i, meta.partialMonth())))
                 .toList();
         return new BudgetVsActualResponse(month.toString(), CURRENCY,
                 meta.partialMonth(), meta.daysElapsed(), meta.daysInMonth(),
                 meta.lastEntry() == null ? null : meta.lastEntry().toString(), meta.behindDays(), meta.behind(),
-                items);
+                Commitments.of(lines), items);
+    }
+
+    /** Null when there's nothing to say. */
+    private static Attention attentionOf(BudgetVsActualItem item, boolean monthRunning) {
+        Attention attention = Attention.of(item, monthRunning);
+        return attention == Attention.NONE ? null : attention;
     }
 
     @GetMapping("/summary/by-category")

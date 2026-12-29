@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import BudgetVsActual from './BudgetVsActual.jsx';
 import MonthPicker from './MonthPicker.jsx';
 import CategoryAverages from './CategoryAverages.jsx';
@@ -42,14 +42,15 @@ const onScreen = (container) => container.textContent + ' '
 
 const item = (over) => ({
   category: 'Eat Out/Order', budget: 8000, actual: 2100, delta: 5900, pctUsed: 26.3, goalType: 'cap',
-  status: 'UNDER', projectedActual: 9300, projectedPctUsed: 116.3, projectedStatus: 'OVER', ...over,
+  status: 'UNDER', projectedActual: 9300, projectedPctUsed: 116.3, projectedStatus: 'OVER', attention: 'HEADING_OVER', ...over,
 });
 const BVA = {
   month: CUR, currency: 'INR', partialMonth: true, daysElapsed: 5, daysInMonth: 31,
   lastEntry: `${CUR}-05`, behindDays: 8, behind: true,
-  items: [item(), item({ category: 'Groceries', projectedStatus: 'UNDER', projectedActual: 3500, fromSetAsides: 1800 }),
-    item({ category: 'Investment', goalType: 'target', status: 'SHORT', projectedStatus: 'MET', delta: -5000, commitment: true }),
-    item({ category: 'Utilities', budget: 2500, actual: 1200, delta: 1300, projectedActual: 2300, projectedStatus: 'UNDER', commitment: true })],
+  items: [item(), item({ category: 'Groceries', projectedStatus: 'UNDER', projectedActual: 3500, fromSetAsides: 1800, attention: null }),
+    item({ category: 'Investment', goalType: 'target', status: 'SHORT', projectedStatus: 'MET', delta: -5000, commitment: true, attention: null }),
+    item({ category: 'Utilities', budget: 2500, actual: 1200, delta: 1300, projectedActual: 2300, projectedStatus: 'UNDER', commitment: true, attention: null })],
+  commitments: { total: 10500, paid: 3300 },
 };
 
 describe('plain language on the Overview', () => {
@@ -57,28 +58,27 @@ describe('plain language on the Overview', () => {
 
   it('budget bars, current month', () => {
     const { container } = render(<BudgetVsActual month={CUR} data={BVA} />);
+    fireEvent.click(screen.getByRole('button', { name: /^Commitments/ }));
     expect(onScreen(container)).not.toMatch(RETIRED);
     expect(container.textContent).toMatch(/Spending vs budget/);
-    expect(container.textContent).toMatch(/Heading over · ₹9,300/);
-    expect(container.textContent).toMatch(/On track · heading for ₹3,500/);
-    expect(container.textContent).toMatch(/so far \(to 5 [A-Z][a-z]{2}\)/);
+    expect(container.textContent).toMatch(/Heading over.*At this pace, about ₹9,300 by month-end\./);
+    expect(container.textContent).toMatch(/So far, to 5 [A-Z][a-z]{2}\./);
   });
 
   it('budget bars, past month', () => {
-    const { container } = render(<BudgetVsActual month="2026-05" data={{ ...BVA, month: '2026-05', partialMonth: false, behind: false }} />);
+    const { container } = render(<BudgetVsActual month="2026-05" data={{ ...BVA, month: '2026-05', partialMonth: false, behind: false,
+      items: [item({ attention: 'OVER', actual: 8400, projectedActual: 8400, delta: -400 }), item({ category: 'Investment', attention: 'SHORT', goalType: 'target', delta: -5000, projectedActual: 2100 })] }} />);
     expect(onScreen(container)).not.toMatch(RETIRED);
-    expect(container.textContent).toMatch(/₹5,900 under/);
+    expect(container.textContent).toMatch(/Over by ₹400.*Short by ₹5,000/);
   });
 
   it('budget bars, current month with no everyday spending recorded yet', () => {
     const data = { ...BVA, daysElapsed: 0, lastEntry: PREV_DAY, behindDays: 3,
-      items: [item({ actual: 0, projectedActual: 0, projectedStatus: 'UNDER' })] };
+      items: [item({ actual: 0, projectedActual: 0, projectedStatus: 'UNDER', attention: null })] };
     const { container } = render(<BudgetVsActual month={CUR} data={data} />);
     expect(onScreen(container)).not.toMatch(RETIRED);
-    expect(container.textContent).toMatch(/no everyday spending recorded yet/);
-    expect(container.textContent).not.toMatch(/so far \(to/);          // no date from last month
-    expect(container.textContent).toMatch(/Nothing yet/);
-    expect(container.textContent).not.toMatch(/heading for ₹0/);
+    expect(container.textContent).toMatch(/No everyday spending recorded yet\./);
+    expect(container.textContent).not.toMatch(/So far, to|At this pace/);   // no date from last month, and no pace yet
   });
 
   it('month picker', () => {
@@ -152,7 +152,7 @@ describe('plain language on every tab (13.2)', () => {
     '/api/ledger': { page: 0, size: 50, hasMore: false, count: 0, totalSpent: 0, totalInvested: 0, lines: [] },
     '/api/months': ['2026-05', CUR],
     '/api/salary': { month: CUR, currency: 'INR', salary: 100000, since: '2025-03' },
-    '/api/budgets': { month: CUR, currency: 'INR', commitmentsSet: true, items: [
+    '/api/budgets': { month: CUR, currency: 'INR', commitmentsSet: true, commitmentsTotal: 2500, everydayTotal: 9500, items: [
       { category: 'Eat Out/Order', goalType: 'cap', budget: 9500, since: '2025-03', typical: 6240, suggested: 6500, commitment: false },
       { category: 'Bills', goalType: 'cap', budget: 2500, since: '2025-03', typical: 2100, suggested: 2500, commitment: true }] },
     '/api/plan': { month: CUR, currency: 'INR', salary: 100000, commitmentsSet: true, commitments: 52000, setAsides: 7000,
@@ -169,20 +169,20 @@ describe('plain language on every tab (13.2)', () => {
     global.fetch = api();
     const { container } = render(<PrivacyProvider><Home onGo={() => {}} onAdd={() => {}} onNothingSince={() => {}} /></PrivacyProvider>);
     await screen.findByText('Needs attention');
-    await screen.findByText(/a day/);
+    await screen.findByText(/left for 26 days/);
     expect(onScreen(container)).not.toMatch(RETIRED);
   });
 
   const WEEK = { start: '2026-12-14', end: '2026-12-20', lastEntry: '2026-12-19', everythingIn: false, spent: 7450, overCommitments: [{ category: 'Utilities', amount: 600 }], allowed: 9300, compared: true,
     above: { category: 'Eat Out/Order', spent: 4000, usual: 2100, amount: 1900 },
-    headingOver: [{ category: 'Bills', budget: 3500, commitment: true }], perDay: 1100, over: null };
+    headingOver: [{ category: 'Bills', budget: 3500, commitment: true }] };
   const WRAP_UP = { month: '2026-05', lastEntry: '2026-05-28', everythingIn: false, notRecorded: ['Bills', 'Rent'],
     kept: { pct: 28.5, investedPct: 20, unspentPct: 8.5, targetPct: 20, overspent: null }, flexibleLeft: 3200, compared: true,
     different: [{ category: 'Transport', amount: 2300 }, { category: 'Groceries', amount: -1400 }],
     setAsides: [{ id: 1, name: 'Phone', added: 2500, paid: 0, balance: 17500 }], overBudget: ['Transport'] };
 
   it("the week's check-in and the month's wrap-up on Home, with the salary shown and hidden (13.4 part D)", async () => {
-    const cards = [{ week: WEEK, wrapUp: null, backupDaysAgo: 5 }, { week: { ...WEEK, everythingIn: true, above: null, headingOver: [], perDay: null, over: 4000 } },
+    const cards = [{ week: WEEK, wrapUp: null, backupDaysAgo: 5 }, { week: { ...WEEK, everythingIn: true, above: null, headingOver: [] } },
       { week: null, wrapUp: WRAP_UP, backupDaysAgo: null },
       { wrapUp: { ...WRAP_UP, flexibleLeft: -900, different: [], kept: { ...WRAP_UP.kept, unspentPct: -3.5 } } },
       { wrapUp: { ...WRAP_UP, everythingIn: true, notRecorded: [], kept: { ...WRAP_UP.kept, overspent: 1000 } } }];
@@ -191,6 +191,8 @@ describe('plain language on every tab (13.2)', () => {
       for (const card of cards) {
         global.fetch = routeFetch({ ...apiRoutes(), '/api/check-in': card });
         const { container, unmount } = render(<PrivacyProvider><Home onGo={() => {}} onAdd={() => {}} onNothingSince={() => {}} /></PrivacyProvider>);
+        const row = await screen.findByRole('region', { name: /Your week|wrapped up/ });
+        fireEvent.click(within(row).getByRole('button', { name: 'Check' }));
         await screen.findByRole('button', { name: 'Done' });
         expect(onScreen(container)).not.toMatch(RETIRED);
         unmount();
@@ -221,11 +223,13 @@ describe('plain language on every tab (13.2)', () => {
   it('Plan', async () => {
     global.fetch = api();
     const { container } = render(<PrivacyProvider><Plan /></PrivacyProvider>);
-    await screen.findByText('Your profile');
-    await screen.findAllByText(/Typical month/);
+    const buttons = await waitFor(() => { const b = screen.getAllByRole('button', { name: /^Edit/ }); expect(b).toHaveLength(4); return b; });
     await screen.findByRole('status');                // this month's plan, its everyday warning included
     await screen.findByText(/Your big months added/);   // set-asides
     await screen.findByText(/Closed from/);
+    expect(onScreen(container)).not.toMatch(RETIRED);
+    buttons.forEach((b) => fireEvent.click(b));         // and every form open
+    await screen.findAllByText(/Typical month/);
     expect(onScreen(container)).not.toMatch(RETIRED);
   });
 

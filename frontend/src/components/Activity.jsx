@@ -3,6 +3,7 @@ import { useApi } from '../api/useApi.js';
 import ReviewQueue from './ReviewQueue.jsx';
 import SplitReview from './SplitReview.jsx';
 import Transactions from './Transactions.jsx';
+import { card } from '../lib/ui.js';
 
 const count = (n, what) => `${n} ${what}${n === 1 ? '' : 's'}`;
 
@@ -25,10 +26,9 @@ export default function Activity({ refreshKey = 0, readOnly = false, onChanged }
         <section aria-label="To review" style={{ marginBottom: 16 }}>
           <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open}
                   style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, cursor: 'pointer',
-                           background: '#fff', border: '1px solid oklch(0.92 0.004 260)', borderRadius: 12, padding: '14px 18px',
-                           font: 'inherit', fontSize: 15, fontWeight: 700, color: 'oklch(0.28 0.01 260)', textAlign: 'left' }}>
-            <span>To review <span style={{ fontWeight: 500, color: 'oklch(0.52 0.012 260)' }}>· {waiting} · optional</span></span>
-            <span aria-hidden="true" style={{ color: 'oklch(0.55 0.012 260)', fontSize: 13, whiteSpace: 'nowrap' }}>{open ? 'Hide ▴' : 'Show ▾'}</span>
+                           ...card, padding: '14px 18px', fontSize: 16, fontWeight: 700, textAlign: 'left' }}>
+            <span>To review <span style={{ fontWeight: 500, color: 'var(--muted)' }}>· {waiting} · optional</span></span>
+            <span aria-hidden="true" style={{ color: 'var(--muted)', fontSize: 13, whiteSpace: 'nowrap' }}>{open ? 'Hide ▴' : 'Show ▾'}</span>
           </button>
           {open && (
             <div style={{ marginTop: 14, display: 'grid', gap: 16 }}>

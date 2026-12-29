@@ -8,12 +8,16 @@ import NeedsAttention from './NeedsAttention.jsx';
 import SafeToSpend from './SafeToSpend.jsx';
 import TransactionDrawer from './TransactionDrawer.jsx';
 import WrapUp from './WrapUp.jsx';
+import { linkButton } from '../lib/ui.js';
 
 /**
- * Home (Phase 13.2), the current month only: how much can I safely spend today, can I afford
- * this, and what needs my attention — on the first screen of a phone. Past months are in Insights.
- * Above them, until it's done, last month's wrap-up or the week's check-in (13.4 part D), never both:
- * the server picks. `readOnly` (the demo) shows it without Done.
+ * Home (Phase 13.2), the current month only: how much can I safely spend today, what needs my
+ * attention, and can I afford this — on the first screen of a phone. Past months are in Insights.
+ * Under the number (Phase 14), until it's done, one row for last month's wrap-up or the week's check-in
+ * (13.4 part D), never both: the server picks. `readOnly` (the demo) shows it without Done.
+ *
+ * The page has one order for every size. A wide screen puts the middle part beside the rest, so turning a
+ * tablet moves nothing in the page and what was typed stays.
  */
 export default function Home({ refreshKey = 0, mobile = false, readOnly = false, onAdd, onNothingSince, onGo }) {
   // No month in the asks: the server's clock decides what "this month" is (UTC on the demo, so
@@ -47,21 +51,19 @@ export default function Home({ refreshKey = 0, mobile = false, readOnly = false,
 
   return (
     <>
-      {shown && wrapUp && <WrapUp key={key} data={wrapUp} folded={mobile} {...cardProps} onOpenPlan={() => onGo('plan')} />}
-      {shown && !wrapUp && <CheckIn key={key} week={week} {...cardProps} />}
-      {month && !cardAsks && <FreshnessBanner month={month} data={bva.data} onAdd={onAdd} onNothingSince={onNothingSince} compact />}
-      <div style={{ display: 'grid', gridTemplateColumns: mobile ? 'minmax(0,1fr)' : 'minmax(0,1fr) minmax(0,1fr)', gap: 12, alignItems: 'start' }}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
-          <SafeToSpend data={salary.data} onSetSalary={() => onGo('plan')} />
-          <AffordCheck />
+      <div style={{ display: 'grid', gap: 12, alignItems: 'start',
+                    ...(mobile ? { gridTemplateColumns: 'minmax(0,1fr)' } : { gridTemplateColumns: 'repeat(2, minmax(0,1fr))', gridTemplateRows: 'auto 1fr' }) }}>
+        <SafeToSpend data={salary.data} onSetSalary={() => onGo('plan')} />
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0, ...(mobile ? null : { gridColumn: 2, gridRow: '1 / span 2' }) }}>
+          {shown && wrapUp && <WrapUp key={key} data={wrapUp} {...cardProps} onOpenPlan={() => onGo('plan')} />}
+          {shown && !wrapUp && <CheckIn key={key} week={week} {...cardProps} />}
+          {month && !cardAsks && <FreshnessBanner month={month} data={bva.data} onAdd={onAdd} onNothingSince={onNothingSince} compact />}
+          <NeedsAttention insights={insights.data} onOpenCategory={setDrilldown} onSeeAll={() => onGo('insights')} />
         </div>
-        <NeedsAttention insights={insights.data} onOpenCategory={setDrilldown} onSeeAll={() => onGo('insights')} />
+        <AffordCheck fold={mobile} />
       </div>
       <div style={{ marginTop: 18, textAlign: 'center' }}>
-        <button type="button" onClick={() => onGo('insights')}
-                style={{ padding: 0, border: 'none', background: 'none', cursor: 'pointer', fontSize: 14, fontWeight: 600, color: 'oklch(0.45 0.1 255)' }}>
-          This month in detail →
-        </button>
+        <button type="button" onClick={() => onGo('insights')} style={linkButton}>This month in detail →</button>
       </div>
       {drilldown && month && (
         <TransactionDrawer month={month} category={drilldown} txnType="expense" onClose={() => setDrilldown(null)} />

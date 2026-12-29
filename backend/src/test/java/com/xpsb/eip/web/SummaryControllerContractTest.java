@@ -133,7 +133,11 @@ class SummaryControllerContractTest {
                 .andExpect(jsonPath("$.items[0].commitment").value(false))   // 13.3: everyday budget
                 .andExpect(jsonPath("$.items[1].goalType").value("target"))
                 .andExpect(jsonPath("$.items[1].status").value("MET"))
-                .andExpect(jsonPath("$.items[1].commitment").value(true));   // a fixed category's commitment
+                .andExpect(jsonPath("$.items[1].commitment").value(true))    // a fixed category's commitment
+                .andExpect(jsonPath("$.items[0].attention").value("OVER"))
+                .andExpect(jsonPath("$.items[1].attention").isEmpty())
+                .andExpect(jsonPath("$.commitments.total").value(23000.00))
+                .andExpect(jsonPath("$.commitments.paid").value(23000.00));
     }
 
     @Test
@@ -155,7 +159,9 @@ class SummaryControllerContractTest {
                 .andExpect(jsonPath("$.items[0].projectedActual").isNumber())
                 .andExpect(jsonPath("$.items[0].projectedActual").value(9300.00))
                 .andExpect(jsonPath("$.items[0].projectedPctUsed").value(116.3))
-                .andExpect(jsonPath("$.items[0].projectedStatus").value("OVER"));  // on pace to breach
+                .andExpect(jsonPath("$.items[0].projectedStatus").value("OVER"))   // on pace to breach
+                .andExpect(jsonPath("$.items[0].attention").value("HEADING_OVER"))
+                .andExpect(jsonPath("$.commitments").isEmpty());
     }
 
     @Test

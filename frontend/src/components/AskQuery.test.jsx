@@ -26,6 +26,18 @@ describe('AskQuery', () => {
     expect(screen.getByText('category_breakdown(month=2026-07)')).toBeTruthy();
   });
 
+  test('the example questions ask about the last full month', () => {
+    vi.useFakeTimers({ now: new Date(2027, 0, 5), toFake: ['Date'] });
+    try {
+      render(<AskQuery />);
+      const examples = screen.getAllByRole('button').map((b) => b.textContent).filter((t) => t.endsWith('?'));
+      expect(examples).toHaveLength(3);
+      examples.forEach((t) => expect(t).toMatch(/ in December 2026\?$/));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test("a 503 surfaces the server's explanation, not a raw status", async () => {
     global.fetch = vi.fn(() => Promise.resolve({
       ok: false, status: 503, statusText: 'Service Unavailable',

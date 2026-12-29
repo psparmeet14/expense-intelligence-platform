@@ -3,10 +3,10 @@ import { useApi } from '../api/useApi.js';
 import { reviewSplit } from '../api/split.js';
 import { fmtINR } from '../lib/format.js';
 import SubcategorySelect from './SubcategorySelect.jsx';
+import { MUTED, RED, caption, card, field, mainButton, off, plainButton, small, tag } from '../lib/ui.js';
 
-const MUTED = 'oklch(0.52 0.012 260)';
-const field = { padding: '4px 6px', borderRadius: 6, border: '1px solid oklch(0.88 0.006 260)', fontSize: 13, boxSizing: 'border-box' };
-const btn = { padding: '5px 10px', borderRadius: 7, border: '1px solid transparent', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' };
+const box = { ...field, width: 'auto', padding: '6px 8px', fontSize: 13 };
+const btn = { ...plainButton, ...small };
 
 /** Integer paise — exact money math client-side (mirrors the server's BigDecimal gate). */
 const paise = (v) => Math.round(Number(v || 0) * 100);
@@ -54,14 +54,14 @@ function SplitCard({ entry, taxonomy, onDone, readOnly }) {
   }
 
   return (
-    <div style={{ border: '1px solid oklch(0.92 0.004 260)', borderRadius: 10, padding: '12px 14px', marginBottom: 12, opacity: busy ? 0.45 : 1 }}>
+    <div style={{ border: '1px solid var(--line)', borderRadius: 10, padding: '12px 14px', marginBottom: 12, opacity: busy ? 0.45 : 1 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', alignItems: 'baseline' }}>
         <div style={{ minWidth: 0 }}>
-          <span style={{ fontSize: 12.5, fontWeight: 600, color: 'oklch(0.42 0.01 260)', marginRight: 8, fontVariantNumeric: 'tabular-nums' }}>{entry.date}</span>
-          <span style={{ fontSize: 13, color: 'oklch(0.34 0.01 260)', wordBreak: 'break-word' }}>{entry.description}</span>
+          <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)', marginRight: 8, fontVariantNumeric: 'tabular-nums' }}>{entry.date}</span>
+          <span style={{ fontSize: 13, color: 'var(--text)', wordBreak: 'break-word' }}>{entry.description}</span>
         </div>
         <div style={{ fontSize: 14, fontWeight: 700, whiteSpace: 'nowrap' }}>
-          {fmtINR(entry.amount)} <span style={{ fontSize: 11.5, fontWeight: 500, color: MUTED }}>· {entry.category}</span>
+          {fmtINR(entry.amount)} <span style={{ fontSize: 12, fontWeight: 500, color: MUTED }}>· {entry.category}</span>
         </div>
       </div>
 
@@ -69,42 +69,39 @@ function SplitCard({ entry, taxonomy, onDone, readOnly }) {
         {items.map((it, idx) => (
           <div key={idx} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <input aria-label={`Item ${idx + 1} label`} value={it.label} placeholder="item"
-                   onChange={(e) => update(idx, { label: e.target.value })} style={{ ...field, flex: '1 1 140px' }} />
+                   onChange={(e) => update(idx, { label: e.target.value })} style={{ ...box, flex: '1 1 140px' }} />
             <input aria-label={`Item ${idx + 1} amount`} type="number" min="0" step="0.01" value={it.amount} placeholder="0.00"
-                   onChange={(e) => update(idx, { amount: e.target.value })} style={{ ...field, width: 96, textAlign: 'right' }} />
+                   onChange={(e) => update(idx, { amount: e.target.value })} style={{ ...box, width: 96, textAlign: 'right' }} />
             <SubcategorySelect category={entry.category} taxonomy={taxonomy}
                                value={it.subcategory} onChange={(v) => update(idx, { subcategory: v })} />
             <button type="button" aria-label={`Remove item ${idx + 1}`} onClick={() => remove(idx)} disabled={busy}
-                    style={{ ...btn, background: '#fff', color: MUTED, borderColor: 'oklch(0.9 0.004 260)', padding: '3px 8px' }}>✕</button>
+                    style={{ ...btn, color: MUTED, padding: '4px 9px' }}>✕</button>
           </div>
         ))}
       </div>
 
       <div style={{ marginTop: 10, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
         <button type="button" onClick={add} disabled={busy}
-                style={{ ...btn, background: '#fff', color: 'oklch(0.4 0.012 260)', borderColor: 'oklch(0.88 0.006 260)' }}>
+                style={btn}>
           + item
         </button>
         <span aria-label="remaining balance"
-              style={{ fontSize: 12.5, fontWeight: 700, padding: '3px 10px', borderRadius: 999, fontVariantNumeric: 'tabular-nums',
-                       background: remaining === 0 ? 'oklch(0.95 0.04 150)' : 'oklch(0.95 0.04 60)',
-                       color: remaining === 0 ? 'oklch(0.42 0.1 150)' : 'oklch(0.45 0.12 60)' }}>
+              style={{ ...tag(remaining === 0 ? 'left' : 'heading'), fontSize: 13, padding: '3px 10px', fontVariantNumeric: 'tabular-nums' }}>
           {remaining === 0 ? 'balanced ✓' : `${fmtINR(Math.abs(remaining) / 100)} ${remaining > 0 ? 'remaining' : 'over'}`}
         </span>
         <span style={{ flex: 1 }} />
         <button type="button" disabled={confirmDisabled} onClick={() => act('CONFIRM')}
                 title={readOnly ? 'Demo is read-only' : confirmDisabled && !busy ? 'Items must sum to the row amount exactly' : undefined}
-                style={{ ...btn, background: confirmDisabled ? 'oklch(0.94 0.01 150)' : 'oklch(0.55 0.12 150)',
-                         color: confirmDisabled ? 'oklch(0.6 0.02 150)' : '#fff' }}>
+                style={{ ...mainButton, ...small, ...(confirmDisabled ? off : null) }}>
           Confirm split
         </button>
         <button type="button" disabled={readOnly || busy} onClick={() => act('REJECT')}
                 title={readOnly ? 'Demo is read-only' : undefined}
-                style={{ ...btn, background: '#fff', color: readOnly ? 'oklch(0.7 0.05 25)' : 'oklch(0.5 0.13 25)', borderColor: 'oklch(0.85 0.05 25)', cursor: readOnly ? 'default' : 'pointer' }}>
+                style={{ ...btn, color: RED, ...(readOnly ? off : null) }}>
           Don't split
         </button>
       </div>
-      {error && <div style={{ marginTop: 6, fontSize: 12, color: 'oklch(0.5 0.15 25)' }}>{error}</div>}
+      {error && <div style={{ marginTop: 6, fontSize: 12, color: 'var(--over)' }}>{error}</div>}
     </div>
   );
 }
@@ -126,13 +123,13 @@ export default function SplitReview({ readOnly = false, onDone }) {
   if (entries.length === 0) return null;
 
   return (
-    <div style={{ background: '#fff', border: '1px solid oklch(0.92 0.004 260)', borderRadius: 12, padding: '16px 18px' }}>
+    <div style={card}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
         <div>
-          <div style={{ fontSize: 12, fontWeight: 600, letterSpacing: '.06em', textTransform: 'uppercase', color: MUTED }}>Splits</div>
+          <div style={caption}>Splits</div>
           <h2 style={{ margin: '2px 0 0', fontSize: 18, fontWeight: 700 }}>Proposed line-item splits — {entries.length}</h2>
         </div>
-        <div style={{ fontSize: 12.5, color: MUTED }}>
+        <div style={{ fontSize: 13, color: MUTED }}>
           Items must sum to the row amount exactly · the row itself is never changed
         </div>
       </div>

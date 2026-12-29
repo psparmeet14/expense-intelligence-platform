@@ -42,13 +42,13 @@ describe('the app when the Mac may be asleep', () => {
 
   const pass = (ms) => act(() => vi.advanceTimersByTimeAsync(ms));
   const backToTheApp = () => act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
-  const figures = () => screen.queryByText('1,200 a day', { exact: false });
+  const figures = () => screen.queryByText('₹1,200');
   const cantReach = () => screen.findByRole('heading', { name: "Can't reach your Mac" });
   const asked = (path) => global.fetch.mock.calls.filter(([u]) => String(u).endsWith(path)).length;
 
   async function openAwake() {
     const view = render(<App />);
-    await screen.findByText('1,200 a day', { exact: false });
+    await screen.findByText('₹1,200');
     await waitFor(() => expect(window.localStorage.getItem('eip.kept /api/entries/usuals')).toBeTruthy());
     return view;
   }
@@ -174,7 +174,8 @@ describe('the app when the Mac may be asleep', () => {
   it('a half-typed change on a page is still there when the Mac is back', async () => {
     await openAwake();
     fireEvent.click(screen.getByRole('button', { name: 'Plan' }));
-    fireEvent.change(await screen.findByDisplayValue('1990'), { target: { value: '1985' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit your profile' }));
+    fireEvent.change(screen.getByDisplayValue('1990'), { target: { value: '1985' } });
     mac.mode = 'asleep';
     await backToTheApp();
     await pass(2500);
@@ -189,7 +190,7 @@ describe('the app when the Mac may be asleep', () => {
   it('a page nothing was typed on is read again when the Mac is back', async () => {
     await openAwake();
     fireEvent.click(screen.getByRole('button', { name: 'Plan' }));
-    await screen.findByDisplayValue('1990');
+    await screen.findByText('1990');
     mac.mode = 'asleep';
     await backToTheApp();
     await pass(2500);
@@ -197,7 +198,7 @@ describe('the app when the Mac may be asleep', () => {
     const before = asked('/api/profile');
     mac.mode = null;
     await pass(30000);
-    await screen.findByDisplayValue('1990');
+    await screen.findByText('1990');
     expect(asked('/api/profile')).toBe(before + 1);
   });
 
@@ -236,7 +237,7 @@ describe('the app when the Mac may be asleep', () => {
     expect(screen.queryByRole('button', { name: '+ Add expense' })).toBeNull();
     mac.mode = null;
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    await screen.findByText('1,200 a day', { exact: false });
+    await screen.findByText('₹1,200');
   });
 
   it('a slow answer: adding is offered while it asks', async () => {
@@ -299,7 +300,7 @@ describe('the app when the Mac may be asleep', () => {
     global.fetch = vi.fn((url, opts) => (String(url).endsWith('/api/entries/usuals')
       ? new Promise((resolve) => { answer = () => resolve({ ok: true, status: 200, json: () => Promise.resolve([]) }); }) : real(url, opts)));
     render(<App />);
-    await screen.findByText('1,200 a day', { exact: false });
+    await screen.findByText('₹1,200');
     me = SIGNED_OUT;
     fireEvent.click(screen.getByRole('button', { name: /^Account/ }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Log out' }));
@@ -311,7 +312,7 @@ describe('the app when the Mac may be asleep', () => {
   it('outside the home build nothing is kept: a failed save says so, as before', async () => {
     vi.stubEnv('VITE_HOME', '');
     render(<App />);
-    await screen.findByText('1,200 a day', { exact: false });
+    await screen.findByText('₹1,200');
     fireEvent.click(screen.getByRole('button', { name: '+ Add expense' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Filter coffee ₹37' }));
     mac.mode = 'asleep';

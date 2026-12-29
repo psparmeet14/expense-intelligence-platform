@@ -1,10 +1,9 @@
 import { useApi } from '../api/useApi.js';
 import { fmtINR } from '../lib/format.js';
 import { usePrivacy } from '../lib/privacy.jsx';
+import { MUTED, card } from '../lib/ui.js';
 
-const MUTED = 'oklch(0.52 0.012 260)';
-const card = { background: '#fff', border: '1px solid oklch(0.92 0.004 260)', borderRadius: 12, padding: '16px 18px' };
-const cardLabel = { fontSize: 12, fontWeight: 600, letterSpacing: '.06em', textTransform: 'uppercase', color: 'oklch(0.6 0.012 260)' };
+const cardLabel = { fontSize: 12, fontWeight: 600, letterSpacing: '.06em', textTransform: 'uppercase', color: 'var(--muted)' };
 
 /** Up to one decimal, as the server sends it (19.6%, 20%) — rounding 19.6 to "20%" would read as the target. */
 export function pct(v) { return v == null ? '—' : `${Number(Number(v).toFixed(1))}%`; }
@@ -22,8 +21,8 @@ export default function FinancialHealth({ refreshKey = 0 }) {
   const stat = (title, value, sub) => (
     <div style={card}>
       <div style={cardLabel}>{title}</div>
-      <div style={{ fontSize: 24, fontWeight: 700, marginTop: 6 }}>{value}</div>
-      {sub && <div style={{ fontSize: 12.5, color: MUTED, marginTop: 2 }}>{sub}</div>}
+      <div style={{ fontSize: 22, fontWeight: 700, marginTop: 6 }}>{value}</div>
+      {sub && <div style={{ fontSize: 13, color: MUTED, marginTop: 2 }}>{sub}</div>}
     </div>
   );
   const essential = recap?.essentialTotal ?? 0;

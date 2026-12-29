@@ -8,7 +8,7 @@ export default function SubcategorySelect({ category, taxonomy, value, onChange,
   const options = (taxonomy && taxonomy[category]) || [];
 
   if (options.length === 0) {
-    return <span style={{ color: 'oklch(0.6 0.012 260)' }} title="This category has no subcategories">—</span>;
+    return <span style={{ color: 'var(--muted)' }} title="This category has no subcategories">—</span>;
   }
   return (
     <select
@@ -16,7 +16,7 @@ export default function SubcategorySelect({ category, taxonomy, value, onChange,
       value={value ?? ''}
       disabled={disabled}
       onChange={(e) => onChange(e.target.value || null)}
-      style={style ?? { padding: '4px 6px', borderRadius: 6, border: '1px solid oklch(0.88 0.006 260)', background: '#fff', fontSize: 13 }}
+      style={style ?? { padding: '4px 6px', borderRadius: 6, border: '1px solid var(--edge)', background: 'var(--card)', fontSize: 13 }}
     >
       <option value="" disabled>choose…</option>
       {options.map((sub) => (

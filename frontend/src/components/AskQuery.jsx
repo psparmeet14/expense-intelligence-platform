@@ -1,15 +1,19 @@
 import { useState } from 'react';
 import { askQuery } from '../api/query.js';
+import { currentMonth, monthName, previousMonth } from '../lib/format.js';
+import { useIsMobile } from '../lib/useIsMobile.js';
+import { MUTED, card, field, mainButton, off, plainButton } from '../lib/ui.js';
 
-const MUTED = 'oklch(0.52 0.012 260)';
-const card = { background: '#fff', border: '1px solid oklch(0.92 0.004 260)', borderRadius: 12, padding: '18px 20px' };
-const field = { padding: '10px 12px', borderRadius: 8, border: '1px solid oklch(0.88 0.006 260)', fontSize: 14, boxSizing: 'border-box', background: '#fff' };
-
-const EXAMPLES = [
-  'How much did I spend on Groceries in July 2026?',
-  'What is my Eat Out/Order budget vs actual in July 2026?',
-  'What were my biggest Transport expenses in July 2026?',
-];
+/** About the last full month, so they always have an answer. */
+function examples() {
+  const ym = previousMonth(currentMonth());
+  const month = `${monthName(ym)} ${ym.slice(0, 4)}`;
+  return [
+    `How much did I spend on Groceries in ${month}?`,
+    `What is my Eat Out/Order budget vs actual in ${month}?`,
+    `What were my biggest Transport expenses in ${month}?`,
+  ];
+}
 
 /** Render a tool invocation as `tool(k=v, k=v)` for the transparency panel. */
 function fmtTool(t) {
@@ -23,6 +27,7 @@ function fmtTool(t) {
  * "how I got this" panel lists the exact tools the model called, so an answer is auditable.
  */
 export default function AskQuery() {
+  const mobile = useIsMobile();
   const [question, setQuestion] = useState('');
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);   // { answer, toolsUsed }
@@ -54,45 +59,42 @@ export default function AskQuery() {
                placeholder="Ask about your spending…"
                onChange={(e) => setQuestion(e.target.value)} style={{ ...field, flex: 1 }} />
         <button type="submit" disabled={!question.trim() || busy}
-                style={{ padding: '10px 20px', borderRadius: 8, border: 'none', fontSize: 14, fontWeight: 600,
-                         cursor: question.trim() && !busy ? 'pointer' : 'default',
-                         background: question.trim() && !busy ? 'oklch(0.5 0.13 255)' : 'oklch(0.9 0.02 255)',
-                         color: question.trim() && !busy ? '#fff' : 'oklch(0.6 0.03 255)' }}>
+                style={{ ...mainButton, padding: '10px 20px', ...(question.trim() && !busy ? null : off) }}>
           {busy ? 'Asking…' : 'Ask'}
         </button>
       </form>
 
-      <div style={{ marginTop: 10, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-        <span style={{ fontSize: 11.5, color: MUTED, alignSelf: 'center' }}>Try:</span>
-        {EXAMPLES.map((ex) => (
+      {/* One line on a phone, which scrolls sideways: three lines of examples pushed the month down. */}
+      <div style={{ marginTop: 10, display: 'flex', gap: 6, ...(mobile ? { overflowX: 'auto', scrollbarWidth: 'none' } : { flexWrap: 'wrap' }) }}>
+        <span style={{ fontSize: 12, color: MUTED, alignSelf: 'center' }}>Try:</span>
+        {examples().map((ex) => (
           <button key={ex} type="button" onClick={() => setQuestion(ex)} disabled={busy}
-                  style={{ padding: '3px 9px', borderRadius: 999, border: '1px solid oklch(0.88 0.006 260)',
-                           background: '#fff', color: 'oklch(0.4 0.012 260)', fontSize: 12, cursor: 'pointer' }}>
+                  style={{ ...plainButton, padding: '4px 10px', borderRadius: 999, fontSize: 13, fontWeight: 500, flex: 'none' }}>
             {ex}
           </button>
         ))}
       </div>
 
       {error && (
-        <div role="alert" style={{ ...card, marginTop: 16, borderColor: 'oklch(0.8 0.08 25)', color: 'oklch(0.45 0.15 25)', fontSize: 13.5 }}>
+        <div role="alert" style={{ ...card, marginTop: 16, borderColor: 'var(--over)', color: 'var(--over)', fontSize: 14 }}>
           {error}
         </div>
       )}
 
       {result && (
         <div style={{ ...card, marginTop: 16 }}>
-          <div style={{ fontSize: 15, lineHeight: 1.5, color: 'oklch(0.24 0.01 260)', whiteSpace: 'pre-wrap' }}>
+          <div style={{ fontSize: 16, lineHeight: 1.5, color: 'var(--text)', whiteSpace: 'pre-wrap' }}>
             {result.answer}
           </div>
           {result.toolsUsed?.length > 0 && (
-            <div style={{ marginTop: 14, borderTop: '1px solid oklch(0.94 0.004 260)', paddingTop: 10 }}>
+            <div style={{ marginTop: 14, borderTop: '1px solid var(--line)', paddingTop: 10 }}>
               <button type="button" onClick={() => setShowTools((s) => !s)}
                       style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer',
                                fontSize: 12, fontWeight: 600, color: MUTED }}>
                 {showTools ? '▾ ' : '▸ '}How I got this ({result.toolsUsed.length})
               </button>
               {showTools && (
-                <ul style={{ margin: '8px 0 0', paddingLeft: 18, fontSize: 12.5, color: MUTED }}>
+                <ul style={{ margin: '8px 0 0', paddingLeft: 18, fontSize: 13, color: MUTED }}>
                   {result.toolsUsed.map((t, i) => (
                     <li key={i} style={{ marginBottom: 2 }}>
                       <code style={{ fontFamily: 'ui-monospace,Menlo,monospace' }}>{fmtTool(t)}</code>

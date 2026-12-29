@@ -1,12 +1,10 @@
-import { useState } from 'react';
 import { fmtDayShort, fmtINR, listOf, monthName, nextMonth } from '../lib/format.js';
 import { usePrivacy } from '../lib/privacy.jsx';
 import { AskIn, BackupLine, cardButton, CardFrame, cardRow } from './CheckIn.jsx';
+import { MUTED, RED } from '../lib/ui.js';
 
-const MUTED = 'oklch(0.52 0.012 260)';
-const RED = 'oklch(0.5 0.16 25)';
 const subhead = { fontSize: 13, fontWeight: 600, marginTop: 4 };
-const row = { display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0 16px', maxWidth: 460, fontSize: 13.5 };
+const row = { display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0 16px', maxWidth: 460, fontSize: 14 };
 
 /** "28.5% of your salary", with what it's made of. Part of what was invested can come from earlier savings. */
 function Kept({ kept }) {
@@ -34,12 +32,10 @@ const amountOr = (n, word) => (Number(n) > 0 ? `${fmtINR(Number(n))} ${word}` : 
 /**
  * A finished month, wrapped up (Phase 13.4 part D), from /api/check-in on Home and /api/wrap-up in
  * Insights, where it has no buttons and nothing about the month ahead (`past`). What's kept and how the
- * plan went hide with the salary, whether it was over included; spending and set-asides don't. `folded`
- * (a phone's Home) keeps the two lists behind Show more, so that safe to spend stays on the first screen.
+ * plan went hide with the salary, whether it was over included; spending and set-asides don't.
  */
-export default function WrapUp({ data, past = false, folded = false, backupDaysAgo, onAdd, onNothingSince, onDone, onOpenPlan }) {
+export default function WrapUp({ data, past = false, backupDaysAgo, onAdd, onNothingSince, onDone, onOpenPlan }) {
   const { salaryHidden } = usePrivacy();
-  const [open, setOpen] = useState(!folded);
   const name = monthName(data.month);
   const missing = data.notRecorded;
   const asks = !data.everythingIn || missing.length > 0;
@@ -50,18 +46,22 @@ export default function WrapUp({ data, past = false, folded = false, backupDaysA
   const left = data.flexibleLeft == null ? null : Number(data.flexibleLeft);
 
   return (
-    <CardFrame title={`${name}, wrapped up`} onDone={onDone}>
-      {past
-        ? gaps && <div style={{ color: MUTED }}>{gaps}</div>
-        : asks
-          ? <AskIn onAdd={onAdd} onNothingSince={data.everythingIn ? undefined : onNothingSince}><strong>Is everything in for {name}?</strong> {gaps}</AskIn>
-          : <div>Everything's in for {name}.</div>}
+    <CardFrame title={`${name}, wrapped up`} ready={past ? undefined : `Your ${name} wrap-up is ready`}
+               now={!past && (asks || backupDaysAgo != null) && (
+                 <>
+                   {asks && (
+                     <AskIn onAdd={onAdd} onNothingSince={data.everythingIn ? undefined : onNothingSince}>{gaps} <strong>Is everything in for {name}?</strong></AskIn>
+                   )}
+                   <BackupLine daysAgo={backupDaysAgo} />
+                 </>
+               )} onDone={onDone}>
+      {past ? gaps && <div style={{ color: MUTED }}>{gaps}</div> : !asks && <div>Everything's in for {name}.</div>}
 
       {salaryHidden
         ? (data.kept || left != null) && <div style={{ color: MUTED }}>What you kept, and how your plan went, are hidden with your salary.</div>
         : <>{data.kept && <Kept kept={data.kept} />}{left != null && <AgainstThePlan left={left} />}</>}
 
-      {open && data.different.length > 0 && (
+      {data.different.length > 0 && (
         <div>
           <div style={subhead}>What was different from a typical month</div>
           {data.different.map((d) => {
@@ -70,9 +70,9 @@ export default function WrapUp({ data, past = false, folded = false, backupDaysA
           })}
         </div>
       )}
-      {open && data.compared && data.different.length === 0 && <div style={{ color: MUTED }}>Every category was close to its typical month.</div>}
+      {data.compared && data.different.length === 0 && <div style={{ color: MUTED }}>Every category was close to its typical month.</div>}
 
-      {open && data.setAsides.length > 0 && (
+      {data.setAsides.length > 0 && (
         <div>
           <div style={subhead}>Set-asides</div>
           {data.setAsides.map((s) => (
@@ -84,13 +84,6 @@ export default function WrapUp({ data, past = false, folded = false, backupDaysA
         </div>
       )}
 
-      {folded && (data.different.length > 0 || data.setAsides.length > 0) && (
-        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}
-                style={{ alignSelf: 'flex-start', padding: 0, border: 'none', background: 'none', cursor: 'pointer', font: 'inherit', fontSize: 13.5, fontWeight: 600, color: 'oklch(0.45 0.1 255)' }}>
-          {open ? 'Show less' : 'Show more'}
-        </button>
-      )}
-
       {!past && data.overBudget.length > 0 && (
         <div style={cardRow}>
           <span>
@@ -100,7 +93,6 @@ export default function WrapUp({ data, past = false, folded = false, backupDaysA
           {onOpenPlan && <button type="button" onClick={onOpenPlan} style={cardButton}>Open Plan</button>}
         </div>
       )}
-      <BackupLine daysAgo={backupDaysAgo} />
     </CardFrame>
   );
 }

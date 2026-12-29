@@ -3,16 +3,11 @@ import { useApi } from '../api/useApi.js';
 import { acceptSuggestions, chooseForAll } from '../api/review.js';
 import { capitalize, fmtDayMonth, fmtMoney } from '../lib/format.js';
 import SubcategorySelect from './SubcategorySelect.jsx';
+import { LINE, MUTED, RED, card, field, mainButton, plainButton } from '../lib/ui.js';
 
-const MUTED = 'oklch(0.52 0.012 260)';
-const RED = 'oklch(0.5 0.15 25)';
-const GREEN = 'oklch(0.5 0.12 150)';
-const LINE = '1px solid oklch(0.94 0.004 260)';
-const quiet = { padding: '9px 14px', borderRadius: 9, border: '1px solid oklch(0.88 0.006 260)', background: '#fff',
-                fontFamily: 'inherit', fontSize: 14, fontWeight: 600, color: 'oklch(0.35 0.015 260)', cursor: 'pointer' };
-const strong = { ...quiet, border: `1px solid ${GREEN}`, background: GREEN, color: '#fff' };
-const select = { padding: '7px 9px', borderRadius: 8, border: '1px solid oklch(0.88 0.006 260)', background: '#fff',
-                 fontFamily: 'inherit', fontSize: 16, color: 'inherit', maxWidth: '100%' };   // 16px: an iPhone zooms in on anything smaller
+const quiet = { ...plainButton, padding: '9px 14px' };
+const strong = { ...mainButton, padding: '9px 14px' };
+const select = { ...field, width: 'auto', maxWidth: '100%' };
 
 const keyOf = (g) => `${g.category}|${g.subcategory ?? ''}`;
 const entriesOf = (g) => g.names.flatMap((n) => n.entries);
@@ -61,11 +56,11 @@ export default function ReviewQueue({ groups, loading = false, readOnly = false,
       setSaving(false);
     }
   }
-  const problem = (at) => failed?.at === at && <div role="alert" style={{ marginTop: 8, fontSize: 13.5, color: RED }}>{failed.text}</div>;
+  const problem = (at) => failed?.at === at && <div role="alert" style={{ marginTop: 8, fontSize: 14, color: RED }}>{failed.text}</div>;
 
   return (
-    <div style={{ background: '#fff', border: '1px solid oklch(0.92 0.004 260)', borderRadius: 12, padding: '14px 18px 4px' }}>
-      <div style={{ fontSize: 13.5, color: MUTED, lineHeight: 1.45, marginBottom: 12 }}>
+    <div style={{ ...card, padding: '14px 18px 4px' }}>
+      <div style={{ fontSize: 14, color: MUTED, lineHeight: 1.45, marginBottom: 12 }}>
         The AI wasn't sure of these subcategories. No budget depends on them.
       </div>
       {!readOnly && suggested.length > 0 && (
@@ -96,7 +91,7 @@ export default function ReviewQueue({ groups, loading = false, readOnly = false,
         return (
           <section key={key} aria-label={titleOf(g)} style={{ borderTop: LINE, padding: '12px 0' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'baseline' }}>
-              <span style={{ fontSize: 14.5, fontWeight: 700, minWidth: 0, overflowWrap: 'anywhere' }}>{titleOf(g)}</span>
+              <span style={{ fontSize: 14, fontWeight: 700, minWidth: 0, overflowWrap: 'anywhere' }}>{titleOf(g)}</span>
               <span style={{ fontSize: 13, color: MUTED, whiteSpace: 'nowrap' }}>{count(g.count, 'entry', 'entries')}</span>
             </div>
             <div style={{ display: 'flex', gap: 8, marginTop: 9 }}>
@@ -111,7 +106,7 @@ export default function ReviewQueue({ groups, loading = false, readOnly = false,
             {isOpen && (
               <div style={{ marginTop: 10 }}>
                 {choices && g.names.length > 1 && (
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: 13.5, fontWeight: 600, color: MUTED, padding: '6px 0 10px' }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: 14, fontWeight: 600, color: MUTED, padding: '6px 0 10px' }}>
                     {g.needsChoice ? 'Set all to' : 'Change all to'}
                     <SubcategorySelect category={g.category} taxonomy={taxonomy} value={null} disabled={busy} style={select}
                                        name={g.needsChoice ? 'Set all to' : 'Change all to'}
@@ -123,7 +118,7 @@ export default function ReviewQueue({ groups, loading = false, readOnly = false,
                                                       flexWrap: 'wrap', borderTop: LINE, padding: '9px 0' }}>
                     <span style={{ minWidth: 0, flex: '1 1 200px' }}>
                       <span style={{ display: 'block', fontSize: 14, fontWeight: 600, overflowWrap: 'anywhere' }}>{capitalize(n.label)}</span>
-                      <span style={{ fontSize: 12.5, color: MUTED }}>
+                      <span style={{ fontSize: 13, color: MUTED }}>
                         {n.entries.length === 1 ? `${fmtDayMonth(n.lastDate)} · ${fmtMoney(n.lastAmount)}`
                           : `${n.entries.length} times, last on ${fmtDayMonth(n.lastDate)}`}
                       </span>

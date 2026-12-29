@@ -1,6 +1,6 @@
 import { fmtINR } from '../lib/format.js';
+import { MUTED } from '../lib/ui.js';
 
-const MUTED = 'oklch(0.52 0.012 260)';
 
 /**
  * Phase 2.5: the subcategory split for one (month, category) — one slim bar per
@@ -19,7 +19,7 @@ export default function SubcategoryStrip({ items, selected, onSelect }) {
 
   return (
     <div data-testid="subcategory-strip" style={{ marginBottom: 14 }}>
-      <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '.06em', textTransform: 'uppercase', color: MUTED, marginBottom: 6 }}>
+      <div style={{ fontSize: 12, fontWeight: 600, letterSpacing: '.06em', textTransform: 'uppercase', color: MUTED, marginBottom: 6 }}>
         By subcategory{hasSelection && ' · filtered'}
       </div>
       {items.map((it) => {
@@ -36,18 +36,18 @@ export default function SubcategoryStrip({ items, selected, onSelect }) {
             style={{
               display: 'flex', alignItems: 'center', gap: 8, width: '100%', padding: '3px 4px',
               marginBottom: 2, border: 'none', borderRadius: 6, cursor: 'pointer', textAlign: 'left',
-              background: isSelected ? 'oklch(0.95 0.015 255)' : 'transparent',
+              background: isSelected ? 'var(--picked-bg)' : 'transparent',
               opacity: dimmed ? 0.45 : 1,
             }}
           >
-            <span style={{ flex: '0 1 118px', minWidth: 70, fontSize: 12, fontWeight: isUncat ? 400 : 600, color: isUncat ? MUTED : 'oklch(0.36 0.01 260)', fontStyle: isUncat ? 'italic' : 'normal', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            <span style={{ flex: '0 1 118px', minWidth: 70, fontSize: 12, fontWeight: isUncat ? 400 : 600, color: isUncat ? MUTED : 'var(--text)', fontStyle: isUncat ? 'italic' : 'normal', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               {isUncat ? '(uncategorized)' : bucket}
             </span>
-            <span style={{ flex: 1, height: 8, borderRadius: 4, background: 'oklch(0.945 0.004 260)', overflow: 'hidden' }}>
-              <span style={{ display: 'block', height: '100%', width: `${Math.max(Number(it.pctOfCategory) || 0, 1.5)}%`, borderRadius: 4, background: isUncat ? 'oklch(0.8 0.006 260)' : 'oklch(0.62 0.09 255)' }} />
+            <span style={{ flex: 1, height: 8, borderRadius: 4, background: 'var(--track)', overflow: 'hidden' }}>
+              <span style={{ display: 'block', height: '100%', width: `${Math.max(Number(it.pctOfCategory) || 0, 1.5)}%`, borderRadius: 4, background: isUncat ? 'var(--edge)' : 'var(--spent)' }} />
             </span>
             <span style={{ flex: 'none', fontSize: 12, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{fmtINR(it.total)}</span>
-            <span style={{ flex: 'none', width: 44, fontSize: 11.5, color: MUTED, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+            <span style={{ flex: 'none', width: 44, fontSize: 12, color: MUTED, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
               {isSelected ? '✕ clear' : `${it.pctOfCategory}%`}
             </span>
           </button>

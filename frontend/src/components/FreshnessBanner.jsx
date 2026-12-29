@@ -1,10 +1,8 @@
 import { useState } from 'react';
 import { fmtDayShort, inMonth } from '../lib/format.js';
+import { plainButton, small } from '../lib/ui.js';
 
-const btn = {
-  padding: '6px 12px', borderRadius: 8, fontSize: 12.5, fontWeight: 600, cursor: 'pointer',
-  border: '1px solid oklch(0.82 0.07 80)', background: '#fff', color: 'oklch(0.4 0.07 70)', whiteSpace: 'nowrap',
-};
+const btn = { ...plainButton, ...small };
 
 /**
  * Says when the data is behind (Phase 13.1). The server decides (`behind`: the day it's logged up
@@ -20,7 +18,6 @@ export default function FreshnessBanner({ month, data, onAdd, onNothingSince, co
   const [error, setError] = useState(null);
   if (!data?.partialMonth || data.month !== month || !data.behind || !data.lastEntry) return null;
   const days = data.behindDays;
-  const small = compact ? { ...btn, padding: '5px 10px' } : btn;
 
   async function nothingSince() {
     setBusy(true);
@@ -37,20 +34,20 @@ export default function FreshnessBanner({ month, data, onAdd, onNothingSince, co
   return (
     <section role="status" aria-label="How current the data is"
              style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: compact ? 10 : 12,
-                      flexWrap: 'wrap', marginBottom: compact ? 12 : 20,
+                      flexWrap: 'wrap',
                       padding: compact ? '8px 12px' : '11px 16px', borderRadius: compact ? 10 : 12,
-                      fontSize: compact ? 12.5 : 13.5, lineHeight: compact ? 1.4 : 1.45,
-                      background: 'oklch(0.975 0.03 85)', border: '1px solid oklch(0.88 0.06 85)', color: 'oklch(0.36 0.06 70)' }}>
+                      fontSize: compact ? 13 : 14, lineHeight: compact ? 1.4 : 1.45,
+                      background: 'var(--heading-bg)', border: '1px solid var(--heading)', color: 'var(--heading-text)' }}>
       <div>
         <strong>Logged up to {fmtDayShort(data.lastEntry)} — {days} {days === 1 ? 'day' : 'days'} ago.</strong>{' '}
         {inMonth(data.lastEntry, month) ? "This month's figures are as of that day." : 'Nothing logged this month yet.'}
-        {error && <div role="alert" style={{ color: 'oklch(0.5 0.15 25)' }}>{error}</div>}
+        {error && <div role="alert" style={{ color: 'var(--over)' }}>{error}</div>}
       </div>
       {(onAdd || onNothingSince) && (
         <div style={{ display: 'flex', gap: 8 }}>
-          {onAdd && <button type="button" onClick={onAdd} style={small}>{compact ? 'Add' : 'Add an expense'}</button>}
+          {onAdd && <button type="button" onClick={onAdd} style={btn}>{compact ? 'Add' : 'Add an expense'}</button>}
           {onNothingSince && (
-            <button type="button" onClick={nothingSince} disabled={busy} style={small}
+            <button type="button" onClick={nothingSince} disabled={busy} style={btn}
                     title="Everything up to today is logged">Nothing since</button>
           )}
         </div>
