@@ -135,7 +135,9 @@ describe('plain language on every tab (13.2)', () => {
     '/api/salary/month': SALARY,
     '/api/advisor/insights': INSIGHTS,
     '/api/advisor/health': { savings: { profileComplete: true, actualSavingsRatePct: 14.5, windowMonths: 6, targetSavingsRatePct: 20,
-      benchmarkRatePct: 20, emergencyFundMonths: 3.1 }, spending: { essentialTotal: 60000, discretionaryTotal: 30500 } },
+      benchmarkRatePct: 20, emergencyFundMonths: 3.1, incomeUsed: 100000, avgMonthlyExpense: 85500, essentialAvgMonthly: 10000 },
+      spending: { from: '2025-12', to: '2026-05', essentialTotal: 60000, discretionaryTotal: 30500, byCategory: [
+        { category: 'Home', nature: 'essential', total: 60000 }, { category: 'Home', nature: 'discretionary', total: 30500 }] } },
     '/api/summary/budget-vs-actual': BVA,
     '/api/summary/by-category': { month: CUR, totalSpent: 2100, items: [{ category: 'Eat Out/Order', total: 2100, pctOfTotal: 100 }] },
     '/api/summary/trend': { points: [{ month: '2026-05', totalSpent: 30500, totalInvested: 20000 }, { month: CUR, totalSpent: 2100, totalInvested: 0 }] },
@@ -241,6 +243,8 @@ describe('plain language on every tab (13.2)', () => {
     await screen.findByText('What to watch');
     await screen.findByText('Recurring spending');
     await screen.findByText(/Savings rate/);
+    fireEvent.click(screen.getByRole('button', { name: 'How these are worked out' }));
+    await screen.findByText(/A category in both/);
     expect(onScreen(container)).not.toMatch(RETIRED);
   });
 
