@@ -174,7 +174,8 @@ describe('the app when the Mac may be asleep', () => {
   it('a half-typed change on a page is still there when the Mac is back', async () => {
     await openAwake();
     fireEvent.click(screen.getByRole('button', { name: 'Plan' }));
-    fireEvent.change(await screen.findByDisplayValue('1990'), { target: { value: '1985' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit your profile' }));
+    fireEvent.change(screen.getByDisplayValue('1990'), { target: { value: '1985' } });
     mac.mode = 'asleep';
     await backToTheApp();
     await pass(2500);
@@ -189,7 +190,7 @@ describe('the app when the Mac may be asleep', () => {
   it('a page nothing was typed on is read again when the Mac is back', async () => {
     await openAwake();
     fireEvent.click(screen.getByRole('button', { name: 'Plan' }));
-    await screen.findByDisplayValue('1990');
+    await screen.findByText('1990');
     mac.mode = 'asleep';
     await backToTheApp();
     await pass(2500);
@@ -197,7 +198,7 @@ describe('the app when the Mac may be asleep', () => {
     const before = asked('/api/profile');
     mac.mode = null;
     await pass(30000);
-    await screen.findByDisplayValue('1990');
+    await screen.findByText('1990');
     expect(asked('/api/profile')).toBe(before + 1);
   });
 

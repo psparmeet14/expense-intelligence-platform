@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import BudgetVsActual from './BudgetVsActual.jsx';
 import MonthPicker from './MonthPicker.jsx';
 import CategoryAverages from './CategoryAverages.jsx';
@@ -152,7 +152,7 @@ describe('plain language on every tab (13.2)', () => {
     '/api/ledger': { page: 0, size: 50, hasMore: false, count: 0, totalSpent: 0, totalInvested: 0, lines: [] },
     '/api/months': ['2026-05', CUR],
     '/api/salary': { month: CUR, currency: 'INR', salary: 100000, since: '2025-03' },
-    '/api/budgets': { month: CUR, currency: 'INR', commitmentsSet: true, items: [
+    '/api/budgets': { month: CUR, currency: 'INR', commitmentsSet: true, commitmentsTotal: 2500, everydayTotal: 9500, items: [
       { category: 'Eat Out/Order', goalType: 'cap', budget: 9500, since: '2025-03', typical: 6240, suggested: 6500, commitment: false },
       { category: 'Bills', goalType: 'cap', budget: 2500, since: '2025-03', typical: 2100, suggested: 2500, commitment: true }] },
     '/api/plan': { month: CUR, currency: 'INR', salary: 100000, commitmentsSet: true, commitments: 52000, setAsides: 7000,
@@ -223,11 +223,13 @@ describe('plain language on every tab (13.2)', () => {
   it('Plan', async () => {
     global.fetch = api();
     const { container } = render(<PrivacyProvider><Plan /></PrivacyProvider>);
-    await screen.findByText('Your profile');
-    await screen.findAllByText(/Typical month/);
+    const buttons = await waitFor(() => { const b = screen.getAllByRole('button', { name: /^Edit/ }); expect(b).toHaveLength(4); return b; });
     await screen.findByRole('status');                // this month's plan, its everyday warning included
     await screen.findByText(/Your big months added/);   // set-asides
     await screen.findByText(/Closed from/);
+    expect(onScreen(container)).not.toMatch(RETIRED);
+    buttons.forEach((b) => fireEvent.click(b));         // and every form open
+    await screen.findAllByText(/Typical month/);
     expect(onScreen(container)).not.toMatch(RETIRED);
   });
 

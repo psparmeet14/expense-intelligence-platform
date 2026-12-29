@@ -102,10 +102,10 @@ export default function SetAsides({ readOnly = false, onSaved }) {
   return (
     <section style={card} aria-label="Set-asides">
       <h2 style={{ margin: '0 0 4px', fontSize: 18, fontWeight: 700 }}>Set-asides</h2>
-      <div style={{ fontSize: 13, color: MUTED, marginBottom: 12 }}>
+      {(data.items.length === 0 || editing === 'new') && <div style={{ fontSize: 13, color: MUTED, marginBottom: 12 }}>
         Money put aside each month for a big purchase or a yearly bill, so the month you spend it doesn't
         overshoot. The app keeps count; moving the money to a separate account is up to you.
-      </div>
+      </div>}
       {s && Number(s.monthly) > 0 && (
         <div style={{ fontSize: 14, marginBottom: 12 }}>
           Your big months added about <strong>{whole(s.monthly)} a month</strong> over{' '}
