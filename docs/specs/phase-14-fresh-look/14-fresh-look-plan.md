@@ -19,7 +19,7 @@ All names and amounts here are invented.
 
 **What needs attention**
 
-- The server decides it, once: `BudgetVsActualItem.attention` is *over*, *short* (a missed investment, only
+- The server decides it, once: `Attention.of` (each category's `attention` in the answer) is *over*, *short* (a missed investment, only
   after the month has ended), *heading over*, or nothing. The budget list is sorted by it, and the bars, the
   alerts and the check-in all use it.
 - The commitments row's paid and total amounts, and the totals on Plan, come from the server too.

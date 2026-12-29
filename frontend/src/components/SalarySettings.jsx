@@ -94,7 +94,7 @@ export default function SalarySettings({ readOnly = false, onSaved }) {
       ) : (
         <div style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
           <div style={{ position: 'relative', flex: '0 1 220px' }}>
-            <span style={{ position: 'absolute', left: 10, top: 8, fontSize: 14, color: MUTED }}>₹</span>
+            <span style={{ position: 'absolute', left: 10, top: 0, bottom: 0, display: 'flex', alignItems: 'center', fontSize: 14, color: MUTED }}>₹</span>
             <input aria-label="Monthly salary" type="number" min="1" step="any" inputMode="decimal"
                    value={value} placeholder="e.g. 100000"
                    onChange={(e) => setValue(e.target.value)} style={{ ...field, paddingLeft: 24 }} />

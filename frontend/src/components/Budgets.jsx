@@ -161,7 +161,7 @@ export default function Budgets({ kind = 'everyday', readOnly = false, onSaved }
                 {isChanged && <span title="changed" style={{ width: 7, height: 7, borderRadius: 99, background: 'var(--heading)' }} />}
               </label>
               <div style={{ position: 'relative' }}>
-                <span style={{ position: 'absolute', left: 10, top: 8, fontSize: 14, color: MUTED }}>₹</span>
+                <span style={{ position: 'absolute', left: 10, top: 0, bottom: 0, display: 'flex', alignItems: 'center', fontSize: 14, color: MUTED }}>₹</span>
                 <input id={`budget-${item.category}`} type="number" min="1" step="any" inputMode="decimal"
                        placeholder="no budget" value={value}
                        onChange={(e) => setDraft({ ...draft, [item.category]: e.target.value })}

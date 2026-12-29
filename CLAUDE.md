@@ -31,6 +31,10 @@ Personal-finance app: Spring Boot 3.5 / Java 21 API (`backend/`), React 18 + Vit
 - **Settings are date-versioned rows** (budgets, salary): a change applies from the current
   month, and past months keep their values.
 - **Frontend style:** inline styles, and no new dependencies without a reason.
+- **Colours live in `frontend/src/theme.css`**, one set of names for each look (Classic, the default,
+  Sky blue and Dark). Components use the names and the shared styles in `lib/ui.js`, never a colour of
+  their own; `theme.test.js` and `lib/ui.test.js` check that, the contrast and the text sizes.
+- **What needs attention is the server's call** (`Attention`): over, short or heading over, in that order.
 - **One definition per figure.** Savings rate = (salary − spent) ÷ salary, with investments
   counted as kept. "Typical month" = per-category median of the last 6 complete months
   (`TypicalSpend`). Current-month figures are measured to the last entry when data is behind
