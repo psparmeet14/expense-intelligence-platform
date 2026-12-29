@@ -56,6 +56,19 @@ describe('Transactions', () => {
     expect(screen.getByText(/4 lines/).textContent).toMatch(/₹1,312\.4 spent · ₹15,000 invested/);
   });
 
+  it("a day's total shows only when it says more than the line under it", async () => {
+    global.fetch = mockFetch(() => ({ ...PAGE_0, hasMore: false, count: 6,
+      dayTotals: { '2026-12-06': 175, '2026-12-05': 260, '2026-12-04': 0, '2026-12-03': 640 },
+      lines: [...PAGE_0.lines, line('a', '2026-12-05', 'fuel', 260), line('b', '2026-12-04', 'index fund', 5000, { txnType: 'investment' }),
+        line('c', '2026-12-03', 'cab', 90)] }));                     // the page ended in the middle of the 3rd
+    render(<Transactions />);
+    const heading = async (day) => (await screen.findByRole('region', { name: day })).firstChild.textContent;
+    expect(await heading(/6 Dec 2026/)).toBe('Sun, 6 Dec 2026₹175 spent');
+    expect(await heading(/5 Dec 2026/)).toBe('Sat, 5 Dec 2026');      // the one line says it already
+    expect(await heading(/4 Dec 2026/)).toBe('Fri, 4 Dec 2026nothing spent');
+    expect(await heading(/3 Dec 2026/)).toBe('Thu, 3 Dec 2026₹640 spent');
+  });
+
   it('Load more appends the next page, and a transfer is tagged and greyed', async () => {
     global.fetch = mockFetch();
     render(<Transactions />);

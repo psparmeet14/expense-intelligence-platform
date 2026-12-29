@@ -3,6 +3,7 @@ import { useApi } from '../api/useApi.js';
 import { getLedger } from '../api/ledger.js';
 import { capitalize, fmtDayLong, fmtMoney, monthLabel } from '../lib/format.js';
 import EntrySheet from './EntrySheet.jsx';
+import { useIsMobile } from '../lib/useIsMobile.js';
 import { MUTED, card, field, off, plainButton, tag } from '../lib/ui.js';
 
 const box = { ...card, padding: '6px 18px' };
@@ -16,16 +17,20 @@ const TAGS = {
 const PAGE_SIZE = 50;
 const MAX_PAGES = 4;   // what one request can bring back (the server's limit is 200 lines)
 
+/** A day's total says something only when it isn't simply the one line under it. */
+const addsUp = (day, spent) => day.lines.length > 1 || spent !== Number(day.lines[0].amount);
+
 /**
- * Every recorded line, newest first, grouped by day (Phase 11). Confirmed split entries appear
- * item by item; the server keeps day totals whole even when a page ends mid-day. `refreshKey`
- * refetches after an in-app change elsewhere.
+ * Every recorded line, newest first, in one list with a heading for each day (Phase 11; one list since
+ * 14). Confirmed split entries appear item by item; the server keeps day totals whole even when a page
+ * ends mid-day. `refreshKey` refetches after an in-app change elsewhere.
  *
  * An expense paid from a set-aside is tagged "from Phone" (Phase 13.3). The owner taps a line to
  * change it (Phase 13.4, EntrySheet); `onChanged(text)` lets the app refetch the figures, this list
  * included, and say what was done. The demo's lines are plain.
  */
 export default function Transactions({ refreshKey = 0, readOnly = false, onChanged }) {
+  const mobile = useIsMobile();
   const months = useApi('/api/months', refreshKey);
   const taxonomy = useApi('/api/taxonomy');
   const [open, setOpen] = useState(null);   // the line whose sheet is open
@@ -85,12 +90,12 @@ export default function Transactions({ refreshKey = 0, readOnly = false, onChang
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
         <input aria-label="Search" type="search" placeholder="Search items or merchants…"
                value={search} onChange={(e) => setSearch(e.target.value)}
-               style={{ ...field, flex: '1 1 240px', minWidth: 0 }} />
-        <select aria-label="Month" value={month} onChange={(e) => setMonth(e.target.value)} style={{ ...field, flex: '0 1 160px' }}>
+               style={{ ...field, flex: mobile ? '1 1 100%' : '1 1 240px', minWidth: 0 }} />
+        <select aria-label="Month" value={month} onChange={(e) => setMonth(e.target.value)} style={{ ...field, flex: mobile ? '1 1 0' : '0 1 160px', minWidth: 0 }}>
           <option value="">All months</option>
           {[...(months.data ?? [])].reverse().map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}
         </select>
-        <select aria-label="Category" value={category} onChange={(e) => setCategory(e.target.value)} style={{ ...field, flex: '0 1 190px' }}>
+        <select aria-label="Category" value={category} onChange={(e) => setCategory(e.target.value)} style={{ ...field, flex: mobile ? '1 1 0' : '0 1 190px', minWidth: 0 }}>
           <option value="">All categories</option>
           {Object.keys(taxonomy.data ?? {}).map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
@@ -109,14 +114,13 @@ export default function Transactions({ refreshKey = 0, readOnly = false, onChang
         <div style={{ ...box, padding: '14px 18px', color: MUTED }}>No transactions match these filters.</div>
       )}
 
-      {days.map((day) => {
+      {days.length > 0 && <div style={box}>{days.map((day, d) => {
         const spent = Number(data.dayTotals?.[day.date] ?? 0);
         return (
-          <section key={day.date} style={box} aria-label={fmtDayLong(day.date)}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '10px 0 8px',
-                          borderBottom: '1px solid var(--line)', fontSize: 13 }}>
-              <span style={{ fontWeight: 700 }}>{fmtDayLong(day.date)}</span>
-              <span style={{ color: MUTED }}>{spent > 0 ? `${fmtMoney(spent)} spent` : 'nothing spent'}</span>
+          <section key={day.date} aria-label={fmtDayLong(day.date)} style={{ marginTop: d ? 12 : 0 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '10px 0 6px', fontSize: 13, color: MUTED }}>
+              <h3 style={{ margin: 0, fontSize: 13, fontWeight: 700 }}>{fmtDayLong(day.date)}</h3>
+              {addsUp(day, spent) && <span>{spent > 0 ? `${fmtMoney(spent)} spent` : 'nothing spent'}</span>}
             </div>
             {day.lines.map((line) => {
               const other = TAGS[line.txnType];
@@ -154,7 +158,7 @@ export default function Transactions({ refreshKey = 0, readOnly = false, onChang
             })}
           </section>
         );
-      })}
+      })}</div>}
 
       {data?.hasMore && (
         <button type="button" onClick={loadMore} disabled={loading}
