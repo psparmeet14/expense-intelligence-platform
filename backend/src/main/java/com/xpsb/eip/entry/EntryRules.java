@@ -69,8 +69,20 @@ final class EntryRules {
             throw new UnprocessableException(
                     "split items must be at least 2, sum to the amount exactly, and use valid subcategories");
         }
-        return new Checked(cmd.date(), cmd.amount(), txnType, cmd.category(), subcategory,
+        return new Checked(cmd.date(), cmd.amount(), settledType(txnType, cmd.category()), cmd.category(), subcategory,
                 blankToNull(cmd.merchant()), blankToNull(cmd.description()), resolveSource(cmd.suggestionSource()), items);
+    }
+
+    /**
+     * Money out is an investment exactly when its category is Investment, whichever of the two the form
+     * sent: every "invested" figure counts the type, but what a person picks is the category. Income and
+     * transfers stay as chosen.
+     */
+    static String settledType(String txnType, String category) {
+        if (!"expense".equals(txnType) && !"investment".equals(txnType)) {
+            return txnType;
+        }
+        return Categories.INVESTMENT.equals(category) ? "investment" : "expense";
     }
 
     /** A subcategory of {@code category}, or null for none (422 when it isn't one of its own). */

@@ -123,7 +123,8 @@ public class TransactionCreateService {
     private static boolean sameDetails(Transaction t, CreateTransactionCommand cmd) {
         return cmd.amount() != null && cmd.amount().compareTo(t.getAmount()) == 0
                 && t.getTxnDate().equals(cmd.date())
-                && t.getTxnType().equals(cmd.txnType())
+                && EntryRules.settledType(t.getTxnType(), t.getCategory())
+                        .equals(EntryRules.settledType(cmd.txnType(), cmd.category()))
                 && t.getCategory().equals(cmd.category())
                 && Objects.equals(t.getSubcategory(), EntryRules.blankToNull(cmd.subcategory()))
                 && Objects.equals(t.getMerchant(), EntryRules.blankToNull(cmd.merchant()))

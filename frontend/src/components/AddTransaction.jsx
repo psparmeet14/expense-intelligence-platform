@@ -11,7 +11,7 @@ import { CATEGORIES, useKept } from '../lib/kept.js';
 import { keepWaiting } from '../lib/outbox.js';
 import { LINE, MUTED, RED, dangerButton, field, fieldLabel, mainButton, off, plainButton } from '../lib/ui.js';
 
-const TXN_TYPES = ['expense', 'income', 'investment', 'transfer'];
+const OTHER_TYPES = ['income', 'transfer'];   // money out is an expense or an investment, by its category
 const SUGGEST_TIMEOUT_MS = 800;   // spec §3 budget; then degrade to manual
 const SUGGEST_DEBOUNCE_MS = 600;
 const SPLIT_TIMEOUT_MS = 4000;    // item extraction (structured output) is a bigger call than a category suggest
@@ -35,7 +35,8 @@ function looksMultiItem(desc) {
 /**
  * The entry form (Phase 13.4): your usuals, amount, what, category and day; the rest under More.
  * The category fills itself in when it can (what the same words were last time, then your rules,
- * then the AI), and stays yours to change. The server re-validates everything.
+ * then the AI), and stays yours to change. Choosing Investment makes the entry an investment. The
+ * server re-validates everything.
  *
  * Without `entry` it adds: `onCreated(saved, another)` gets `{ id, version, what }`, and Add another
  * clears the form but keeps the day. With an `entry` made in the app it changes that entry, or
@@ -59,8 +60,10 @@ export default function AddTransaction({ entry = null, mobile = false, alone = f
   const [otherDay, setOtherDay] = useState(entry != null && entry.date !== localDay() && entry.date !== localDay(1));
   const [amount, setAmount] = useState(entry ? String(Number(entry.amount)) : '');
   const [description, setDescription] = useState(entry?.description ?? '');
-  const [txnType, setTxnType] = useState(entry?.txnType ?? 'expense');
+  const [otherType, setOtherType] = useState(OTHER_TYPES.includes(entry?.txnType) ? entry.txnType : null);
   const [category, setCategory] = useState(entry?.category ?? '');
+  const moneyOut = category === 'Investment' ? 'investment' : 'expense';   // the server holds to the same rule
+  const txnType = otherType ?? moneyOut;
   const [subcategory, setSubcategory] = useState(entry?.subcategory ?? null);
   const [merchant, setMerchant] = useState(entry?.merchant ?? '');
   const [payFrom, setPayFrom] = useState(entry?.setAsideId == null ? '' : String(entry.setAsideId));   // a set-aside id, or '' for this month
@@ -150,7 +153,7 @@ export default function AddTransaction({ entry = null, mobile = false, alone = f
     setUsual(u);
     setAmount(String(Number(u.amount)));
     setDescription(u.label);
-    setTxnType('expense');
+    setOtherType(null);
     setCategory(u.category);
     setSubcategory(u.subcategory ?? null);
     setAcceptedSource('RULE');   // your own earlier choice, like "same as last time"
@@ -173,7 +176,7 @@ export default function AddTransaction({ entry = null, mobile = false, alone = f
   function clearForAnother() {   // everything but the day
     idRef.current = newEntryId();
     settledRef.current = null;
-    setUsual(null); setAmount(''); setDescription(''); setTxnType('expense'); setCategory(''); setSubcategory(null);
+    setUsual(null); setAmount(''); setDescription(''); setOtherType(null); setCategory(''); setSubcategory(null);
     setMerchant(''); setAcceptedSource(null); setChips([]); setSplitItems(null); setUseSplit(true); setPayFrom('');
     if (!mobile) amountRef.current?.focus();
   }
@@ -349,8 +352,9 @@ export default function AddTransaction({ entry = null, mobile = false, alone = f
           </div>
           <div>
             <label style={fieldLabel} htmlFor="txnType">Type</label>
-            <select id="txnType" value={txnType} onChange={(e) => setTxnType(e.target.value)} style={field}>
-              {TXN_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+            <select id="txnType" value={txnType} style={field}
+                    onChange={(e) => setOtherType(OTHER_TYPES.includes(e.target.value) ? e.target.value : null)}>
+              {[moneyOut, ...OTHER_TYPES].map((t) => <option key={t} value={t}>{t}</option>)}
             </select>
           </div>
           <div style={{ gridColumn: '1 / -1' }}>
