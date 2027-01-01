@@ -277,6 +277,45 @@ describe('quick add', () => {
     expect(global.fetch.mock.calls.some(([u]) => String(u).includes('/suggest'))).toBe(false);
   });
 
+  test('choosing Investment is enough: it is saved as an investment, not as spending', async () => {
+    global.fetch = api({ '/api/taxonomy': { ...TAX, Investment: ['Mutual Funds/SIP', 'Other'] } });
+    const onCreated = vi.fn();
+    render(<AddTransaction onCreated={onCreated} />);
+    await screen.findByRole('option', { name: 'Investment' });
+    const choose = (category) => fireEvent.change(screen.getByLabelText('Category'), { target: { value: category } });
+    const more = () => screen.getByRole('button', { name: /^More|^Less/ });
+
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '12000' } });
+    choose('Investment');
+    expect(more().textContent).toContain('investment');    // said before saving, without opening More
+    choose('Transport');
+    expect(more().textContent).not.toContain('investment');
+    choose('Investment');
+    fireEvent.click(more());
+    expect([...screen.getByLabelText('Type').options].map((o) => o.value)).toEqual(['investment', 'income', 'transfer']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add another' }));
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    expect(posts()[0]).toMatchObject({ category: 'Investment', txnType: 'investment' });
+
+    await waitFor(() => expect(screen.getByLabelText('Amount').value).toBe(''));
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '260' } });
+    choose('Transport');
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(posts()).toHaveLength(2));
+    expect(posts()[1]).toMatchObject({ category: 'Transport', txnType: 'expense' });
+  });
+
+  test('income and transfer stay as chosen when the category changes', async () => {
+    global.fetch = api({ '/api/taxonomy': { ...TAX, Investment: ['Mutual Funds/SIP', 'Other'] } });
+    render(<AddTransaction />);
+    await screen.findByRole('option', { name: 'Investment' });
+    fireEvent.click(screen.getByRole('button', { name: /^More/ }));
+    fireEvent.change(screen.getByLabelText('Type'), { target: { value: 'income' } });
+    fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'Investment' } });
+    expect(screen.getByLabelText('Type').value).toBe('income');
+  });
+
   test('Add another clears the form, keeps the day, and gives the next entry its own id', async () => {
     global.fetch = api();
     const onCreated = vi.fn();
@@ -359,6 +398,17 @@ describe('changing an entry', () => {
     const [put] = sent('/api/transactions/e1');
     expect(put).toMatchObject({ method: 'PUT', version: 4, date: localDay(1), amount: 150, category: 'Eat Out/Order' });
     expect('items' in put).toBe(false);                    // untouched: the split stays as it is
+  });
+
+  test('an investment saved as an expense by an earlier version: opening and saving it puts it right', async () => {
+    global.fetch = api({ '/api/taxonomy': { ...TAX, Investment: ['Mutual Funds/SIP', 'Other'] } });
+    const onChanged = vi.fn();
+    render(<AddTransaction entry={{ ...ENTRY, category: 'Investment', description: 'index fund', items: [] }} onChanged={onChanged} />);
+    await screen.findByRole('option', { name: 'Investment' });
+    expect(screen.getByRole('button', { name: /^More/ }).textContent).toContain('investment');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    expect(sent('/api/transactions/e1')[0]).toMatchObject({ category: 'Investment', txnType: 'investment' });
   });
 
   test('its split can change a subcategory, or go', async () => {

@@ -164,6 +164,50 @@ class EntryChangeServiceIntegrationTest {
                 .isInstanceOf(UnprocessableException.class).hasMessageContaining("Fuel");
     }
 
+    /** As the form sends it, type included: the form, or an old copy of it, may have the type wrong. */
+    private static CreateTransactionCommand typed(UUID id, String txnType, String category) {
+        return new CreateTransactionCommand(TODAY, new BigDecimal("12000"), txnType, category, null, null,
+                "index fund", null, null, null, id);
+    }
+
+    private String savedType(UUID id) {
+        return sql.queryForObject("SELECT txn_type FROM transactions WHERE txn_id = ?", String.class, id);
+    }
+
+    @Test
+    void moneyOutIsAnInvestment_exactlyWhenItsCategoryIsInvestment() {
+        UUID id = UUID.randomUUID();
+        create.create(typed(id, "expense", "Investment"));
+        assertThat(savedType(id)).isEqualTo("investment");   // else "invested" stays 0 and "spent" is too high
+
+        changes.change(id, 0L, typed(null, "investment", "Groceries"));
+        assertThat(savedType(id)).isEqualTo("expense");
+
+        changes.change(id, 1L, typed(null, "expense", "Investment"));
+        assertThat(savedType(id)).isEqualTo("investment");
+    }
+
+    @Test
+    void anInvestmentSentAgainAfterALostReply_isTheSameEntry_notOneWithOtherDetails() {
+        UUID id = UUID.randomUUID();
+        create.create(typed(id, "expense", "Investment"));
+        assertThat(create.create(typed(id, "expense", "Investment")).id()).isEqualTo(id);
+
+        // Saved with the wrong type by the version before, and sent again after the update.
+        sql.update("UPDATE transactions SET txn_type = 'expense' WHERE txn_id = ?", id);
+        assertThat(create.create(typed(id, "expense", "Investment")).id()).isEqualTo(id);
+        assertThat(count("transactions WHERE description = 'index fund'")).isEqualTo(1);
+    }
+
+    @Test
+    void incomeAndTransfersStayAsChosen_whateverTheCategory() {
+        for (String type : List.of("income", "transfer")) {
+            UUID id = UUID.randomUUID();
+            create.create(typed(id, type, "Investment"));   // e.g. selling a fund
+            assertThat(savedType(id)).isEqualTo(type);
+        }
+    }
+
     @Test
     void aChangeNamesTheVersionItRead_soNobodyOverwritesWhatTheyHaventSeen() {
         UUID id = create.create(coffee("37")).id();
